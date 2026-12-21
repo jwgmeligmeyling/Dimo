@@ -10,11 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@astryxdesign/core/Icon';
 import { TextInput } from '@astryxdesign/core/TextInput';
-import {
-  ChevronRight,
-  Clock,
-  X,
-} from 'lucide-react';
+import { ChevronRight, Clock, X } from 'lucide-react';
 import type { MessageTurn, TimelineRow } from 'shared/types';
 import { cn } from '@/lib/utils';
 import {
@@ -56,7 +52,8 @@ export function SessionFlameGraph({
   failedTurnIds?: string[];
   onSelectSession?: (sessionId: string) => void;
 }) {
-  const { t } = useTranslation('panels');
+  const { t, i18n } = useTranslation('panels');
+  const language = i18n.language;
   const records = useMemo(
     () =>
       buildTrajectoryRecords({
@@ -64,8 +61,9 @@ export function SessionFlameGraph({
         rows,
         charts,
         failedTurnIds,
+        translate: (key, options) => i18n.t(key, { lng: language, ...options }),
       }),
-    [charts, failedTurnIds, rows, turns]
+    [charts, failedTurnIds, i18n, language, rows, turns]
   );
 
   const hasAnyTimed = useMemo(
@@ -1458,4 +1456,3 @@ export function SessionFlameGraph({
     </div>
   );
 }
-

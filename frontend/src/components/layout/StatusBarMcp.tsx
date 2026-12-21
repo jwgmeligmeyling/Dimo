@@ -33,6 +33,10 @@ import { useBackendTransport } from '@/lib/transport';
 import { cn } from '@/lib/utils';
 import { useWindowVisible } from '@/stores/windowFocusStore';
 import type { Config } from 'shared/types';
+import {
+  officialPluginName,
+  officialPluginSummary,
+} from '@/pages/plugins/officialPlugins';
 import { pluginCatalogQueryKey } from '@/pages/plugins/pluginQueries';
 
 export type McpExposureMode = 'auto' | 'full' | 'deferred_proxy';
@@ -49,7 +53,10 @@ type ConfigWithToolingModes = Config & {
 
 const MCP_EXPOSURE_OPTIONS: ReadonlyArray<{
   value: McpExposureMode;
-  labelKey: 'mcp.exposureMode.auto' | 'mcp.exposureMode.compact' | 'mcp.exposureMode.full';
+  labelKey:
+    | 'mcp.exposureMode.auto'
+    | 'mcp.exposureMode.compact'
+    | 'mcp.exposureMode.full';
 }> = [
   { value: 'auto', labelKey: 'mcp.exposureMode.auto' },
   { value: 'deferred_proxy', labelKey: 'mcp.exposureMode.compact' },
@@ -165,12 +172,13 @@ function connectionLabelKey(connection: PluginMcpPluginStatus['connection']) {
 
 function pluginDisplayName(
   plugin: PluginMcpPluginStatus,
-  t: (key: string) => string
+  t: (key: string) => string,
+  tSettings: ReturnType<typeof useTranslation<'settings'>>['t']
 ) {
   if (plugin.pluginId === HOST_MULTI_AGENT_ID) {
     return t('mcp.hostCollaboration');
   }
-  return plugin.name;
+  return officialPluginName(plugin.pluginId, plugin.name, tSettings);
 }
 
 function localServerDisplayName(server: LocalMcpServer): string {
@@ -197,6 +205,7 @@ function localServerSpecSummary(server: LocalMcpServer): string {
 
 export function StatusBarMcp() {
   const { t } = useTranslation('statusbar');
+  const { t: tSettings } = useTranslation('settings');
   const navigate = useNavigate();
   const transport = useBackendTransport();
   const { config, updateAndSaveConfig } = useUserSystem();
@@ -699,11 +708,17 @@ export function StatusBarMcp() {
                 0
               );
               const checked = pending[plugin.pluginId] ?? plugin.enabled;
-              const name = pluginDisplayName(plugin, t);
+              const name = pluginDisplayName(plugin, t, tSettings);
               const description =
                 plugin.pluginId === HOST_MULTI_AGENT_ID
                   ? t('mcp.hostCollaborationDescription')
-                  : plugin.description;
+                  : plugin.description
+                    ? officialPluginSummary(
+                        plugin.pluginId,
+                        plugin.description,
+                        tSettings
+                      )
+                    : plugin.description;
               return (
                 <div
                   key={plugin.pluginId}

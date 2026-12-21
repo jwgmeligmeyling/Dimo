@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import i18n from '@/i18n';
+import computerUseManifest from '../../../../plugins/computer-use/.dimo-plugin/plugin.json';
 import debuggerManifest from '../../../../plugins/tauri-ui-debugger/.dimo-plugin/plugin.json';
 import voiceManifest from '../../../../plugins/voice-input/.dimo-plugin/plugin.json';
 import developmentContent from '../../../../plugins/plugin-development/.dimo-plugin/content.index.json';
@@ -45,7 +46,11 @@ describe('official plugin presentation', () => {
   });
 
   it('localizes official command and status titles in the palette and content browser', () => {
-    for (const manifest of [debuggerManifest, voiceManifest]) {
+    for (const manifest of [
+      computerUseManifest,
+      debuggerManifest,
+      voiceManifest,
+    ]) {
       for (const item of manifest.integrations) {
         const title =
           'label' in item

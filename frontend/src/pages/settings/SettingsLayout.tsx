@@ -68,6 +68,7 @@ import {
   usePluginHostContributions,
 } from '@/hooks/usePluginHostContributions';
 import { contributionIconComponent } from '@/components/plugins/contributionIcon';
+import { officialContributionLabel } from '@/pages/plugins/officialPlugins';
 
 interface SettingsNavItem {
   path: string;
@@ -337,7 +338,7 @@ export function SettingsLayout() {
       seenPaths.add(path);
       pluginNavItems.push({
         path,
-        label: page.label,
+        label: officialContributionLabel(page.pluginId, page.id, page.label, t),
         icon: contributionIconComponent(meta.icon, Puzzle),
       });
     }
@@ -353,7 +354,7 @@ export function SettingsLayout() {
       seenPaths.add(path);
       pluginNavItems.push({
         path,
-        label: page.title,
+        label: officialContributionLabel(pluginId, rawId, page.title, t),
         icon: contributionIconComponent(page.icon, Puzzle),
       });
     }
@@ -373,7 +374,7 @@ export function SettingsLayout() {
         }),
       }))
       .filter((group) => group.items.length > 0);
-  }, [effectiveSupports, pluginPages, sdkPages]);
+  }, [effectiveSupports, pluginPages, sdkPages, t]);
 
   const navigateTo = useCallback(
     (path: string) => {

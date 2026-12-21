@@ -1182,6 +1182,9 @@
         "name": "Computer Use",
         "summary": "See and control shared desktop windows: accessibility trees, screenshots, keyboard and pointer input, per-window grants, and a global emergency stop.",
         "readme": "# Computer Use\n\nLets an Agent read and act in windows you share. Sharing is per window, per application, or the full screen, and is either view-only or allowed to control.\n\n## Capabilities\n\n- **Window & Screen Perception**: Inspect accessibility trees and capture high-DPI window snapshots.\n- **Pointer & Keyboard Control**: Dispatch click, drag, scroll, and keystroke actions inside granted windows.\n- **Emergency Stop**: After you enable it, sessions opened or rebound later receive the Computer Use `MCP` and `Skill`. The global emergency stop revokes grants and interrupts an action in progress.\n\n## Visual Indicator\n\nThe breathing aura on a shared window is controlled by Show the desktop sharing indicator in settings.",
+        "contributions": {
+          "computer-use": "Computer Use"
+        },
         "config": {}
       },
       "kanbanViews": {
@@ -3491,6 +3494,7 @@
       "verifyAcp": "Verifying the ACP handshake",
       "publishCommand": "Publishing the local terminal command",
       "completeNative": "Installation and verification complete",
+      "completeAcp": "ACP installation complete",
       "complete": "Installation and ACP verification completed",
       "canceled": "Operation canceled",
       "canceling": "Canceling the operation"

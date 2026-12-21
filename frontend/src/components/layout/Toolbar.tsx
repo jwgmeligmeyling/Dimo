@@ -99,6 +99,7 @@ import {
 } from '@/hooks/usePluginHostContributions';
 import { contributionIconComponent } from '@/components/plugins/contributionIcon';
 import { Slot } from '@/components/plugins/Slot';
+import { officialContributionLabel } from '@/pages/plugins/officialPlugins';
 import { createPluginControlApi } from '@/lib/api/plugins';
 import { useBackendTransport } from '@/lib/transport';
 import { logoLeadsWindowChrome } from '@/utils/platform';
@@ -922,6 +923,7 @@ export function Toolbar() {
 
   const toolbarItems = usePluginHostContributions('toolbar');
   const sdkToolbarSlots = useSlotContributions('toolbar.actions');
+  const { t: tSettings } = useTranslation('settings');
   const transport = useBackendTransport();
   const pluginApi = useMemo(
     () => createPluginControlApi(transport),
@@ -943,7 +945,12 @@ export function Toolbar() {
       seen.add(key);
       list.push({
         key,
-        title: slotItem.tooltip ?? slotItem.label ?? slotItem.id,
+        title: officialContributionLabel(
+          pluginId,
+          slotItem.id,
+          slotItem.tooltip ?? slotItem.label ?? slotItem.id,
+          tSettings
+        ),
         icon: contributionIconComponent(slotItem.icon),
         onSelect: () => {
           if (slotItem.onActivate) {
@@ -959,7 +966,12 @@ export function Toolbar() {
       if (seen.has(key)) continue;
       seen.add(key);
       const metadata = contributionMetadata(item);
-      const title = String(metadata.title ?? item.label);
+      const title = officialContributionLabel(
+        item.pluginId,
+        item.id,
+        String(metadata.title ?? item.label),
+        tSettings
+      );
       const handler =
         typeof metadata.handler === 'string' ? metadata.handler : item.id;
       list.push({
@@ -972,7 +984,7 @@ export function Toolbar() {
       });
     }
     return list;
-  }, [pluginApi, sdkToolbarSlots, toolbarItems]);
+  }, [pluginApi, sdkToolbarSlots, tSettings, toolbarItems]);
   const visibleToolbar = mergedToolbarActions.slice(0, 4);
   const overflowToolbar = mergedToolbarActions.slice(4);
 

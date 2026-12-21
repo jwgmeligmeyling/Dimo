@@ -15,6 +15,11 @@ import {
   type PluginUpdatePreview,
 } from '@/lib/api/plugins';
 import { getInvokeErrorMessage } from '@/lib/errors';
+import {
+  officialContributionLabel,
+  officialPluginName,
+  officialPluginSummary,
+} from './officialPlugins';
 
 export function usePluginUpdateConfirmation(
   api: ReturnType<typeof createPluginControlApi>,
@@ -75,6 +80,7 @@ export function PluginUpdateDialog({
   cancel,
 }: ReturnType<typeof usePluginUpdateConfirmation>) {
   const { t } = useTranslation(['settings', 'common']);
+  const { t: tSettings } = useTranslation('settings');
   return (
     <Dialog
       open={Boolean(preview)}
@@ -89,12 +95,24 @@ export function PluginUpdateDialog({
         </DialogHeader>
         {preview ? (
           <div className="min-w-0 space-y-3">
-            <p className="font-medium">{preview.plugin.name}</p>
+            <p className="font-medium">
+              {officialPluginName(
+                preview.plugin.id,
+                preview.plugin.name,
+                tSettings
+              )}
+            </p>
             <p className="break-all text-sm text-muted-foreground">
               {preview.plugin.publisher}/{preview.plugin.id}
             </p>
             {preview.plugin.description ? (
-              <p className="text-sm">{preview.plugin.description}</p>
+              <p className="text-sm">
+                {officialPluginSummary(
+                  preview.plugin.id,
+                  preview.plugin.description,
+                  tSettings
+                )}
+              </p>
             ) : null}
             <ul className="text-sm">
               {preview.plugin.hasWorker ? <li>Worker</li> : null}
@@ -102,7 +120,14 @@ export function PluginUpdateDialog({
                 <li key={id}>MCP: {id}</li>
               ))}
               {(preview.plugin.appContributions ?? []).map((app) => (
-                <li key={app.id}>{app.label}</li>
+                <li key={app.id}>
+                  {officialContributionLabel(
+                    preview.plugin.id,
+                    app.id,
+                    app.label,
+                    tSettings
+                  )}
+                </li>
               ))}
               {(preview.plugin.skills ?? []).map((skill) => (
                 <li key={skill.id}>{skill.id}</li>

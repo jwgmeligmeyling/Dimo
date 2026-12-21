@@ -715,6 +715,7 @@
     "resumeUnsupportedDescription": "该 Agent 无法恢复原会话。点击「重新绑定会话」将以全新上下文继续，可见历史仍会保留。",
     "sessionArchived": "Agent 会话已归档",
     "sessionArchivedDescription": "会话已归档。点击「重新加载会话」或新建对话。",
+    "sessionArchivedRunCommand": "运行 `{{command}}` 后重新加载。",
     "sessionArchivedWithCommand": "会话已归档。请先运行恢复命令，再点击「重新加载会话」。",
     "sessionBusy": "Agent 会话正被占用",
     "sessionBusyDescription": "请关闭占用该会话的窗口后点击「重新加载会话」，不要新建会话以免丢失原会话连接。",

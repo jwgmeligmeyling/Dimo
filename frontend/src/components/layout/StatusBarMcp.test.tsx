@@ -1,7 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import i18n from '@/i18n';
 
 import type {
   PluginCliCatalog,
@@ -523,19 +531,13 @@ describe('StatusBarMcp', () => {
         computer: {
           status: 'conflict',
           canonicalKey: null,
-          candidates: [
-            'acme/alt-computer',
-            'dimo/dimo-plugin-computer-use',
-          ],
+          candidates: ['acme/alt-computer', 'dimo/dimo-plugin-computer-use'],
         },
       },
       conflicts: [
         {
           namespace: 'computer',
-          candidates: [
-            'acme/alt-computer',
-            'dimo/dimo-plugin-computer-use',
-          ],
+          candidates: ['acme/alt-computer', 'dimo/dimo-plugin-computer-use'],
           disambiguationCommand:
             'dimo plugin cli-alias set computer <publisher>/<plugin-id>',
         },
@@ -560,5 +562,62 @@ describe('StatusBarMcp', () => {
     expect(
       screen.getByText(/请用 dimo x dimo\/dimo-plugin-computer-use/)
     ).toBeInTheDocument();
+  });
+
+  it('localizes official plugin names and descriptions in the MCP popover in both en and zh-CN', async () => {
+    const previousLanguage = i18n.language;
+    mcpStatus.mockResolvedValue(
+      report({
+        plugins: [
+          {
+            pluginId: 'dimo.session-enhance',
+            name: '会话增强',
+            description: '让智能体在会话中提问、读取反馈并查询其他会话。',
+            enabled: true,
+            enableSupported: true,
+            mcpCount: 1,
+            connection: 'running',
+            servers: [],
+          },
+        ],
+      })
+    );
+
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+      const first = mount();
+      fireEvent.click(
+        await screen.findByRole('button', { name: /MCP services/i })
+      );
+      const enPluginBtn = await screen.findByRole('button', {
+        name: 'Session Enhance',
+      });
+      expect(enPluginBtn).toBeVisible();
+      expect(screen.queryByText('会话增强')).not.toBeInTheDocument();
+      fireEvent.click(enPluginBtn);
+      fireEvent.click(
+        await screen.findByRole('button', { name: /View description/i })
+      );
+      const enDescription = await screen.findByText(
+        /Let the agent ask questions/i
+      );
+      expect(enDescription.textContent).not.toMatch(/[\u3400-\u9fff]/u);
+      first.unmount();
+
+      await act(async () => {
+        await i18n.changeLanguage('zh-CN');
+      });
+      mount();
+      fireEvent.click(await screen.findByRole('button', { name: /MCP 服务/ }));
+      expect(
+        await screen.findByRole('button', { name: '会话增强' })
+      ).toBeVisible();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLanguage);
+      });
+    }
   });
 });

@@ -55,4 +55,43 @@ describe('ConnectorMarketplace search localization', () => {
       });
     }
   });
+
+  it('renders the built-in GitHub connector description in the active UI language', async () => {
+    const previousLang = i18n.language;
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+      const { unmount } = render(
+        <ConnectorMarketplace
+          installedServers={[]}
+          onInstalledServersChange={vi.fn()}
+        />
+      );
+      const enDescription = await screen.findByText(
+        'Issues, pull requests, and code'
+      );
+      expect(enDescription).toBeVisible();
+      expect(enDescription.textContent).not.toMatch(/[\u3400-\u9fff]/u);
+      expect(
+        screen.queryByText('议题、拉取请求和代码')
+      ).not.toBeInTheDocument();
+      unmount();
+
+      await act(async () => {
+        await i18n.changeLanguage('zh-CN');
+      });
+      render(
+        <ConnectorMarketplace
+          installedServers={[]}
+          onInstalledServersChange={vi.fn()}
+        />
+      );
+      expect(await screen.findByText('议题、拉取请求和代码')).toBeVisible();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLang);
+      });
+    }
+  });
 });

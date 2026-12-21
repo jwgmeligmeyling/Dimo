@@ -1,4 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   AgentElicitationResponse,
   ConversationDelegationView,
@@ -29,10 +30,12 @@ import type { InlineStreamRuntimeStatus } from '@/features/conversation/inlineRu
 import type { PendingForkHandoff } from '@/features/conversation/pendingForkStore';
 import {
   isDurableHostNote,
+  isPersonaHostNote,
   parseAgentHandoffNotice,
   type ConversationTimelineItem,
   type ConversationTimelineTurn,
 } from '@/features/conversation/conversationStore';
+import { localizeBackendNoticeTitle } from '@/features/conversation/sessionNoticeCopy';
 import {
   virtualRowFoldEdge,
   type AssistantBlockSlice,
@@ -78,6 +81,7 @@ export function InlineTimelineSideRow({
   workspacePath?: string | null;
   responding: boolean;
 }) {
+  const { t } = useTranslation(['conversation', 'panels', 'app']);
   const row = entry.row;
   if (row.kind === 'delegation') {
     return (
@@ -144,12 +148,13 @@ export function InlineTimelineSideRow({
       );
     }
     if (isDurableHostNote(entry)) {
+      const title = isPersonaHostNote(entry)
+        ? t('panels:collabCopy.personaPromptName')
+        : localizeBackendNoticeTitle(row.notice.title, t);
       return (
         <div className="conv-entry-item px-4 py-1">
           <div className="conv-compact-notice whitespace-pre-wrap break-words text-[var(--text-primary)]">
-            <div className="text-xs text-[var(--text-muted)]">
-              {row.notice.title}
-            </div>
+            <div className="text-xs text-[var(--text-muted)]">{title}</div>
             {row.notice.message ? <div>{row.notice.message}</div> : null}
           </div>
         </div>

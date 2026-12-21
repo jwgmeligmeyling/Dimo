@@ -34,8 +34,6 @@ const HAN_LITERAL_ALLOWLIST: Readonly<Record<string, string>> = {
     'backend progress messages mapped to translation keys',
   'pages/settings/agentPreflightSnapshot.ts':
     'legacy runtime label matchers and normalized entry label',
-  'pages/settings/agentSettingsPreflightHelpers.ts':
-    'default runtime labels localized by AgentPreflightCheckItem',
 
   // Genuine language names and CJK font/formatting data
   'lib/uiLanguage.ts': 'native language name (简体中文) in language selector',
@@ -69,6 +67,8 @@ const HAN_LITERAL_ALLOWLIST: Readonly<Record<string, string>> = {
     'legacy zh default group name sentinel (分组) localized at render time',
   'components/tasks/follow-up/ComposerContextFooter.tsx':
     'zh unrestricted permission mode label matcher (完全访问)',
+  'components/tasks/follow-up/SessionConfigOptionSelectors.tsx':
+    'zh built-in effort label matcher (推理强度) localized at render time',
   'components/tasks/follow-up/SessionModeSelector.tsx':
     'zh unrestricted permission mode label matchers',
   'components/tasks/follow-up/agentQuestionModel.ts':
@@ -98,8 +98,6 @@ const HAN_LITERAL_ALLOWLIST: Readonly<Record<string, string>> = {
   'lib/hideBotSessions.ts':
     'zh backend collaboration bootstrap prompt matchers',
   'lib/sessionUiErrors.ts': 'zh backend session error matchers',
-  'pages/settings/AgentPreflightCheckItem.tsx':
-    'zh backend preflight label matchers (ACP 适配器/原生引擎运行时)',
   'pages/settings/useProviderCatalogList.ts':
     'zh builtin provider name lookup keys mapped to i18n keys',
 

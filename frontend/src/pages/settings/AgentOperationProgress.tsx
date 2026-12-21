@@ -76,7 +76,7 @@ function operationMessage(
   nativeEngine: boolean
 ): string {
   if (!language?.startsWith('en') && operation.message?.trim()) {
-    return localizedOperationLogLine(t, language, operation.message);
+    return localizedOperationLogLine(t, language, operation.message.trim());
   }
   if (operation.status === 'succeeded') return t('agents.operationComplete');
   if (operation.status === 'failed') return t('agents.operationFailed');
@@ -108,6 +108,7 @@ const CHINESE_LOG_LINES = {
   正在绑定用户环境命令: 'publishCommand',
   正在发布本地终端命令: 'publishCommand',
   安装完成: 'complete',
+  'ACP 安装完成': 'completeAcp',
   安装与验证完成: 'completeNative',
   '安装与 ACP 验证完成': 'complete',
   操作已取消: 'canceled',
@@ -126,6 +127,7 @@ const ENGLISH_LOG_LINES = {
   'Verifying the ACP handshake': 'verifyAcp',
   'Publishing the local terminal command': 'publishCommand',
   'Installation and verification complete': 'completeNative',
+  'ACP installation complete': 'completeAcp',
   'Installation and ACP verification completed': 'complete',
   'Operation canceled': 'canceled',
   'Canceling the operation': 'canceling',
@@ -143,8 +145,9 @@ function localizedOperationLogLine(
 ): string {
   const otherLanguage: Readonly<Record<string, OperationLogKey>> =
     language?.startsWith('en') ? CHINESE_LOG_LINES : ENGLISH_LOG_LINES;
-  const key = Object.hasOwn(otherLanguage, line)
-    ? otherLanguage[line]
+  const trimmed = line.trim();
+  const key = Object.hasOwn(otherLanguage, trimmed)
+    ? otherLanguage[trimmed]
     : undefined;
   return key ? t(`agents.operationLog.${key}`) : line;
 }

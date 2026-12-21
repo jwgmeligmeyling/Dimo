@@ -46,6 +46,24 @@ describe('AgentOperationProgress log', () => {
     expect(inChinese.lines).toEqual([...chinese, ...chinese]);
   });
 
+  it('translates ACP installation completion lines in both directions', async () => {
+    const inEnglish = await renderLog('en', [
+      'ACP 安装完成',
+      'ACP installation complete',
+    ]);
+    expect(inEnglish.text).not.toMatch(/[\u3400-\u9fff]/u);
+    expect(inEnglish.lines).toEqual([
+      'ACP installation complete',
+      'ACP installation complete',
+    ]);
+
+    const inChinese = await renderLog('zh-CN', [
+      'ACP 安装完成',
+      'ACP installation complete',
+    ]);
+    expect(inChinese.lines).toEqual(['ACP 安装完成', 'ACP 安装完成']);
+  });
+
   it('keeps lines it does not know, including shorter Chinese wording', async () => {
     const lines = ['npm warn deprecated', '安装完成', 'constructor'];
     expect((await renderLog('zh-CN', lines)).lines).toEqual(lines);

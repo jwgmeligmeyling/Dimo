@@ -59,7 +59,8 @@ export function WorkspaceActivityPanel({
   workspaceId?: string;
   sessionId?: string;
 }) {
-  const { t } = useTranslation(['panels', 'common']);
+  const { t, i18n } = useTranslation(['panels', 'common']);
+  const language = i18n.language;
   const { projectId } = useProject();
   const { sessions } = useKanbanProjectSessions(projectId);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
@@ -195,8 +196,9 @@ export function WorkspaceActivityPanel({
         sessions: workspaceSessions,
         sessionTimelines,
         executionProcesses,
+        translate: (key, options) => i18n.t(key, { lng: language, ...options }),
       }),
-    [executionProcesses, sessionTimelines, workspaceSessions]
+    [executionProcesses, i18n, language, sessionTimelines, workspaceSessions]
   );
 
   const selected = workspaceSessions.find(

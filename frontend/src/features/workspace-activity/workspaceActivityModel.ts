@@ -2,12 +2,18 @@ import {
   getToolCallDescription,
   getToolSummary,
 } from '@/components/NormalizedConversation/conversation-entry-utils';
+import { isPersonaHostNote } from '@/features/conversation/store/permissions';
+import {
+  getConversationSessionNoticeCopy,
+  type Translate,
+} from '@/features/conversation/sessionNoticeCopy';
 import { isResendColdStartNotice } from '@/features/conversation/sessionNoticeNeedsRebind';
 import { toolBlockToNormalizedEntry } from '@/components/NormalizedConversation/messageTurnTool';
 import i18n from '@/i18n';
 import type { TerminalSession } from '@/stores/useTerminalStore';
 import type {
   ContentBlock,
+  ConversationSessionNotice,
   ExecutionProcess,
   JsonValue,
   MessageTurn,
@@ -465,14 +471,38 @@ export function collectWorkspaceBackgroundTasks({
   return tasks;
 }
 
+/** Fixed host text in the active language; other text is kept as stored. */
+function localizedNotice(
+  row: TimelineRow,
+  notice: ConversationSessionNotice,
+  t: Translate
+): { title: string; message: string } {
+  const copy = getConversationSessionNoticeCopy(
+    {
+      ...notice,
+      title: notice.title.trim(),
+      message: notice.message?.trim() ?? null,
+    },
+    t
+  );
+  return {
+    title: isPersonaHostNote(row)
+      ? t('panels:collabCopy.personaPromptName')
+      : copy.title,
+    message: copy.message ?? '',
+  };
+}
+
 export function collectWorkspaceActivityNotices({
   sessions = [],
   sessionTimelines = [],
   executionProcesses = [],
+  translate = i18n.t,
 }: {
   sessions?: Array<{ id: string; fullName: string; isErrored?: boolean }>;
   sessionTimelines?: SessionTimelineSource[];
   executionProcesses?: ExecutionProcess[];
+  translate?: Translate;
 }): ActivityNoticeItem[] {
   const items: ActivityNoticeItem[] = [];
   const seenKeys = new Set<string>();
@@ -497,13 +527,13 @@ export function collectWorkspaceActivityNotices({
         failedTurnSet.add(row.row.turn.id);
       } else if (row.row.kind === 'session_notice') {
         if (isResendColdStartNotice(row.row_id, row.row.notice)) continue;
-        const message =
-          row.row.notice.message?.trim() || row.row.notice.title.trim();
+        const copy = localizedNotice(row, row.row.notice, translate);
+        const message = copy.message || copy.title;
         if (!message) continue;
         pushNotice({
           id: `${timeline.sessionId}:${row.row_id}`,
           severity: row.row.notice.severity === 'error' ? 'error' : 'warning',
-          title: row.row.notice.title.trim() || timeline.sessionName,
+          title: copy.title || timeline.sessionName,
           message,
           sessionId: timeline.sessionId,
           sessionName: timeline.sessionName,
@@ -734,11 +764,13 @@ export function buildTrajectoryRecords({
   rows = [],
   charts = [],
   failedTurnIds = [],
+  translate = i18n.t,
 }: {
   turns?: MessageTurn[];
   rows?: TimelineRow[];
   charts?: ActivityChart[];
   failedTurnIds?: string[];
+  translate?: Translate;
 }): TrajectoryRecord[] {
   const records: TrajectoryRecord[] = [];
 
@@ -868,11 +900,12 @@ export function buildTrajectoryRecords({
       }
     } else if (row.row.kind === 'session_notice') {
       if (isResendColdStartNotice(row.row_id, row.row.notice)) continue;
-      const msg = row.row.notice.message?.trim() || row.row.notice.title.trim();
+      const copy = localizedNotice(row, row.row.notice, translate);
+      const msg = copy.message || copy.title;
       if (msg) {
         standaloneNotices.push({
           id: row.row_id,
-          title: row.row.notice.title.trim() || msg,
+          title: copy.title || msg,
           message: msg,
           isError: row.row.notice.severity === 'error',
         });

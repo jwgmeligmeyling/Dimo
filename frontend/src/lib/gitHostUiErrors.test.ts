@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import { getGitHostErrorPresentation } from './gitHostUiErrors';
 
+const initialLanguage = i18n.language;
+
 describe('getGitHostErrorPresentation', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage(initialLanguage);
+  });
+
   it('maps missing remote configuration to a localized explanation', () => {
     expect(
       getGitHostErrorPresentation(
@@ -21,11 +28,31 @@ describe('getGitHostErrorPresentation', () => {
     });
   });
 
-  it('safely normalizes Error objects and detects GitHub CLI setup/auth errors without throwing', () => {
-    const presentation = getGitHostErrorPresentation(
+  it('localizes GitHub CLI setup/auth errors from app.json in both en and zh-CN', async () => {
+    await i18n.changeLanguage('en');
+    const enIssues = getGitHostErrorPresentation(
       new Error('GitHub CLI (`gh`) executable not found or not runnable'),
       'Issues'
     );
-    expect(presentation?.requiresGhSetup).toBe(true);
+    expect(enIssues).toEqual({
+      title:
+        'Unable to load Issues: GitHub CLI (gh) must be installed and signed in',
+      hint: 'Install or check GitHub CLI (gh) and sign in to your GitHub account to view this.',
+      requiresGhSetup: true,
+    });
+    expect(`${enIssues?.title ?? ''}${enIssues?.hint ?? ''}`).not.toMatch(
+      /[\u3400-\u9fff]/u
+    );
+
+    await i18n.changeLanguage('zh-CN');
+    const zhPrs = getGitHostErrorPresentation(
+      new Error('GitHub CLI (`gh`) executable not found or not runnable'),
+      'PRs'
+    );
+    expect(zhPrs).toEqual({
+      title: '暂无法加载 PRs：需要安装并登录 GitHub CLI (gh)',
+      hint: '请检查或安装 GitHub CLI (gh)，并完成 GitHub 账号登录后即可查看。',
+      requiresGhSetup: true,
+    });
   });
 });

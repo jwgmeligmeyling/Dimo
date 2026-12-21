@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import type {
   ContentBlock,
   ExecutionProcess,
@@ -433,5 +434,141 @@ describe('buildTrajectoryRecords and deriveTrajectoryTimeline', () => {
 
     const durTimeline = deriveTrajectoryTimeline(records, 'duration');
     expect(durTimeline?.spans.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('localizes stored host-note:persona titles in trajectory records and notices in both en and zh-CN', async () => {
+    const previousLanguage = i18n.language;
+    const personaRow = (storedTitle: string): TimelineRow => ({
+      row_id: 'host-note:persona',
+      revision: 1n,
+      row: {
+        kind: 'session_notice',
+        notice: {
+          title: storedTitle,
+          message: 'Stay concise.',
+          severity: 'info',
+          announcement_id: 'host-note:persona',
+        },
+      },
+    });
+
+    try {
+      for (const storedTitle of ['人设', 'Persona']) {
+        await i18n.changeLanguage('en');
+        const enRecords = buildTrajectoryRecords({
+          turns: [],
+          rows: [personaRow(storedTitle)],
+        });
+        expect(enRecords).toHaveLength(1);
+        expect(enRecords[0]?.title).toBe('Persona');
+        expect(enRecords[0]?.title).not.toMatch(/[\u3400-\u9fff]/u);
+
+        const enNotices = collectWorkspaceActivityNotices({
+          sessions: [{ id: 's1', fullName: 'Session 1', isErrored: false }],
+          sessionTimelines: [
+            {
+              sessionId: 's1',
+              sessionName: 'Session 1',
+              turns: [],
+              rows: [personaRow(storedTitle)],
+            },
+          ],
+          executionProcesses: [],
+        });
+        expect(enNotices[0]?.title).toBe('Persona');
+        expect(enNotices[0]?.title).not.toMatch(/[\u3400-\u9fff]/u);
+
+        await i18n.changeLanguage('zh-CN');
+        const zhRecords = buildTrajectoryRecords({
+          turns: [],
+          rows: [personaRow(storedTitle)],
+        });
+        expect(zhRecords[0]?.title).toBe('人设');
+
+        const zhNotices = collectWorkspaceActivityNotices({
+          sessions: [{ id: 's1', fullName: '会话一', isErrored: false }],
+          sessionTimelines: [
+            {
+              sessionId: 's1',
+              sessionName: '会话一',
+              turns: [],
+              rows: [personaRow(storedTitle)],
+            },
+          ],
+          executionProcesses: [],
+        });
+        expect(zhNotices[0]?.title).toBe('人设');
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
+  it('translates fixed stored notice messages and keeps other text', async () => {
+    const previousLanguage = i18n.language;
+    const row = (title: string, message: string): TimelineRow => ({
+      row_id: 'notice',
+      revision: 1n,
+      row: {
+        kind: 'session_notice',
+        notice: { title, message, severity: 'warning' },
+      },
+    });
+    const read = (stored: TimelineRow) => ({
+      record: buildTrajectoryRecords({ rows: [stored] })[0],
+      notice: collectWorkspaceActivityNotices({
+        sessions: [{ id: 's1', fullName: 'Session 1', isErrored: false }],
+        sessionTimelines: [
+          {
+            sessionId: 's1',
+            sessionName: 'Session 1',
+            turns: [],
+            rows: [stored],
+          },
+        ],
+        executionProcesses: [],
+      })[0],
+    });
+    const fixed = '会话已归档。重新加载或新建对话。';
+    try {
+      await i18n.changeLanguage('en');
+      const english = read(row('代理会话已归档', fixed));
+      for (const text of [
+        english.record?.title,
+        english.record?.fullText,
+        english.notice?.title,
+        english.notice?.message,
+      ]) {
+        expect(text).toBeTruthy();
+        expect(text).not.toMatch(/[\u3400-\u9fff]/u);
+      }
+      const withCommand = row(
+        '代理会话已归档',
+        '运行 `codex unarchive abc` 后重新加载。'
+      );
+      if (withCommand.row.kind === 'session_notice') {
+        withCommand.row.notice.action = {
+          kind: 'copy_command',
+          label: '复制恢复命令',
+          command: 'codex unarchive abc',
+        };
+      }
+      expect(read(withCommand).notice?.message).toBe(
+        'Run `codex unarchive abc`, then reload.'
+      );
+      expect(read(withCommand).record?.fullText).toBe(
+        'Run `codex unarchive abc`, then reload.'
+      );
+      const own = read(row('自定义', '用户写的内容'));
+      expect(own.record?.fullText).toBe('用户写的内容');
+      expect(own.notice?.message).toBe('用户写的内容');
+
+      await i18n.changeLanguage('zh-CN');
+      expect(read(row('代理会话已归档', fixed)).notice?.message).toContain(
+        '会话已归档'
+      );
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
   });
 });

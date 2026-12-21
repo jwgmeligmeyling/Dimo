@@ -715,6 +715,7 @@
     "resumeUnsupportedDescription": "This agent cannot restore the previous session. Click Rebind session to start fresh while keeping visible history.",
     "sessionArchived": "Agent session archived",
     "sessionArchivedDescription": "The session is archived. Click Reload session or start a new conversation.",
+    "sessionArchivedRunCommand": "Run `{{command}}`, then reload.",
     "sessionArchivedWithCommand": "This session is archived. Run the recovery command first, then click Reload session.",
     "sessionBusy": "Agent session in use",
     "sessionBusyDescription": "Close the window using this session, then click Reload session. Avoid starting a new session so the original link isn't lost.",

@@ -469,6 +469,19 @@ export function getConversationSessionNoticeCopy(
     };
   }
 
+  if (
+    key === '代理会话已归档' &&
+    notice.action?.kind === 'copy_command' &&
+    notice.message
+  ) {
+    return {
+      title: t('conversation:backendNotice.sessionArchived'),
+      message: t('conversation:backendNotice.sessionArchivedRunCommand', {
+        command: notice.action.command,
+      }),
+    };
+  }
+
   if (key === '加载代理会话失败' && notice.message) {
     return {
       title: t('conversation:backendNotice.sessionLoadFailed'),
