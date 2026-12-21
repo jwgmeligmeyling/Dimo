@@ -1,25 +1,25 @@
-# Worker、App 与 Host 调用
+# Worker, App, and Host calls
 
-公开 SDK：`@dimoai/plugin-sdk`（支持 `defineDimoPlugin` 以及 `/worker`、`/app`、`/testing`、`/protocol`、`/stdio`）。常量 `DIMO_PLUGIN_API_VERSION` 为 `"2.0"`，`DIMO_PLUGIN_PROTOCOL_VERSION` 为 `"1.1"`。Python 包 `dimo_plugin`，Rust crate `dimo-plugin-sdk`。
+Public SDK: `@dimoai/plugin-sdk` (supports `defineDimoPlugin` plus `/worker`, `/app`, `/testing`, `/protocol`, and `/stdio`). The constant `DIMO_PLUGIN_API_VERSION` is `"2.0"` and `DIMO_PLUGIN_PROTOCOL_VERSION` is `"1.1"`. The Python package is `dimo_plugin` and the Rust crate is `dimo-plugin-sdk`.
 
-## Node Worker 入口
+## Node Worker entry
 
-Host 启动：
+The Host starts:
 
 ```text
 node --max-old-space-size=128 <entrypoints.worker.path>
 ```
 
-工作目录是包根。环境含 `NO_COLOR=1` 与 `DIMO_PACKAGE_CLASS=full-trust`。该进程必须在 stdin/stdout 上执行协议 1.1：`initialize`（谈成 `1.1`，此时 `registrations` 为空）→ `activate`（回复已注册 handler）→ `invoke` / `ping` / `dispose`。默认单帧上限 `32 MiB`（可通过 `entrypoints.worker.maxFrameMiB` 配置 `1..128 MiB`），逻辑消息上限 `64 MiB`，超出单帧上限的消息自动通过 `frame.chunk` 分片传输与重组；请求缺省超时 30 秒。stderr 只进诊断日志。
+The working directory is the package root. The environment contains `NO_COLOR=1` and `DIMO_PACKAGE_CLASS=full-trust`. The process must run protocol 1.1 over stdin/stdout: `initialize` (negotiates `1.1`; `registrations` is empty at this point) → `activate` (replies with the registered handlers) → `invoke` / `ping` / `dispose`. A single frame is limited to `32 MiB` by default (configurable to `1..128 MiB` through `entrypoints.worker.maxFrameMiB`) and a logical message to `64 MiB`; messages above the frame limit are automatically split and reassembled through `frame.chunk`. Requests time out after 30 seconds by default. stderr goes only to the diagnostic log.
 
-推荐拆分（Office 与 Workflow Creator 采用此结构）：
+Recommended split (used by Office and Workflow Creator):
 
 ```text
 runtime/worker.mjs   # definePluginWorker(...)
 runtime/main.mjs     # runStdioPluginWorker(definition)
 ```
 
-`runtime/worker.mjs`：
+`runtime/worker.mjs`:
 
 ```js
 import { definePluginWorker } from '@dimoai/plugin-sdk/worker';
@@ -27,12 +27,12 @@ import { definePluginWorker } from '@dimoai/plugin-sdk/worker';
 export default definePluginWorker((registrar, environment) => {
   registrar.handle('hello', async (input) => ({ ok: true, input }));
   registrar.onDispose(() => {
-    /* 关句柄 */
+    /* close handles */
   });
 });
 ```
 
-`runtime/main.mjs`：
+`runtime/main.mjs`:
 
 ```js
 import { runStdioPluginWorker } from '@dimoai/plugin-sdk/stdio';
@@ -41,7 +41,7 @@ import definition from './worker.mjs';
 await runStdioPluginWorker(definition);
 ```
 
-清单：
+Manifest:
 
 ```json
 "entrypoints": {
@@ -53,29 +53,29 @@ await runStdioPluginWorker(definition);
 }
 ```
 
-`dimo-plugin build` 把 `runtime/main.mjs` 打包为 `dist/worker.mjs`。测试从 `runtime/worker.mjs` 导入定义。
+`dimo-plugin build` bundles `runtime/main.mjs` into `dist/worker.mjs`. Tests import the definition from `runtime/worker.mjs`.
 
-setup 阶段只注册 handler，不执行外部副作用。重复 id、非法 id 会使激活失败。
+The setup phase only registers handlers and performs no external side effects. A duplicate or invalid id fails activation.
 
-handler id：
+handler id:
 
 ```text
 ^[a-z][A-Za-z0-9]*(?:[.-][a-z][A-Za-z0-9]*)*$
 ```
 
-TypeScript：定义放 `runtime/worker.ts`；`runtime/main.mjs` 导入该定义并调用 `runStdioPluginWorker`。
+TypeScript: put the definition in `runtime/worker.ts`; `runtime/main.mjs` imports it and calls `runStdioPluginWorker`.
 
 ## Python / native
 
-Python：`from dimo_plugin import define_plugin_worker, run_stdio_plugin_worker`。`if __name__ == "__main__"` 里启动 stdio。Host 用 CPython 3.12.11。
+Python: `from dimo_plugin import define_plugin_worker, run_stdio_plugin_worker`. Start stdio inside `if __name__ == "__main__"`. The Host uses CPython 3.12.11.
 
-Rust：`dimo_plugin_sdk::{define_plugin_worker, run_stdio_plugin_worker_blocking}`。清单 path 指向已编译二进制。
+Rust: `dimo_plugin_sdk::{define_plugin_worker, run_stdio_plugin_worker_blocking}`. The manifest path points to a compiled binary.
 
-## App（双协议）
+## App (two protocols)
 
-### 1. `protocol: "2.0"` — 宿主内 / 联邦模块 App（`app/main.js`）
+### 1. `protocol: "2.0"` — in-Host / federated-module App (`app/main.js`)
 
-清单声明：
+Manifest declaration:
 
 ```json
 "entrypoints": {
@@ -86,7 +86,7 @@ Rust：`dimo_plugin_sdk::{define_plugin_worker, run_stdio_plugin_worker_blocking
 }
 ```
 
-使用 `defineDimoPlugin((ctx) => ...)` 并在激活函数内统一使用命名空间 API（`ctx.ui.*`、`ctx.hooks.*`、`ctx.services.*`、`ctx.host.*`）：
+Use `defineDimoPlugin((ctx) => ...)` and stick to the namespaced APIs (`ctx.ui.*`, `ctx.hooks.*`, `ctx.services.*`, `ctx.host.*`) inside the activation function:
 
 ```js
 import { defineDimoPlugin } from '@dimoai/plugin-sdk';
@@ -103,9 +103,9 @@ export default defineDimoPlugin((ctx) => {
 });
 ```
 
-### 2. `protocol: "1.0"` — 独立 HTML Surface App（`dist/app/index.html`）
+### 2. `protocol: "1.0"` — standalone HTML Surface App (`dist/app/index.html`)
 
-清单声明：
+Manifest declaration:
 
 ```json
 "entrypoints": {
@@ -117,7 +117,7 @@ export default defineDimoPlugin((ctx) => {
 }
 ```
 
-使用 `definePluginApp(({ root, bridge, signal }) => ...)`：
+Use `definePluginApp(({ root, bridge, signal }) => ...)`:
 
 ```js
 import { definePluginApp } from '@dimoai/plugin-sdk/app';
@@ -134,40 +134,40 @@ export default definePluginApp(({ bridge, root, signal }) => {
 });
 ```
 
-`bridge`：`pluginId`、`generation`、`invoke(handler, input?)`、`hostCall?(capability, operation, input?)`、`subscribe(channel, listener)`（支持 `context`）、`ready()`。`artifact` 仅在 `artifact.editor` 文件页存在：`name`、`readText()` → `{ name, content, revision }`、`writeText(content, expectedRevision)`。
+`bridge`: `pluginId`, `generation`, `invoke(handler, input?)`, `hostCall?(capability, operation, input?)`, `subscribe(channel, listener)` (supports `context`), `ready()`. `artifact` exists only on `artifact.editor` file pages: `name`, `readText()` → `{ name, content, revision }`, `writeText(content, expectedRevision)`.
 
-`runtime/app.mjs` + `runtime/app.html` + 可选 `runtime/app.css`。build 产出 `dist/app/index.html`。
+`runtime/app.mjs` + `runtime/app.html` + optional `runtime/app.css`. The build produces `dist/app/index.html`.
 
-结构面 Federation `mount(root, environment)` 带 `workspaceId` 与 `invoke(handler, input)`。`invoke` 打到本插件 Worker。`dimo plugin run dev` 期间 Host `loadRemote` 指向 Vite。
+Structural-surface Federation `mount(root, environment)` receives `workspaceId` and `invoke(handler, input)`. `invoke` reaches this plugin's Worker. During `dimo plugin run dev`, the Host's `loadRemote` points at Vite.
 
-## host.call（HostCapabilityBroker 真实实现状态）
+## host.call (actual HostCapabilityBroker implementation status)
 
-Worker 通过 `environment.host.call(capability, operation, input?)`（以及 `protocol: "2.0"` 宿主内插件通过 `ctx.host.*` 1-hop RPC）调用 `crates/plugins/src/host_capability_broker.rs` 中已实现的 Host 能力：
+A Worker calls the Host capabilities implemented in `crates/plugins/src/host_capability_broker.rs` through `environment.host.call(capability, operation, input?)` (in-Host `protocol: "2.0"` plugins use the 1-hop RPC `ctx.host.*`):
 
-| 能力域 (`capability`) | 操作 (`operation`) | 实现状态与行为说明 |
+| Capability (`capability`) | Operation (`operation`) | Implementation status and behavior |
 | --- | --- | --- |
-| `storage.kv` | `get` \| `put` \| `set` \| `delete` \| `list` \| `clear` | **SQLite 持久化 KV**：按插件 ID 隔离存储，支持前缀列举与批量清理（同时维护进程内热缓存） |
-| `storage.settings` | `get` \| `put` \| `set` | 读写该插件根 `config.json` 并按 `config.schema` 校验 |
-| `secrets` | `get` \| `put` \| `delete` | **OS Keychain / 加密存储**：按插件 ID 隔离管理敏感凭据，不再返回空占位 |
-| `files` | `read` \| `write` \| `stat` \| `list` | **基于授权根目录的文件访问**：在授权根目录（workspace / plugin_data）内读写文件、查询元数据与列举目录；仅当越界或路径逃逸时返回 `files_root_denied` |
-| `network.fetch` | `fetch` | **支持 HTTP/HTTPS 的网络请求**：由 Host 代理发起 HTTP/HTTPS 请求，支持自定义 method、headers、body 与 timeout |
-| `exec` | `run` \| `spawn` \| `kill` \| `status` | **受管进程执行**：一次性命令执行（`run`）与长生命周期后台子进程/Sidecar 管理（`spawn`、`kill`、`status`），插件停用或重载时自动清理残留进程 |
-| `runtime.execute` / `runtime.lock` | `run` \| `get` | 按 Runtime lock 启动受管依赖进程；input 需 `runtimeId`，stdin JSON ≤ 1 MiB，超时 120 秒 |
-| `artifact.preview` | `open` | 打开预览；需 Host 签发的约 30 秒一次性 `artifactHandle` 及 `providerId`，返回 `leaseId`、loopback `port`、`capabilityToken`、`expiresAtUnixMs` |
-| `conversation.*` | `create` \| `list` \| `read.get` \| `append.enqueueInput` \| `steer` \| `cancel` \| `cancelInput` \| `listInputs` \| `respondPermission` \| `respondQuestion` \| `setMode` \| `setConfigOption` \| `catalog` \| `archive` \| `events.since` | 创建、查询、追加输入、在途纠偏与订阅插件拥有或获授权的 Dimo Conversation（未绑定会话返回 `conversation_scope_denied`） |
-| `remote.profile` / `remote.connect` | `list` \| `upsert` \| `forget` \| `connect` \| `disconnect` | 管理客户端已保存的远程 Host 列表并切换连接（卸载插件时默认保留已保存 Host） |
-| `provider.presets` | `list` \| `save` \| `bind` | 模型供应商预设管理；`bind` 走宿主确认弹窗 |
-| `events` | `subscribe` \| `ack` \| `publish` | 插件事件订阅、游标确认与广播发布 |
-| `app.notify.toast` | `toast` \| `notify` | 在宿主界面触发 Toast 通知（支持 `info`、`success`、`warning`、`error`） |
-| `log.*` / `plugin.self` | `debug` \| `info` \| `warn` \| `error` \| `doctor` | Scoped 诊断日志与插件自身状态查询（返回 `pluginId`、`generation`、诊断与最近崩溃） |
+| `storage.kv` | `get` \| `put` \| `set` \| `delete` \| `list` \| `clear` | **SQLite-persisted KV**: storage isolated by plugin ID, with prefix listing and bulk clearing (an in-process hot cache is kept alongside) |
+| `storage.settings` | `get` \| `put` \| `set` | Reads and writes the plugin's root `config.json`, validated against `config.schema` |
+| `secrets` | `get` \| `put` \| `delete` | **OS Keychain / encrypted storage**: sensitive credentials isolated by plugin ID; no longer returns empty placeholders |
+| `files` | `read` \| `write` \| `stat` \| `list` | **File access within authorized roots**: reads and writes files, queries metadata, and lists directories inside authorized roots (workspace / plugin_data); returns `files_root_denied` only when a path is out of bounds or escapes |
+| `network.fetch` | `fetch` | **HTTP/HTTPS network requests**: the Host proxies HTTP/HTTPS requests with custom method, headers, body, and timeout |
+| `exec` | `run` \| `spawn` \| `kill` \| `status` | **Managed process execution**: one-off commands (`run`) and long-lived background child processes/sidecars (`spawn`, `kill`, `status`); leftover processes are cleaned up automatically when the plugin is disabled or reloaded |
+| `runtime.execute` / `runtime.lock` | `run` \| `get` | Starts a managed dependency process by Runtime lock; input requires `runtimeId`, stdin JSON ≤ 1 MiB, 120-second timeout |
+| `artifact.preview` | `open` | Opens a preview; requires a one-time `artifactHandle` issued by the Host (valid for about 30 seconds) and a `providerId`; returns `leaseId`, loopback `port`, `capabilityToken`, `expiresAtUnixMs` |
+| `conversation.*` | `create` \| `list` \| `read.get` \| `append.enqueueInput` \| `steer` \| `cancel` \| `cancelInput` \| `listInputs` \| `respondPermission` \| `respondQuestion` \| `setMode` \| `setConfigOption` \| `catalog` \| `archive` \| `events.since` | Creates, queries, adds input to, steers in flight, and subscribes to Dimo Conversations the plugin owns or is authorized for (an unbound session returns `conversation_scope_denied`) |
+| `remote.profile` / `remote.connect` | `list` \| `upsert` \| `forget` \| `connect` \| `disconnect` | Manages the client's saved remote Hosts and switches connections (saved Hosts are kept by default when the plugin is uninstalled) |
+| `provider.presets` | `list` \| `save` \| `bind` | Manages model provider presets; `bind` goes through a Host confirmation dialog |
+| `events` | `subscribe` \| `ack` \| `publish` | Plugin event subscription, cursor acknowledgement, and broadcast |
+| `app.notify.toast` | `toast` \| `notify` | Shows a toast in the Host UI (supports `info`, `success`, `warning`, `error`) |
+| `log.*` / `plugin.self` | `debug` \| `info` \| `warn` \| `error` \| `doctor` | Scoped diagnostic logs and the plugin's own status (returns `pluginId`, `generation`, diagnostics, and recent crashes) |
 
-明确受边界保护的拒绝码：
+Rejection codes that protect explicit boundaries:
 
-- `files.*` 访问未授权根目录或路径包含 `..` 逃逸 → `files_root_denied`。
-- `conversation.*` 访问未绑定的会话 → `conversation_scope_denied`。
-- `artifact.readText|writeText` 直接从 Worker 调用 → `artifact_not_found`（文本编辑器 I/O 通过 App `bridge.artifact` 执行）。
+- `files.*` on an unauthorized root, or a path that escapes with `..` → `files_root_denied`.
+- `conversation.*` on an unbound session → `conversation_scope_denied`.
+- `artifact.readText|writeText` called directly from a Worker → `artifact_not_found` (text editor I/O goes through the App's `bridge.artifact`).
 
-## 测试 harness
+## Test harness
 
 ```js
 import { createWorkerHarness, createGenerationHarness } from '@dimoai/plugin-sdk/testing';
@@ -184,4 +184,4 @@ await gen.activateCandidate(definition);
 await gen.dispose();
 ```
 
-宿主内 App（`protocol: "2.0"`）使用 `createPluginTestHarness` 测试 UI 槽位、命令、Hook 与服务注册。独立 HTML Surface App（`protocol: "1.0"`）使用 `createAppHarness`（需要 jsdom 的 `root`，可传入 `artifact: { name, content, revision }` 覆盖文件页，`revoke()` 模拟 Host 收回 surface）。
+For in-Host Apps (`protocol: "2.0"`), use `createPluginTestHarness` to test UI slots, commands, Hooks, and service registration. For standalone HTML Surface Apps (`protocol: "1.0"`), use `createAppHarness` (needs a jsdom `root`; pass `artifact: { name, content, revision }` to cover file pages; `revoke()` simulates the Host withdrawing the surface).

@@ -1,5 +1,5 @@
 {
-  "label": "修改 PPT",
+  "label": "Edit PPT",
   "entrypoints": [
     "action",
     "command"
@@ -7,7 +7,7 @@
   "promptBlocks": [
     {
       "type": "text",
-      "text": "按要求修改现有 PPTX，保留未指定内容并验证输出。"
+      "text": "Edit the existing PPTX as requested, keep everything else unchanged, and verify the output."
     }
   ],
   "requires": {

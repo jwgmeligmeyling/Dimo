@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::*;
+use super::{language::refresh_bound_plugin_skills, *};
 
 #[tokio::test]
 async fn mcp_update_failure_preserves_each_servers_desired_agents() {
@@ -320,4 +320,102 @@ fn superagent_native_mcp_sync_respects_agent_tooling_mode_and_cli_availability()
     gate.set_agent_tooling_mode_str("cli_only_internal");
     assert!(!should_sync_superagent_native_mcp(&gate, None, true));
     assert!(should_sync_superagent_native_mcp(&gate, None, false));
+}
+
+#[tokio::test]
+async fn language_switch_refreshes_only_existing_enabled_bound_skills() {
+    use std::fs;
+
+    use plugins::PluginActivation::{Disabled, Enabled};
+    use utils::ui_locale::UiLocale;
+
+    let store = PluginHostStore::in_memory_migrated_for_tests()
+        .await
+        .unwrap();
+    for (id, activation, desired) in [
+        ("test.active", Enabled, Some(true)),
+        ("test.disabled", Disabled, Some(true)),
+        ("test.unbound", Enabled, None),
+        ("test.excluded", Enabled, Some(false)),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut package = PluginPackage::for_test(
+            id,
+            "Language test",
+            "1.0.0",
+            plugins::PluginSourceKind::Snapshot,
+            root,
+        );
+        let frozen = root.join("frozen");
+        for (dir, english, chinese) in [
+            (root, "draft", "草稿"),
+            (frozen.as_path(), "English", "中文"),
+        ] {
+            let skill = dir.join("skills/test");
+            fs::create_dir_all(skill.join("locales/zh-CN")).unwrap();
+            fs::write(skill.join("SKILL.md"), english).unwrap();
+            fs::write(skill.join("locales/zh-CN/SKILL.md"), chinese).unwrap();
+        }
+        package.execution_root = Some(frozen);
+        let plugin = InstalledPlugin {
+            package,
+            activation,
+            package_digest: String::new(),
+        };
+        let layout = skills::SkillHostingLayout {
+            store: root.join("store"),
+            agent_dirs: BTreeMap::from([
+                ("codex".into(), root.join("codex")),
+                ("claude_code".into(), root.join("claude")),
+            ]),
+        };
+        let stable = layout.store.join(".plugins").join(id).join("test");
+        let copy = root.join("codex/test");
+        for path in [&stable, &copy] {
+            fs::create_dir_all(path).unwrap();
+            fs::write(path.join(".dimo-plugin-owner"), id).unwrap();
+            fs::write(path.join("SKILL.md"), "before").unwrap();
+        }
+        if let Some(wanted) = desired {
+            store
+                .upsert_plugin_agent_bindings(
+                    id,
+                    &[PluginAgentBindingWrite {
+                        agent_id: "codex".into(),
+                        desired: wanted,
+                        applied: wanted,
+                        pending_reason: None,
+                    }],
+                )
+                .await
+                .unwrap();
+        }
+        let bindings = store.saved_desired_agent_bindings(id).await.unwrap();
+        for (locale, text) in [(UiLocale::ZhCn, "中文"), (UiLocale::En, "English")] {
+            refresh_bound_plugin_skills(&store, &plugin, &layout, locale)
+                .await
+                .unwrap();
+            let expected = if id == "test.active" { text } else { "before" };
+            for path in [&stable, &copy] {
+                assert_eq!(
+                    fs::read_to_string(path.join("SKILL.md")).unwrap(),
+                    expected,
+                    "{id}"
+                );
+            }
+            assert!(!root.join("claude/test").exists());
+            assert_eq!(
+                store.saved_desired_agent_bindings(id).await.unwrap(),
+                bindings
+            );
+        }
+        // A disable can remove the projections after the catalog was read.
+        fs::remove_dir_all(&stable).unwrap();
+        fs::remove_dir_all(&copy).unwrap();
+        refresh_bound_plugin_skills(&store, &plugin, &layout, UiLocale::ZhCn)
+            .await
+            .unwrap();
+        assert!(!stable.exists() && !copy.exists());
+    }
 }

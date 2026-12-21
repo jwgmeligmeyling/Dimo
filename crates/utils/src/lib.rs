@@ -17,6 +17,7 @@ pub mod process;
 pub mod proxy;
 pub mod secret_scanner;
 pub mod shell;
+pub mod skill_locale;
 pub mod stream_lines;
 pub mod text;
 pub mod tokio;

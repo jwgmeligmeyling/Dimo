@@ -1,6 +1,6 @@
 {
   "lockVersion": 1,
-  "packageDigest": "16e508b87efe018816ee668c84691d65fb31df3f1947967e70a905f3dcafc55d",
+  "packageDigest": "e45a4f019f6b5352a57366fe294e8d05f77513e048b9f511761c29b7167a2b3f",
   "files": [
     {
       "path": ".dimo-plugin/content.index.json",
@@ -24,8 +24,8 @@
     },
     {
       "path": "app/main.js",
-      "size": 127238,
-      "sha256": "28bd0a4aa20fe1d3a5cb6337bca6f73066505c1338c1f80aaef8d12f7b20c092"
+      "size": 135691,
+      "sha256": "5fd8b4fb33fac98f0fed5e417ca65449c9b587204f817a42bf891dba406110fb"
     },
     {
       "path": "assets/icon.svg",
@@ -34,13 +34,18 @@
     },
     {
       "path": "contents/skills/voice-input/SKILL.md",
+      "size": 2653,
+      "sha256": "22420210d17af797cd055bb9287188e939b304e05b44805ab918d04b36b5d26e"
+    },
+    {
+      "path": "contents/skills/voice-input/locales/zh-CN/SKILL.md",
       "size": 2654,
       "sha256": "bae01024896df75f8ac1210fff9b944688ab9ecfd115f72c8f437bfc6c3728a5"
     },
     {
       "path": "dist/worker.mjs",
-      "size": 102831,
-      "sha256": "0094c21f3726c3fb752bcae7a00db3967d40c27673b42f8f4062ef8144045615"
+      "size": 109356,
+      "sha256": "96409faaa9c1d655efd572b8b7a0c97a04d66cebdfe4b3c2382820f9540194ac"
     },
     {
       "path": "worker/audio.mjs",
@@ -53,24 +58,29 @@
       "sha256": "bb4dace1f800dd2db90774f3537b755c6b8c98454b27adb41ae23bfdbaa5f5c1"
     },
     {
+      "path": "worker/i18n.mjs",
+      "size": 391,
+      "sha256": "bc2343500dbccfdb2e09f601312ef2bdd6a1479c99ff7653bc77674387ec7211"
+    },
+    {
       "path": "worker/index.mjs",
-      "size": 33612,
-      "sha256": "3fc08677b0f7a5cf76eae863d09971867c06c3b0534e0ad01e3e07363b32addc"
+      "size": 35536,
+      "sha256": "2c82f469f096cb6ce7887aeec1e8ce042762f09c05b64a9bb2c8adbccc24d476"
     },
     {
       "path": "worker/localCatalog.mjs",
-      "size": 9689,
-      "sha256": "b9d16df51cc226636319ea6c49658f629bd500fe2f11691799a8d3e8ffb22e9b"
+      "size": 12074,
+      "sha256": "ee60a0035e64377446fc512f26a2f0b9ee79dbcf8c4561f24e3695e7d7417234"
     },
     {
       "path": "worker/localModelStore.mjs",
-      "size": 24990,
-      "sha256": "6505307d7518ddd8e6a628422d19259f18ecaf9a33a35843c2c853d84921bf30"
+      "size": 27004,
+      "sha256": "b3fdcbce5eb821a304d9aa8d5ffc4b916c007d443012fd911f527d47cdcb0290"
     },
     {
       "path": "worker/localRuntime.mjs",
-      "size": 24693,
-      "sha256": "a2b87e44cb6429fd5d6b9b214402d5b9767a0d516450ccfdf325310a9723786a"
+      "size": 27088,
+      "sha256": "5130fe41d1ccbb9e5d9c546ba7606a30c090ddacb10b168381fb4bab67a3e34b"
     },
     {
       "path": "worker/nativeSpeech.mjs",
@@ -79,13 +89,13 @@
     },
     {
       "path": "worker/providers.mjs",
-      "size": 11249,
-      "sha256": "86e54633c10f7752b2b823349ee93d6ba909964c44a7decaf17645fd95b32339"
+      "size": 11811,
+      "sha256": "73a3c21448877b51861ad6f84929719c5c0b1e9bbc75d6c9f00e78188a42c1e0"
     },
     {
       "path": "worker/textProcessing.mjs",
-      "size": 17045,
-      "sha256": "af59e8188ac6d9d0835056238383da6d26f81fdad571a59e71b2c35e3d64353e"
+      "size": 17296,
+      "sha256": "278374c3280daa3fe99f96699a2af6406d1ada6ad972f7a47dca9244593e430b"
     }
   ],
   "build": {

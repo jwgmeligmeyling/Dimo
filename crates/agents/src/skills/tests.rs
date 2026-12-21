@@ -314,6 +314,7 @@ fn plugin_projection_never_overwrites_an_unowned_same_name_skill() {
         &BTreeSet::from(["codex".to_string(), "claude_code".to_string()]),
         true,
         &layout,
+        UiLocale::En,
     )
     .unwrap();
 
@@ -355,14 +356,23 @@ fn plugin_projection_prunes_skills_the_plugin_no_longer_contributes() {
     let agents = BTreeSet::from(["codex".to_string(), "claude_code".to_string()]);
     let store = temp.path().join("store/.plugins/dev.dimo.science");
 
-    project_plugin_skills_with_layout("dev.dimo.science", &all, &agents, true, &layout).unwrap();
+    let project = |skills: &[(String, PathBuf)]| {
+        project_plugin_skills_with_layout(
+            "dev.dimo.science",
+            skills,
+            &agents,
+            true,
+            &layout,
+            UiLocale::En,
+        )
+        .unwrap()
+    };
+    project(&all);
     assert!(temp.path().join("codex/dropped/SKILL.md").is_file());
 
     // A later projection contributes only `kept`, as happens when a domain
     // is switched off or a package upgrade drops a Skill.
-    let results =
-        project_plugin_skills_with_layout("dev.dimo.science", &all[..1], &agents, true, &layout)
-            .unwrap();
+    let results = project(&all[..1]);
 
     assert!(temp.path().join("codex/kept/SKILL.md").is_file());
     assert!(!temp.path().join("codex/dropped").exists());
@@ -399,6 +409,7 @@ fn bundled_plugin_development_skill_projects_into_agent_dirs() {
         &BTreeSet::from(["codex".to_string()]),
         false,
         &layout,
+        UiLocale::En,
     )
     .unwrap();
 
@@ -410,6 +421,262 @@ fn bundled_plugin_development_skill_projects_into_agent_dirs() {
             .join("codex/dimo-plugin-development/SKILL.md")
             .is_file()
     );
+}
+
+/// Relative path and content of every file under `root`, without the marker
+/// that records which Plugin owns a projection.
+fn projected_files(root: &Path) -> BTreeMap<String, String> {
+    fn visit(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(root, &path, files);
+            } else if path.file_name().unwrap() != ".dimo-plugin-owner" {
+                let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+                files.insert(
+                    relative.replace('\\', "/"),
+                    std::fs::read_to_string(&path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut files = BTreeMap::new();
+    visit(root, root, &mut files);
+    files
+}
+
+fn text_files<const N: usize>(files: [(&str, &str); N]) -> BTreeMap<String, String> {
+    files
+        .map(|(path, content)| (path.to_owned(), content.to_owned()))
+        .into()
+}
+
+fn write_files(root: &Path, files: &BTreeMap<String, String>) {
+    for (path, content) in files {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+}
+
+#[test]
+fn plugin_skill_projection_rejects_parent_and_current_directory_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    let layout = SkillHostingLayout {
+        store: temp.path().join("store"),
+        agent_dirs: BTreeMap::new(),
+    };
+    for id in [".", ".."] {
+        assert!(
+            project_plugin_skills_with_layout(
+                id,
+                &[],
+                &BTreeSet::new(),
+                false,
+                &layout,
+                UiLocale::En,
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn plugin_skill_projection_follows_the_ui_language() {
+    let english = text_files([
+        ("SKILL.md", "english"),
+        ("references/a.md", "english a"),
+        ("references/b.md", "english b"),
+    ]);
+    // `references/b.md` has no translation and falls back to the base file.
+    let chinese = text_files([
+        ("SKILL.md", "中文"),
+        ("references/a.md", "中文 a"),
+        ("references/b.md", "english b"),
+        ("references/zh-only.md", "仅中文"),
+    ]);
+
+    for link in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = SkillHostingLayout {
+            store: temp.path().join("store"),
+            agent_dirs: BTreeMap::from([("codex".to_string(), temp.path().join("codex"))]),
+        };
+        let source = temp.path().join("source/research");
+        write_files(&source, &english);
+        write_files(
+            &source.join("locales/zh-CN"),
+            &text_files([
+                ("SKILL.md", "中文"),
+                ("references/a.md", "中文 a"),
+                ("references/zh-only.md", "仅中文"),
+            ]),
+        );
+        let source_before = projected_files(&source);
+
+        // Switching back also drops the file only the Chinese folder has.
+        for (locale, expected) in [
+            (UiLocale::En, &english),
+            (UiLocale::ZhCn, &chinese),
+            (UiLocale::En, &english),
+        ] {
+            let results = project_plugin_skills_with_layout(
+                "acme.research",
+                &[("research".to_string(), source.join("SKILL.md"))],
+                &BTreeSet::from(["codex".to_string()]),
+                link,
+                &layout,
+                locale,
+            )
+            .unwrap();
+            assert!(
+                results
+                    .iter()
+                    .all(|result| result.status == PluginSkillProjectionStatus::Projected),
+                "a localized copy must not read as a user edit"
+            );
+            let projected = temp.path().join("codex/research");
+            assert_eq!(&projected_files(&projected), expected);
+            assert!(!projected.join("locales").exists());
+        }
+        assert_eq!(projected_files(&source), source_before);
+    }
+}
+
+#[test]
+fn plugin_skills_without_a_shipped_language_folder_project_unchanged() {
+    for files in [
+        text_files([("SKILL.md", "plain"), ("references/a.md", "a")]),
+        // Not a language the UI ships, so these are the Skill's own files.
+        text_files([
+            ("SKILL.md", "plain"),
+            ("locales/en.json", "{}"),
+            ("locales/fr/SKILL.md", "français"),
+        ]),
+    ] {
+        for locale in [UiLocale::En, UiLocale::ZhCn] {
+            let temp = tempfile::tempdir().unwrap();
+            let layout = SkillHostingLayout {
+                store: temp.path().join("store"),
+                agent_dirs: BTreeMap::from([("codex".to_string(), temp.path().join("codex"))]),
+            };
+            let source = temp.path().join("source/research");
+            write_files(&source, &files);
+            project_plugin_skills_with_layout(
+                "acme.research",
+                &[("research".to_string(), source.join("SKILL.md"))],
+                &BTreeSet::from(["codex".to_string()]),
+                true,
+                &layout,
+                locale,
+            )
+            .unwrap();
+            assert_eq!(projected_files(&temp.path().join("codex/research")), files);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn plugin_skill_projection_ignores_symlinks_in_a_language_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let layout = SkillHostingLayout {
+        store: temp.path().join("store"),
+        agent_dirs: BTreeMap::from([("codex".to_string(), temp.path().join("codex"))]),
+    };
+    let source = temp.path().join("source/research");
+    write_files(&source, &text_files([("SKILL.md", "english")]));
+    write_files(
+        &source.join("locales/zh-CN"),
+        &text_files([("references/a.md", "中文 a")]),
+    );
+    // A discarded translation must never be dereferenced during the base copy.
+    symlink_dir(
+        &temp.path().join("missing"),
+        &source.join("locales/zh-CN/dangling"),
+    )
+    .unwrap();
+    std::fs::write(temp.path().join("secret"), "secret").unwrap();
+    symlink_dir(
+        &temp.path().join("secret"),
+        &source.join("locales/zh-CN/SKILL.md"),
+    )
+    .unwrap();
+
+    project_plugin_skills_with_layout(
+        "acme.research",
+        &[("research".to_string(), source.join("SKILL.md"))],
+        &BTreeSet::from(["codex".to_string()]),
+        true,
+        &layout,
+        UiLocale::ZhCn,
+    )
+    .unwrap();
+
+    assert_eq!(
+        projected_files(&temp.path().join("codex/research")),
+        text_files([("SKILL.md", "english"), ("references/a.md", "中文 a")])
+    );
+}
+
+#[test]
+fn plugin_skill_projection_keeps_the_base_entry_on_a_type_conflict() {
+    let temp = tempfile::tempdir().unwrap();
+    let layout = SkillHostingLayout {
+        store: temp.path().join("store"),
+        agent_dirs: BTreeMap::from([("codex".to_string(), temp.path().join("codex"))]),
+    };
+    let source = temp.path().join("source/research");
+    let base = text_files([("SKILL.md", "english"), ("references/a.md", "english a")]);
+    write_files(&source, &base);
+    let project = || {
+        project_plugin_skills_with_layout(
+            "acme.research",
+            &[("research".to_string(), source.join("SKILL.md"))],
+            &BTreeSet::from(["codex".to_string()]),
+            true,
+            &layout,
+            UiLocale::ZhCn,
+        )
+        .unwrap();
+        projected_files(&temp.path().join("codex/research"))
+    };
+
+    write_files(
+        &source.join("locales/zh-CN"),
+        &text_files([("SKILL.md/note.md", "中文"), ("references", "中文")]),
+    );
+    assert_eq!(project(), base);
+
+    // The language folder itself can also be a file.
+    std::fs::remove_dir_all(source.join("locales")).unwrap();
+    write_files(&source, &text_files([("locales/zh-CN", "中文")]));
+    assert_eq!(project(), base);
+}
+
+#[test]
+fn bundled_plugin_skills_with_a_chinese_folder_have_english_base_files() {
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    for skill in [
+        "plugin-development/contents/skills/dimo-plugin-development",
+        "session-enhance/contents/skills/dimo-session-enhance",
+        "computer-use/contents/skills/computer-use",
+        "tauri-ui-debugger/contents/skills/ui-element-tokens",
+        "voice-input/contents/skills/voice-input",
+    ] {
+        let mut base = projected_files(&plugins.join(skill));
+        let chinese = projected_files(&plugins.join(skill).join("locales/zh-CN"));
+        base.retain(|path, _| !path.starts_with("locales/"));
+        assert!(base.keys().eq(chinese.keys()), "{skill}");
+        for (path, content) in &base {
+            assert!(
+                !content
+                    .chars()
+                    .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                "{skill}/{path} still contains Chinese"
+            );
+        }
+    }
 }
 
 #[test]
@@ -431,6 +698,7 @@ fn removing_a_plugin_deletes_only_its_owned_skill_projections() {
         &BTreeSet::from(["codex".to_string(), "claude_code".to_string()]),
         true,
         &layout,
+        UiLocale::En,
     )
     .unwrap();
     let user_skill = temp.path().join("codex/notes");
@@ -600,7 +868,11 @@ fn dimo_bot_skill_states_space_protocol_and_core_tools() {
     let en = (
         include_str!("dimo-bot/SPACE-RULES.md"),
         include_str!("dimo-bot/MEMORY.md"),
-        ["[Done]", "[Context and constraints]", "[Remaining work and closure]"],
+        [
+            "[Done]",
+            "[Context and constraints]",
+            "[Remaining work and closure]",
+        ],
     );
     let zh = (
         include_str!("dimo-bot/SPACE-RULES.zh-CN.md"),

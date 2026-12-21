@@ -1,44 +1,44 @@
-# 产品包契约
+# Product package contract
 
-对照 Host 0.1.3、Worker 协议 1.1、SDK 2.0。字段以本机 `packages/plugin-sdk/src/manifest.ts`（或 `dimo-plugin toolchain` 打印的 `js`）和 CLI `validate` 为准。
+Checked against Host 0.1.3, Worker protocol 1.1, and SDK 2.0. The local `packages/plugin-sdk/src/manifest.ts` (or the `js` path printed by `dimo-plugin toolchain`) and the CLI `validate` are authoritative for fields.
 
-## 目录
+## Directories
 
 ```text
 my-plugin/
 ├─ .dimo-plugin/plugin.json
 ├─ .dimo-plugin/content.index.json
-├─ .dimo-plugin/package.lock.json    # pack 写入
-├─ README.md                          # frontmatter.summary 必填
-├─ config.json                        # 配置唯一事实
-├─ contents/                          # Skill / MCP / Hook / Workflow / 其它
-├─ depends/                           # 仅当 dependencies 引用时
-├─ app/                               # 宿主内 / 联邦模块 App 入口（protocol: "2.0"，如 app/main.js）
-├─ runtime/                           # Worker / 独立 Surface App 源码，不进 .vxp
-├─ src/                               # Federation 面板源码（panel / kanban-view）
-└─ dist/                              # build 输出
+├─ .dimo-plugin/package.lock.json    # written by pack
+├─ README.md                          # frontmatter.summary is required
+├─ config.json                        # single source of truth for configuration
+├─ contents/                          # Skill / MCP / Hook / Workflow / other
+├─ depends/                           # only when referenced by dependencies
+├─ app/                               # in-Host / federated-module App entry (protocol: "2.0", e.g. app/main.js)
+├─ runtime/                           # Worker / standalone Surface App source, not included in .vxp
+├─ src/                               # Federation panel source (panel / kanban-view)
+└─ dist/                              # build output
 ```
 
-路径相对包根，用 `/`。拒绝绝对路径、`..`、符号链接。
+Paths are relative to the package root and use `/`. Absolute paths, `..`, and symlinks are rejected.
 
-`dimo-plugin build`：校验 summary、schema、索引、integrations、dependencies；编译 `runtime/main.mjs` → `dist/worker.mjs`；编译 App、Federation remote 与 `managedRuntime.source`。
+`dimo-plugin build`: validates the summary, schema, index, integrations, and dependencies; compiles `runtime/main.mjs` → `dist/worker.mjs`; compiles the App, Federation remotes, and `managedRuntime.source`.
 
-`dimo-plugin pack`：写入 `package.lock.json` 与 `signature.json`，`.vxp` 收录 README、config 初值、contents、depends、dist、`.dimo-plugin`。不含 `runtime/`、`src/`、`test/`、`package.json`、source map。
+`dimo-plugin pack`: writes `package.lock.json` and `signature.json`; the `.vxp` contains the README, initial config values, contents, depends, dist, and `.dimo-plugin`. It excludes `runtime/`, `src/`, `test/`, `package.json`, and source maps.
 
 ## plugin.json
 
-- `manifestVersion` 固定为 `4`，`apiVersion` 统一为 `"2.0"`（兼容读取旧包 `"1.0"`），`readme` 固定为 `"README.md"`。
-- `engines.dimo` 写成 `>=0.1.3 <1.0.0`；`engines.pluginSdk` 写成 `^2.0.0`。
-- `config` 只包含 `"schema"`（`{ "schema": { "type": "object", ... } }`），不写已废弃的 `"file": "config.json"`，实际值固定存放在根 `config.json`。
-- Worker：`path`、`runtime`（`node`|`python`|`native`）、`protocol` `"1.1"`，可选 `maxFrameMiB`（默认 `32`，范围 `1..128`）、`sharedWorker`、`isolation`。省略已废弃的 `format`。
-- App（`entrypoints.app`）支持两种协议：
-  - **`protocol: "2.0"`（宿主内 / 联邦模块 App）**：`{ "entry": "app/main.js", "protocol": "2.0", "styles"?: "style.css" }`，配合 `defineDimoPlugin((ctx) => ...)` 直接在宿主 React 树内渲染并调用 `ctx.ui.*`、`ctx.hooks.*`、`ctx.services.*`、`ctx.host.*`。
-  - **`protocol: "1.0"`（独立 HTML Surface App）**：`{ "root": "dist/app", "document": "index.html", "protocol": "1.0" }`，配合 `definePluginApp(({ root, bridge, signal }) => ...)` 挂载独立 HTML Surface（如 `plugin.detail.panel` 与 `artifact.editor`）。
-- v4 缺省执行类 `full-trust`。Host 按 Full Trust 激活并运行插件。
-- `permissions` 可省略；出现时只作兼容元数据。
-- `dependencies[].kind` 只能是 `runtime`；`descriptor` 指向 `depends/` 下真实文件。CLI `validate` 与 Host inspect 都拒绝 `kind: "plugin"`。
+- `manifestVersion` is always `4`, `apiVersion` is always `"2.0"` (older `"1.0"` packages can still be read), and `readme` is always `"README.md"`.
+- Write `engines.dimo` as `>=0.1.3 <1.0.0` and `engines.pluginSdk` as `^2.0.0`.
+- `config` contains only `"schema"` (`{ "schema": { "type": "object", ... } }`). Do not write the deprecated `"file": "config.json"`; actual values always live in the root `config.json`.
+- Worker: `path`, `runtime` (`node`|`python`|`native`), `protocol` `"1.1"`, and optionally `maxFrameMiB` (default `32`, range `1..128`), `sharedWorker`, and `isolation`. Omit the deprecated `format`.
+- The App (`entrypoints.app`) supports two protocols:
+  - **`protocol: "2.0"` (in-Host / federated-module App)**: `{ "entry": "app/main.js", "protocol": "2.0", "styles"?: "style.css" }`, used with `defineDimoPlugin((ctx) => ...)` to render directly in the Host React tree and call `ctx.ui.*`, `ctx.hooks.*`, `ctx.services.*`, and `ctx.host.*`.
+  - **`protocol: "1.0"` (standalone HTML Surface App)**: `{ "root": "dist/app", "document": "index.html", "protocol": "1.0" }`, used with `definePluginApp(({ root, bridge, signal }) => ...)` to mount a standalone HTML Surface (such as `plugin.detail.panel` and `artifact.editor`).
+- The default v4 execution class is `full-trust`. The Host activates and runs plugins with Full Trust.
+- `permissions` may be omitted; when present it is only compatibility metadata.
+- `dependencies[].kind` can only be `runtime`; `descriptor` points to a real file under `depends/`. Both the CLI `validate` and Host inspect reject `kind: "plugin"`.
 
-## 内容索引
+## Content index
 
 ```json
 {
@@ -53,50 +53,50 @@ my-plugin/
 }
 ```
 
-`items[].path` 必须是 `contents/` 下已存在的文件。Skill integration 的 `resource` 指向技能目录（内含 `SKILL.md`）；索引项指向具体文件。
+`items[].path` must be an existing file under `contents/`. The `resource` of a Skill integration points to the skill directory (which contains `SKILL.md`); index items point to specific files.
 
 ## integrations
 
-每项要有稳定 `id`（`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`）和 Host 认识的 `kind`。至少一项。运行时只能绑定已声明项。
+Each entry needs a stable `id` (`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`) and a `kind` the Host recognizes. At least one entry is required. The runtime can bind only declared entries.
 
-| kind | 作用 |
+| kind | Purpose |
 | --- | --- |
-| `content.skill` | 把 `contents/skills/...` 投影给兼容 Agent。可写 `targets` |
-| `content.mcp` | 托管 MCP。资源 JSON 见下 |
-| `content.hook` | Hook 资源；需 `event`。清单可校验；当前 Host 无静态 Markdown Hook 运行时（动态 Turn Hook 请用 `protocol: "2.0"` 的 `ctx.hooks.beforeTurn` / `afterTurn`） |
-| `workflow.binding` | 把 `contents/workflows/.../workflow.json` 暴露给 Composer / Automation |
-| `file.opener` | 按 `extensions`、`fileNameSuffixes` 或 `mediaTypes` 打开。恰好一个 `previewProvider` 或恰好一个 `editorSurface` |
-| `artifact.preview` | Broker 管的预览 provider，可带 `process.argv` |
-| `app.surface` | Full Trust App。`slot` 为 `plugin.detail.panel` 或 `artifact.editor` |
-| `app.command` | 命令面板。`title`、`handler` |
-| `app.toolbar` | 工具栏。只可添加 |
-| `app.status` | 状态栏。超出三项进溢出菜单 |
-| `app.composer.slash` | Composer 斜杠。`prompt` 插入输入框 |
-| `app.timeline.card` | 时间线卡片。`handler` 为 `surface.createSession` |
-| `app.settings.section` | 通用设置页内嵌区块 |
-| `app.settings.page` | 设置侧栏整页 |
-| `app.tab` | 中央顶级 Tab |
-| `app.panel` | 工作区 Dockview 面板。`defaultPosition` 为 `left` 或 `center` |
-| `app.kanban.view` | 看板 Tab 内的一页视图 |
-| `app.composer.action` | Composer 提交前动作。需要 `handler` 或 `prompt` |
-| `host.service` | 后台周期调用 Worker handler；`intervalSeconds` 下限 5，缺省 30；同一包最多 8 条 |
-| `provider.model.importSource` | 模型供应商导入来源 |
-| `provider.model.catalog` | 供应商新建表单的无密钥预置模板目录（静态 JSON `resource`） |
-| `provider.remote.provisioner` | 远程 Host 供给器。`provisionKind` 为来源标记 |
+| `content.skill` | Projects `contents/skills/...` to compatible Agents. May set `targets` |
+| `content.mcp` | Managed MCP. See the resource JSON below |
+| `content.hook` | Hook resource; requires `event`. The manifest can be validated; the current Host has no static Markdown Hook runtime (for dynamic Turn Hooks use `ctx.hooks.beforeTurn` / `afterTurn` of `protocol: "2.0"`) |
+| `workflow.binding` | Exposes `contents/workflows/.../workflow.json` to Composer / Automation |
+| `file.opener` | Opens files by `extensions`, `fileNameSuffixes`, or `mediaTypes`. Exactly one `previewProvider` or exactly one `editorSurface` |
+| `artifact.preview` | Broker-managed preview provider; may include `process.argv` |
+| `app.surface` | Full Trust App. `slot` is `plugin.detail.panel` or `artifact.editor` |
+| `app.command` | Command palette. `title`, `handler` |
+| `app.toolbar` | Toolbar. Add-only |
+| `app.status` | Status bar. Anything beyond three items goes to the overflow menu |
+| `app.composer.slash` | Composer slash command. `prompt` is inserted into the input box |
+| `app.timeline.card` | Timeline card. `handler` is `surface.createSession` |
+| `app.settings.section` | Section embedded in the General settings page |
+| `app.settings.page` | Full page in the settings sidebar |
+| `app.tab` | Top-level tab in the center area |
+| `app.panel` | Workspace Dockview panel. `defaultPosition` is `left` or `center` |
+| `app.kanban.view` | One view page inside the Kanban tab |
+| `app.composer.action` | Action that runs before Composer submits. Requires `handler` or `prompt` |
+| `host.service` | Calls a Worker handler periodically in the background; `intervalSeconds` has a minimum of 5 and defaults to 30; at most 8 per package |
+| `provider.model.importSource` | Import source for model providers |
+| `provider.model.catalog` | Catalog of keyless preset templates for the new-provider form (static JSON `resource`) |
+| `provider.remote.provisioner` | Remote Host provisioner. `provisionKind` marks the source |
 
-`init` 模板覆盖上表稳定面。`icon` 取 `@dimo/plugin-contract/catalog/icons`。
+The `init` templates cover the stable surfaces in the table above. Take `icon` from `@dimo/plugin-contract/catalog/icons`.
 
-`file.opener` 的 `fileNameSuffixes` 必须以 `.` 开头，只含字母、数字、点、短横、下划线。编辑面的 `app.surface.slot` 必须是 `artifact.editor`，`appEntrypoint` 为 `app`，`handler` 为 `surface.createSession`。
+Each `fileNameSuffixes` entry of `file.opener` must start with `.` and contain only letters, digits, dots, hyphens, and underscores. For an editing surface, `app.surface.slot` must be `artifact.editor`, `appEntrypoint` is `app`, and `handler` is `surface.createSession`.
 
-结构面可选 `remote`：`name`、`entry`（通常 `dist/remoteEntry.js`）、`module`。
+Structural surfaces may set `remote`: `name`, `entry` (usually `dist/remoteEntry.js`), and `module`.
 
-`host.service` 在启用后按间隔 tick；上一轮未完成则跳过。
+`host.service` ticks at its interval once enabled; a tick is skipped while the previous one is still running.
 
-Agent 侧贡献在新开或 rebind 会话中注入。UI 与 Provider 贡献启用即出现、禁用即撤下。
+Agent-side contributions are injected when a session is newly opened or rebound. UI and Provider contributions appear on enable and are withdrawn on disable.
 
-## 托管 MCP
+## Managed MCP
 
-`contents/mcps/*.json`：
+`contents/mcps/*.json`:
 
 ```json
 {
@@ -109,7 +109,7 @@ Agent 侧贡献在新开或 rebind 会话中注入。UI 与 Provider 贡献启�
 }
 ```
 
-或官方 Host 家族二进制：
+Or an official Host-family binary:
 
 ```json
 {
@@ -123,27 +123,27 @@ Agent 侧贡献在新开或 rebind 会话中注入。UI 与 Provider 贡献启�
 }
 ```
 
-`protocolRevision` 必须是 `2026-07-28`。`defaultBinding` 只能省略或为 `all-compatible-agents`。hostFamilyBinary 必须带 `binaryId`。包内 MCP 必须能解析 `entrypoint`；`source` 若出现也必须存在，并由 `build` 编译到 `entrypoint`。
+`protocolRevision` must be `2026-07-28`. `defaultBinding` may only be omitted or set to `all-compatible-agents`. hostFamilyBinary must include `binaryId`. An in-package MCP must have a resolvable `entrypoint`; if `source` is present it must also exist, and `build` compiles it to `entrypoint`.
 
-官方产品面：`session`、`delegation`、`pulse`、`workflow` 均通过宿主家族 `binaryId: "dimo-mcp"`（`Dimo-superagent-mcp`）提供。第三方包使用自有 `entrypoint`。
+Official product surfaces: `session`, `delegation`, `pulse`, and `workflow` are all served through the Host-family `binaryId: "dimo-mcp"` (`Dimo-superagent-mcp`). Third-party packages use their own `entrypoint`.
 
-已注入的 STDIO MCP 通常不会热增到旧会话。binding 变化后提示用户新开或 rebind 会话。
+A STDIO MCP that is already injected is usually not added to old sessions on the fly. After a binding change, tell the user to open a new session or rebind.
 
-## 可编辑文件 Tab
+## Editable file tabs
 
-1. `file.opener`：`extensions` / `fileNameSuffixes` / `mediaTypes` 之一，并设 `editorSurface`。
-2. `app.surface`：`slot: artifact.editor`，`handler: surface.createSession`。
-3. Worker 注册该 handler。
-4. App：`readText()` 保留 revision；`writeText(content, expectedRevision)`。冲突码 `artifact_revision_conflict`。
+1. `file.opener`: one of `extensions` / `fileNameSuffixes` / `mediaTypes`, plus `editorSurface`.
+2. `app.surface`: `slot: artifact.editor`, `handler: surface.createSession`.
+3. The Worker registers that handler.
+4. App: `readText()` keeps the revision; `writeText(content, expectedRevision)`. The conflict code is `artifact_revision_conflict`.
 
-Host 持有规范路径。App 只获得文件名、revision 与 `bridge.artifact`。参考 `dimo.workflow-creator`。
+The Host holds the canonical path. The App receives only the file name, the revision, and `bridge.artifact`. See `dimo.workflow-creator` for reference.
 
-只读预览用 `previewProvider` + `artifact.preview`，一个 opener 只写一个 target。参考 `dimo.office`。
+For read-only preview use `previewProvider` + `artifact.preview`; each opener declares only one target. See `dimo.office` for reference.
 
-## Workflow 资源
+## Workflow resources
 
-`workflow.binding` 的 JSON 至少有 `label`。`init` 模板还写 `entrypoints` 与 `handler`。Office 另有 `promptBlocks`、`requires`、`artifactIntent`。Host 会把 integration `id` 写进该对象。沿用 Agent 会话的权限与模式字段。
+The JSON of a `workflow.binding` needs at least `label`. The `init` template also writes `entrypoints` and `handler`. Office additionally has `promptBlocks`, `requires`, and `artifactIntent`. The Host writes the integration `id` into the object. Permission and mode fields follow the Agent session.
 
-## Runtime 依赖
+## Runtime dependencies
 
-`depends/runtimes/*.json` 由 `dependencies` 显式引用。目录存在不授予执行权。锁的身份是 id + version + target + digest。启用时 Host 必须锁住并能 probe 通过。参考 Office 的 `officecli`：声明 `entrypoint`、按平台分发、`probe.argv` 与版本串。
+`depends/runtimes/*.json` files are referenced explicitly by `dependencies`. The existence of the directory grants no right to execute. A lock is identified by id + version + target + digest. On enable, the Host must be able to lock and successfully probe it. See Office's `officecli` for reference: it declares `entrypoint`, per-platform distribution, `probe.argv`, and a version string.

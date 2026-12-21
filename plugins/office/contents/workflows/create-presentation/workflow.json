@@ -1,5 +1,5 @@
 {
-  "label": "创建 PPT",
+  "label": "Create PPT",
   "entrypoints": [
     "action",
     "command"
@@ -7,7 +7,7 @@
   "promptBlocks": [
     {
       "type": "text",
-      "text": "澄清受众与目标后，创建新的 PPTX 并验证输出。"
+      "text": "Clarify the audience and goal, then create a new PPTX and verify the output."
     }
   ],
   "requires": {

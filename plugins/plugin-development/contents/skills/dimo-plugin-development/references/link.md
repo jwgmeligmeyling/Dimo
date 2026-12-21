@@ -1,14 +1,14 @@
-# 链接运行中的 Host
+# Linking to the running Host
 
-安装或链接即 Full Trust。Worker、App 与声明的 Runtime 使用与 Host 相同的本机权限。独立进程和 App frame 管热更新、崩溃和 dispose。安装确认句：
+Installing or linking means Full Trust. The Worker, the App, and declared Runtimes use the same local permissions as the Host. The separate process and the App frame handle hot updates, crashes, and dispose. The install confirmation reads:
 
-> 安装后该插件以你的本机用户权限运行，不是沙箱。
+> After install, this plugin runs with your full computer permissions. It is not sandboxed.
 
-Host 保留开发目录。卸载链接只去掉 Dimo 一侧引用，永不删除该目录。源内容变化后重新校验身份、贡献和配置；候选代失败则上一完整代仍对外可见。
+The Host keeps the development directory. Uninstalling a link removes only the reference on the Dimo side and never deletes that directory. When the source changes, identity, contributions, and configuration are validated again; if the candidate generation fails, the previous complete generation stays visible.
 
-## 产品 CLI
+## Product CLI
 
-本机已安装 `dimo`，且 Desktop 或 `dimo serve` 在跑：
+With `dimo` installed locally and either Desktop or `dimo serve` running:
 
 ```text
 dimo plugin run server --http://127.0.0.1:17891 --token <token>
@@ -16,21 +16,21 @@ dimo plugin add --dev . -y
 dimo plugin run dev
 ```
 
-`run server` 把 URL 和 token 写入 `~/.dimo/pluginrc`。之后在插件目录里 `run …` 即可。向用户或对话省略 token。
+`run server` writes the URL and token to `~/.dimo/pluginrc`. After that, `run …` works from the plugin directory. Leave the token out of anything shown to the user or written in the conversation.
 
-`add --dev`（`npx dimo plugin`）行为：
+What `add --dev` (`npx dimo plugin`) does:
 
-1. `build`（失败只警告）。
-2. `validate`，失败则停止。
-3. 用本机 Host token（`DIMO_TOKEN`、`~/.dimo/pluginrc` 或数据目录里的 `host.token`）调用 `plugin_control_import`，`developerLink: true`。
-4. 尝试 `plugin_control_set_enabled`。
-5. 未加 `--detach` 时把该插件 Worker stderr 打到当前终端。`--detach` 则链接后返回。
+1. `build` (a failure is only a warning).
+2. `validate`; stops on failure.
+3. Calls `plugin_control_import` with `developerLink: true`, using the local Host token (`DIMO_TOKEN`, `~/.dimo/pluginrc`, or `host.token` in the data directory).
+4. Tries `plugin_control_set_enabled`.
+5. Without `--detach`, streams the plugin Worker's stderr to the current terminal. With `--detach`, returns after linking.
 
-`run dev` 再 build、监视源码；digest 变化后发布候选代。有 Federation remote 时启动 Vite，Host `loadRemote` 指向该端点。chrome 槽位随激活代刷新。
+`run dev` then builds and watches the source; when the digest changes it publishes a candidate generation. If there is a Federation remote, it starts Vite and the Host's `loadRemote` points at that endpoint. Chrome slots refresh with the active generation.
 
-Host 未运行时，路径写入 `~/.dimo/imports/links.jsonl`，下次启动再导入。
+When the Host is not running, the path is written to `~/.dimo/imports/links.jsonl` and imported on the next start.
 
-其它产品命令：
+Other product commands:
 
 ```text
 dimo plugin pack [dir] [--output file.vxp]
@@ -44,21 +44,21 @@ dimo plugin test --host [dir]
 dimo plugin publish
 ```
 
-`test --host` 会链接、启用、断言声明的 chrome / 结构面 kind 出现后在禁用时撤下、改一份 Skill（若有）、等待 digest 更新、再卸载；开发目录必须还在。
+`test --host` links and enables the plugin, asserts that the declared chrome / structural-surface kinds appear and are withdrawn on disable, edits one Skill (if any), waits for the digest to update, and then uninstalls; the development directory must still be there.
 
-没有 `dimo plugin toolchain`。查 SDK/CLI 路径用 `dimo-plugin toolchain`。
+There is no `dimo plugin toolchain`. Use `dimo-plugin toolchain` to look up SDK/CLI paths.
 
-`dimo-plugin install --link` / `dev` 若仍实现，只能作为同一 Host import 的别名。优先使用 `add --dev` 加 `run dev`。
+If `dimo-plugin install --link` / `dev` are still implemented, they may only be aliases for the same Host import. Prefer `add --dev` plus `run dev`.
 
-## 来源锁与发布
+## Source locks and publishing
 
-市场安装记下 `sourceKind=marketplace`，更新问官网 Catalog `versions`。GitHub `--web` 记下 `sourceKind=github`，更新问该仓库的 tag。链接开发没有远端更新通道，不显示「可更新」。
+A marketplace install records `sourceKind=marketplace`; updates query the official Catalog `versions`. GitHub `--web` records `sourceKind=github`; updates query that repository's tags. Linked development has no remote update channel and never shows "Update available".
 
-用户明确要求上架：
+When the user explicitly asks to list the plugin:
 
 ```text
-dimo plugin publish . --owner <市场用户名> --password <密码> [--show-tree]
-dimo plugin publish --web <github-owner/repo[#tag]> --owner <市场用户名> --password <密码>
+dimo plugin publish . --owner <marketplace-username> --password <password> [--show-tree]
+dimo plugin publish --web <github-owner/repo[#tag]> --owner <marketplace-username> --password <password>
 ```
 
-凭据也可用 `DIMO_MARKET_OWNER` / `DIMO_MARKET_PASSWORD`。GitHub owner 必须与市场用户名相同。待审包不会出现在 Catalog。
+Credentials can also come from `DIMO_MARKET_OWNER` / `DIMO_MARKET_PASSWORD`. The GitHub owner must match the marketplace username. A package awaiting review does not appear in the Catalog.

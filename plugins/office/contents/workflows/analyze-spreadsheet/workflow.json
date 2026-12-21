@@ -1,5 +1,5 @@
 {
-  "label": "分析 Excel",
+  "label": "Analyze Excel",
   "entrypoints": [
     "action",
     "command"
@@ -7,7 +7,7 @@
   "promptBlocks": [
     {
       "type": "text",
-      "text": "检查工作表结构和数据质量，分析 XLSX 并给出可追溯结论。"
+      "text": "Check the worksheet structure and data quality, analyze the XLSX, and give traceable conclusions."
     }
   ],
   "requires": {

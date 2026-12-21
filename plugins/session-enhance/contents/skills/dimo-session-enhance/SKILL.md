@@ -1,45 +1,45 @@
 ---
 name: dimo-session-enhance
-description: 使用 Dimo 会话工具向用户提问、读取实时反馈、查询被提及的会话，或控制本会话及其子会话。
+description: Use the Dimo session tools to ask the user questions, read live feedback, look up a mentioned session, or control this session and its child sessions.
 ---
 
-# 会话增强
+# Session Enhance
 
-这些工具由 Dimo Host 提供。只在插件启用、对应开关打开、并且当前会话已经完成投递时才会出现在工具清单里。没有工具就不要假装调用。
+These tools are provided by the Dimo Host. They appear in the tool list only when the plugin is enabled, the matching switch is on, and the current session has finished delivery. If a tool is missing, do not pretend to call it.
 
-## 向用户提问
+## Ask the user
 
-`ask_user_question` 在你被一个真正的用户决策挡住时使用。调用会阻塞，直到用户作答或跳过。若当前是 Bot Coordinator 或 GroupSpace 会话，问题会出现在对应对话或任务卡片里；否则出现在会话输入框上方。
+Use `ask_user_question` when a genuine user decision is blocking you. The call blocks until the user answers or skips. In a Bot Coordinator or GroupSpace session, the question appears in the corresponding conversation or task card; otherwise it appears above the session input box.
 
-适合：选方案、确认不可逆操作、要用户在几个具体选项里挑一个。
-不适合：确认上下文里已经写明的事实、汇报进度、把长篇草稿丢回去让用户“看看对不对”。
+Good for: choosing between approaches, confirming an irreversible action, having the user pick one of a few concrete options.
+Not for: confirming facts already stated in the context, reporting progress, or handing a long draft back so the user can "check whether it looks right".
 
-一次调用 1–4 题，每题 2–4 个选项。不要自己加 Other，Host 会提供。推荐项放第一个并在 label 末尾加 ` (Recommended)`。用户跳过时按合理默认继续。
+Ask 1–4 questions per call, each with 2–4 options. Do not add Other yourself; the Host provides it. Put the recommended option first and append ` (Recommended)` to its label. If the user skips, continue with a reasonable default.
 
-## 实时反馈
+## Live feedback
 
-`check_user_feedback` 在动手前和每个阶段结束后调用。用户可能在 Composer 里用「纠偏」写了中途备注。
+Call `check_user_feedback` before you start work and after each phase. The user may have left a mid-run note through live feedback in the Composer.
 
-- 有新备注：按备注调整，不要装作没看见。
-- 没有新备注：继续工作，不要空转等待。
-- 不要用它代替 `ask_user_question`。纠偏是用户主动写来的，提问才是你主动打断。
+- New note: adjust to it; do not act as if you had not seen it.
+- No new note: keep working; do not idle waiting for one.
+- Do not use it in place of `ask_user_question`. Feedback is written on the user's own initiative; a question is you interrupting them.
 
-## 查询其它会话
+## Look up another session
 
-用户用 `[title](dimo://conversation/<uuid>)` 点名另一段对话时，必须调用 `get_session_info`。把链接里的 UUID 传给 `conversation_id`。只读。找不到时返回 `found: false`，不是错误。不要根据查询结果去改那次会话，也不要扫描用户没点名的历史。
+When the user names another conversation with `[title](dimo://conversation/<uuid>)`, you must call `get_session_info`. Pass the UUID from the link as `conversation_id`. It is read-only. When nothing is found it returns `found: false`, which is not an error. Do not modify that session based on the result, and do not scan history the user did not name.
 
-`max_messages` 默认 20；传 `0` 只拿元数据。
+`max_messages` defaults to 20; pass `0` for metadata only.
 
-## 会话控制
+## Session control
 
-`send_session_input`、`cancel_session_turn`、`wait_for_session` 只作用于本会话或其子孙。
+`send_session_input`, `cancel_session_turn`, and `wait_for_session` act only on this session or its descendants.
 
-- 给子会话追加输入，用 `send_session_input`。
-- 停掉一个在途回合，用 `cancel_session_turn`。
-- 等待某个子孙结束，用 `wait_for_session`。
+- To add input to a child session, use `send_session_input`.
+- To stop a turn in flight, use `cancel_session_turn`.
+- To wait for a descendant to finish, use `wait_for_session`.
 
-不要对无关会话、已结束会话、或用户没有授权的会话发控制指令。取消不是删除历史。
+Do not send control instructions to unrelated sessions, finished sessions, or sessions the user has not authorized. Cancelling does not delete history.
 
-## 失败时
+## On failure
 
-工具报插件未启用或开关关闭：不要改走其它 MCP 冒充同一能力。告诉用户需要在「插件 → 会话增强」打开对应项，并新开或重新绑定会话。
+If a tool reports that the plugin is not enabled or its switch is off, do not route through another MCP to imitate the same capability. Tell the user to turn on the matching item in "Plugins → Session Enhance", then open a new session or rebind this one.

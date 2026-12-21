@@ -1,5 +1,5 @@
 {
-  "label": "生成 Excel",
+  "label": "Generate Excel",
   "entrypoints": [
     "action",
     "command"
@@ -7,7 +7,7 @@
   "promptBlocks": [
     {
       "type": "text",
-      "text": "根据用户需求生成 XLSX，校验公式、格式与关键结果。"
+      "text": "Generate an XLSX that meets the user's needs, and check its formulas, formatting, and key results."
     }
   ],
   "requires": {

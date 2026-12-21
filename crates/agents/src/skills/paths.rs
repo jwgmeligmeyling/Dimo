@@ -565,12 +565,12 @@ pub(super) fn agent_primary_skill_dir(agent: AgentKind) -> Option<PathBuf> {
     }
 }
 
-pub(super) struct SkillHostingLayout {
-    pub(super) store: PathBuf,
-    pub(super) agent_dirs: BTreeMap<String, PathBuf>,
+pub struct SkillHostingLayout {
+    pub store: PathBuf,
+    pub agent_dirs: BTreeMap<String, PathBuf>,
 }
 
-pub(super) fn system_skill_hosting_layout() -> SkillHostingLayout {
+pub fn system_skill_hosting_layout() -> SkillHostingLayout {
     SkillHostingLayout {
         store: dimo_skills_dir(),
         agent_dirs: ALL_AGENTS

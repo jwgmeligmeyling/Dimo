@@ -5,15 +5,94 @@ use std::{
 };
 
 use serde_json::{Map, Value};
+use utils::{skill_locale::localized_skill_file, ui_locale::UiLocale};
 
 use super::{
+    INTEGRATION_KIND_WORKFLOW_BINDING,
     contributions::app_content_documents,
-    model::{PluginContentDocument, PluginContentIndex, PluginPackage, PluginProductDetail},
+    model::{
+        InvocationDefinition, PluginContentDocument, PluginContentIndex, PluginPackage,
+        PluginProductDetail,
+    },
 };
 use crate::PluginError;
 
+const MAX_CONTENT_BYTES: u64 = 16 * 1024 * 1024;
+
 impl PluginPackage {
+    /// The file to read for `locale` in place of `path` when it belongs to a
+    /// Skill or workflow that ships a folder for that language.
+    pub(crate) fn localized_skill_path(&self, path: &Path, locale: UiLocale) -> PathBuf {
+        let workflows = self
+            .content_index
+            .items
+            .iter()
+            .filter(|item| item.kind == "workflow")
+            .map(|item| item.path.as_str());
+        self.skills
+            .iter()
+            .map(|skill| skill.path.as_str())
+            .chain(workflows)
+            .filter_map(|file| Some(self.source.path.join(Path::new(file).parent()?)))
+            .find(|skill_dir| path.starts_with(skill_dir))
+            .map_or_else(
+                || path.to_path_buf(),
+                |skill_dir| localized_skill_file(&skill_dir, path, locale),
+            )
+    }
+
+    /// Invocations with the label and prompt from the `locale` folder beside
+    /// their workflow resource. Installed packages keep the base text, so this
+    /// runs on every read. An unusable translation falls back to the base text.
+    pub fn localized_invocations(&self, locale: UiLocale) -> Vec<InvocationDefinition> {
+        self.invocations
+            .iter()
+            .map(|invocation| {
+                let mut invocation = invocation.clone();
+                if let Some((label, prompt)) = self.translated_workflow(&invocation.id, locale) {
+                    invocation.label = label;
+                    invocation.prompt = prompt;
+                }
+                invocation
+            })
+            .collect()
+    }
+
+    fn translated_workflow(&self, id: &str, locale: UiLocale) -> Option<(String, String)> {
+        let resource = self
+            .manifest
+            .get("integrations")?
+            .as_array()?
+            .iter()
+            .find(|item| {
+                item["kind"] == INTEGRATION_KIND_WORKFLOW_BINDING && item["id"].as_str() == Some(id)
+            })?
+            .get("resource")?
+            .as_str()?;
+        let base = checked_package_path(self.content_root(), resource).ok()?;
+        let path = localized_skill_file(base.parent()?, &base, locale);
+        if path == base || fs::metadata(&path).ok()?.len() > MAX_CONTENT_BYTES {
+            return None;
+        }
+        let workflow: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+        let prompt = workflow["promptBlocks"]
+            .as_array()?
+            .iter()
+            .map(|block| block["text"].as_str())
+            .collect::<Option<Vec<_>>>()?
+            .join("\n");
+        let label = workflow["label"].as_str()?;
+        if label.trim().is_empty() || prompt.trim().is_empty() {
+            return None;
+        }
+        Some((label.to_owned(), prompt))
+    }
+
     pub fn product_detail(&self) -> Result<PluginProductDetail, PluginError> {
+        self.product_detail_in(UiLocale::current())
+    }
+
+    fn product_detail_in(&self, locale: UiLocale) -> Result<PluginProductDetail, PluginError> {
         let root = self.source.path.as_path();
         let readme = match checked_package_path(root, &self.readme_path) {
             Ok(path) => fs::read_to_string(path)
@@ -23,11 +102,11 @@ impl PluginPackage {
         };
         let mut contents = Vec::with_capacity(self.content_index.items.len());
         for item in &self.content_index.items {
-            let path = checked_package_path(root, &item.path)?;
+            let path = self.localized_skill_path(&checked_package_path(root, &item.path)?, locale);
             if fs::metadata(&path)
                 .map_err(|error| PluginError::io("inspect Plugin content", error))?
                 .len()
-                > 16 * 1024 * 1024
+                > MAX_CONTENT_BYTES
             {
                 return Err(PluginError::invalid_manifest(format!(
                     "Plugin content exceeds 16 MiB: {}",
@@ -450,4 +529,123 @@ fn validate_config_value(schema: &Value, value: &Value, path: &str) -> Result<()
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::*;
+    use crate::PluginSourceKind;
+
+    fn write(path: PathBuf, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn package(root: &Path) -> PluginPackage {
+        for (path, text) in [
+            (
+                ".dimo-plugin/plugin.json",
+                r#"{
+                  "manifestVersion":4,"apiVersion":"1.0",
+                  "id":"dev.dimo.docs","publisher":"dev.dimo","name":"Docs","version":"1.0.0",
+                  "readme":"README.md",
+                  "config":{"schema":{"type":"object"}},
+                  "content":{"root":"contents","index":".dimo-plugin/content.index.json"},
+                  "engines":{"dimo":">=0.1.3 <1.0.0","pluginSdk":"^1.0.0"},
+                  "integrations":[
+                    {"id":"docs","kind":"content.skill","resource":"contents/skills/docs"},
+                    {"id":"create","kind":"workflow.binding","resource":"contents/workflows/create/workflow.json"}
+                  ]
+                }"#,
+            ),
+            ("config.json", "{}"),
+            ("README.md", "---\nsummary: Work with docs.\n---\n# Docs\n"),
+            (
+                ".dimo-plugin/content.index.json",
+                r#"{"schemaVersion":1,"items":[
+                  {"path":"contents/skills/docs/SKILL.md","kind":"skill","title":"Docs"},
+                  {"path":"contents/workflows/create/workflow.json","kind":"workflow","title":"Create"}
+                ]}"#,
+            ),
+            (
+                "contents/skills/docs/SKILL.md",
+                "---\nname: docs\ndescription: Docs.\n---\nEnglish",
+            ),
+            (
+                "contents/skills/docs/locales/zh-CN/SKILL.md",
+                "---\nname: docs\ndescription: 文档。\n---\n中文",
+            ),
+            (
+                "contents/workflows/create/workflow.json",
+                r#"{"label":"Create","entrypoints":["action"],"promptBlocks":[{"type":"text","text":"Create it."}]}"#,
+            ),
+            (
+                "contents/workflows/create/locales/zh-CN/workflow.json",
+                r#"{"label":"创建","entrypoints":["action"],"promptBlocks":[{"type":"text","text":"创建文档。"}]}"#,
+            ),
+        ] {
+            write(root.join(path), text);
+        }
+        PluginPackage::inspect(root, PluginSourceKind::Snapshot).unwrap()
+    }
+
+    fn workflow_text(package: &PluginPackage, locale: UiLocale) -> (String, String) {
+        let invocation = package.localized_invocations(locale).remove(0);
+        (invocation.label, invocation.prompt)
+    }
+
+    #[test]
+    fn detail_and_workflows_follow_the_language() {
+        let root = tempfile::tempdir().unwrap();
+        let package = package(root.path());
+        for (locale, skill, label, prompt) in [
+            (UiLocale::En, "English", "Create", "Create it."),
+            (UiLocale::ZhCn, "中文", "创建", "创建文档。"),
+        ] {
+            let detail = package.product_detail_in(locale).unwrap();
+            assert!(detail.contents[0].content.ends_with(skill));
+            assert!(detail.contents[1].content.contains(prompt));
+            assert_eq!(
+                workflow_text(&package, locale),
+                (label.to_owned(), prompt.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn incomplete_or_oversized_translation_keeps_the_whole_base_workflow() {
+        let root = tempfile::tempdir().unwrap();
+        let package = package(root.path());
+        let path = root
+            .path()
+            .join("contents/workflows/create/locales/zh-CN/workflow.json");
+        let expected = workflow_text(&package, UiLocale::En);
+        for text in [
+            r#"{"label":"创建","promptBlocks":[{"text":"部分"},{}]}"#,
+            r#"{"label":"创建","promptBlocks":[]}"#,
+            r#"{"label":"","promptBlocks":[{"text":"创建"}]}"#,
+        ] {
+            write(path.clone(), text);
+            assert_eq!(workflow_text(&package, UiLocale::ZhCn), expected);
+        }
+        let mut text = r#"{"label":"创建","promptBlocks":[{"text":"创建"}]}"#.to_owned();
+        text.push_str(&" ".repeat(16 * 1024 * 1024));
+        write(path, &text);
+        assert_eq!(workflow_text(&package, UiLocale::ZhCn), expected);
+    }
+
+    #[test]
+    fn a_broken_workflow_translation_falls_back_to_the_base_text() {
+        let root = tempfile::tempdir().unwrap();
+        let package = package(root.path());
+        write(
+            root.path()
+                .join("contents/workflows/create/locales/zh-CN/workflow.json"),
+            "{",
+        );
+        assert_eq!(
+            workflow_text(&package, UiLocale::ZhCn),
+            ("Create".to_owned(), "Create it.".to_owned())
+        );
+    }
 }

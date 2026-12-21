@@ -906,8 +906,8 @@ pub(super) fn plugin_control_item_with_quarantine(
         plugins::PluginSourceKind::ClaudeCodeNative => "claude_code_native",
     };
     let invocations = plugin
-        .invocations
-        .iter()
+        .localized_invocations(utils::ui_locale::UiLocale::current())
+        .into_iter()
         .map(|invocation| {
             json!({
                 "id": invocation.id,

@@ -3,7 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use workspace_utils::ui_locale::UiLocale;
+use workspace_utils::{
+    skill_locale::{SKILL_LOCALE_TAGS, skill_locale_dir},
+    ui_locale::UiLocale,
+};
 
 use super::{
     crud::{
@@ -218,7 +221,9 @@ fn apply_hosting_with_layout(
 ///
 /// The call is declarative: `skills` is the complete set the Plugin currently
 /// contributes, and any Skill this Plugin projected earlier but that is absent
-/// now is removed from both the store and the Agent directories.
+/// now is removed from both the store and the Agent directories. The stable
+/// copy holds the Skill text of the current UI language, so callers project
+/// again after a language switch.
 pub fn project_plugin_skills(
     plugin_id: &str,
     skills: &[(String, PathBuf)],
@@ -232,7 +237,126 @@ pub fn project_plugin_skills(
         &agents,
         link,
         &system_skill_hosting_layout(),
+        UiLocale::current(),
     )
+}
+
+// Keep ownership checks and filesystem changes together, including during disable.
+static PLUGIN_FILES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Refresh existing copies only. Never create a binding, prune an unrelated
+/// Skill, or recreate a projection removed since the catalog was read.
+pub fn refresh_plugin_skill_language(
+    plugin_id: &str,
+    skills: &[(String, PathBuf)],
+    desired: &BTreeSet<String>,
+    layout: &SkillHostingLayout,
+    locale: UiLocale,
+) -> Result<(), SkillError> {
+    validate_plugin_projection_id(plugin_id)?;
+    let _guard = PLUGIN_FILES.lock().unwrap_or_else(|e| e.into_inner());
+    for (id, file) in skills {
+        let id = validate_skill_id(id)?;
+        let stable = layout.store.join(".plugins").join(plugin_id).join(&id);
+        if !owned_plugin_projection(&stable, plugin_id) {
+            continue;
+        }
+        let Some(source) = file.parent() else {
+            continue;
+        };
+        if !SKILL_LOCALE_TAGS
+            .iter()
+            .any(|(lang, _)| skill_locale_dir(source, *lang).is_some())
+        {
+            continue;
+        }
+        write_plugin_skill(plugin_id, &id, file, &stable, locale)?;
+        for agent in desired {
+            if let Some(dir) = layout.agent_dirs.get(agent) {
+                let dest = physical_path_key(&dir.join(&id));
+                // Symlinks already see the updated store.
+                if !dest.is_symlink() && owned_plugin_projection(&dest, plugin_id) {
+                    place_skill(&stable, &dest, false)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_plugin_skill(
+    plugin_id: &str,
+    skill_id: &str,
+    file: &Path,
+    stable: &Path,
+    locale: UiLocale,
+) -> Result<(), SkillError> {
+    if file.file_name().and_then(|name| name.to_str()) != Some("SKILL.md")
+        || !file.is_file()
+        || file.is_symlink()
+    {
+        return Err(SkillError::Validation(format!(
+            "Plugin Skill source is missing: {}",
+            display_path(file)
+        )));
+    }
+    let source = file
+        .parent()
+        .ok_or_else(|| SkillError::Validation("Plugin Skill has no parent directory".into()))?;
+    remove_if_exists(stable)?;
+    copy_skill_overlay(source, stable, Some(source)).map_err(|error| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to copy skill to {}: {error}",
+            "复制技能到 {} 失败: {error}",
+            display_path(stable)
+        ))
+    })?;
+    let localized = skill_locale_dir(source, locale)
+        .map(|overlay| copy_skill_overlay(&overlay, stable, None))
+        .transpose();
+    // Record ownership even when that failed, so a retry is not a collision.
+    std::fs::write(stable.join(".dimo-plugin-owner"), plugin_id).map_err(|error| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to record the plugin skill source: {error}",
+            "记录插件 Skill 来源失败: {error}"
+        ))
+    })?;
+    localized.map_err(|error| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to apply the language files of plugin skill {skill_id}: {error}",
+            "应用插件 Skill {skill_id} 的语言文件失败: {error}"
+        ))
+    })?;
+    Ok(())
+}
+
+/// Copy base files (excluding language folders) or apply the overlay. As in
+/// [`workspace_utils::skill_locale::localized_skill_file`], symlinks are skipped
+/// and the base entry stays where one side is a file and the other a directory.
+fn copy_skill_overlay(src: &Path, dst: &Path, base: Option<&Path>) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let to = dst.join(entry.file_name());
+        if let Some(root) = base
+            && src == root.join("locales")
+            && SKILL_LOCALE_TAGS
+                .iter()
+                .any(|(_, tag)| entry.file_name() == *tag)
+        {
+            continue;
+        }
+        if file_type.is_dir() && !to.is_file() {
+            copy_skill_overlay(&entry.path(), &to, base)?;
+            if base == Some(src) && entry.file_name() == "locales" {
+                let _ = std::fs::remove_dir(&to);
+            }
+        } else if file_type.is_file() && !to.is_dir() {
+            std::fs::copy(entry.path(), &to)?;
+        }
+    }
+    Ok(())
 }
 
 /// Absolute path of the host Bot skill: `~/.dimo/skills/dimo-bot`
@@ -706,6 +830,7 @@ pub(super) fn remove_plugin_skill_projections_with_layout(
     skill_ids: &[String],
     layout: &SkillHostingLayout,
 ) -> Result<(), SkillError> {
+    let _guard = PLUGIN_FILES.lock().unwrap_or_else(|e| e.into_inner());
     validate_plugin_projection_id(plugin_id)?;
     for skill_id in skill_ids {
         let skill_id = validate_skill_id(skill_id)?;
@@ -766,7 +891,9 @@ pub(super) fn project_plugin_skills_with_layout(
     agents: &BTreeSet<String>,
     link: bool,
     layout: &SkillHostingLayout,
+    locale: UiLocale,
 ) -> Result<Vec<PluginSkillProjectionResult>, SkillError> {
+    let _guard = PLUGIN_FILES.lock().unwrap_or_else(|e| e.into_inner());
     validate_plugin_projection_id(plugin_id)?;
     // Projection is declarative: once this returns, the stable store holds
     // exactly `skills`. Whatever a previous projection left behind — a domain
@@ -785,29 +912,12 @@ pub(super) fn project_plugin_skills_with_layout(
     let mut results = Vec::new();
     for (skill_id, skill_file) in skills {
         let skill_id = validate_skill_id(skill_id)?;
-        if skill_file.file_name().and_then(|name| name.to_str()) != Some("SKILL.md")
-            || !skill_file.is_file()
-        {
-            return Err(SkillError::Validation(format!(
-                "Plugin Skill source is missing: {}",
-                display_path(skill_file)
-            )));
-        }
-        let source = skill_file
-            .parent()
-            .ok_or_else(|| SkillError::Validation("Plugin Skill has no parent directory".into()))?;
         let stable = layout
             .store
             .join(".plugins")
             .join(plugin_id)
             .join(&skill_id);
-        place_skill(source, &stable, false)?;
-        std::fs::write(stable.join(".dimo-plugin-owner"), plugin_id).map_err(|error| {
-            SkillError::Other(workspace_utils::ui_text!(
-                "Failed to record the plugin skill source: {error}",
-                "记录插件 Skill 来源失败: {error}"
-            ))
-        })?;
+        write_plugin_skill(plugin_id, &skill_id, skill_file, &stable, locale)?;
 
         for (agent_id, directory) in &layout.agent_dirs {
             let destination = physical_path_key(&directory.join(&skill_id));
@@ -847,7 +957,7 @@ pub(super) fn project_plugin_skills_with_layout(
 }
 
 fn validate_plugin_projection_id(plugin_id: &str) -> Result<(), SkillError> {
-    if plugin_id.is_empty()
+    if matches!(plugin_id, "" | "." | "..")
         || !plugin_id.chars().all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
         })

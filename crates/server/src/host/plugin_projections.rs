@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 
 use crate::domains::{ServerApplicationDomains, internal_error, parse, serialize};
 
+mod language;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PluginConfigureAgentsArgs {
@@ -65,6 +67,15 @@ fn skill_projection_json(
         },
         "message": message,
     })
+}
+
+fn plugin_skill_sources<'a>(
+    plugin: &PluginPackage,
+    skills: impl Iterator<Item = &'a plugins::PackageSkill>,
+) -> Vec<(String, std::path::PathBuf)> {
+    skills
+        .map(|skill| (skill.id.clone(), plugin.content_root().join(&skill.path)))
+        .collect()
 }
 
 impl ServerApplicationDomains {
@@ -231,16 +242,6 @@ impl ServerApplicationDomains {
         skill_result
     }
 
-    /// Agents read Skills from files, so a UI language switch rewrites them.
-    /// Native MCP entries of other apps are left alone; startup updates them.
-    pub(crate) async fn refresh_localized_skills(&self) {
-        static REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-        let _serialized = REFRESH.lock().await;
-        // A language change must not reapply a stale delegation configuration.
-        let enabled = self.deployment.config().read().await.multi_agent_enabled;
-        sync_host_skills(enabled);
-    }
-
     pub(crate) async fn remove_plugin_projections(
         plugin: &InstalledPlugin,
     ) -> Result<(), ApplicationError> {
@@ -342,10 +343,7 @@ impl ServerApplicationDomains {
             .map(|agent| agent.as_str().to_owned())
             .collect::<BTreeSet<_>>();
         let targets = plugin_skill_projection_targets(&desired, &installed);
-        let skill_sources = plugin
-            .enabled_skills()
-            .map(|skill| (skill.id.clone(), plugin.source.path.join(&skill.path)))
-            .collect::<Vec<_>>();
+        let skill_sources = plugin_skill_sources(plugin, plugin.enabled_skills());
         let projected =
             skills::project_plugin_skills(plugin.id.as_str(), &skill_sources, targets, true)
                 .map_err(|error| ApplicationError::internal(error.to_string()))?;

@@ -215,6 +215,22 @@ pub struct PluginControlPlane {
     pub(super) command_handlers: RwLock<BTreeMap<(String, String), Arc<dyn PluginCommandHandler>>>,
 }
 
+/// Points an Agent at a Skill inside the package. A language folder may hold only
+/// some of the files, so the Agent learns where the other version of each file is.
+fn skill_instruction(base: &std::path::Path, locale: utils::ui_locale::UiLocale) -> String {
+    let skill_dir = base.parent().unwrap_or(base);
+    let path = utils::skill_locale::localized_skill_file(skill_dir, base, locale);
+    let mut text = format!("- Read and follow the Skill at `{}`.", path.display());
+    if let Some(translated) = utils::skill_locale::skill_locale_dir(skill_dir, locale) {
+        text.push_str(&format!(
+            " For each file it refers to, use the same relative path in `{}` if it exists there, otherwise in `{}`.",
+            translated.display(),
+            skill_dir.display()
+        ));
+    }
+    text
+}
+
 impl PluginControlPlane {
     pub fn new(registry: Arc<dyn PluginRegistry>) -> Self {
         Self {
@@ -431,9 +447,10 @@ impl PluginControlPlane {
         if !self.plugin_is_live(plugin_id).await? {
             return Err(PluginError::invocation_unavailable(plugin_id, action_id));
         }
+        let locale = utils::ui_locale::UiLocale::current();
         let invocation = plugin
-            .invocations
-            .iter()
+            .localized_invocations(locale)
+            .into_iter()
             .find(|invocation| invocation.id == action_id)
             .ok_or_else(|| PluginError::invocation_unavailable(plugin_id, action_id))?;
         let required_runtime_ids = if invocation.required_runtimes.is_empty() {
@@ -477,7 +494,7 @@ impl PluginControlPlane {
         let mut prompt_blocks = vec![PromptBlock::Text {
             text: invocation.prompt.clone(),
         }];
-        let skill_paths = required_skills
+        let skill_instructions = required_skills
             .iter()
             .filter_map(|skill_id| {
                 plugin
@@ -485,22 +502,19 @@ impl PluginControlPlane {
                     .iter()
                     .find(|skill| &skill.id == skill_id)
                     .map(|skill| {
-                        format!(
-                            "{}/{}",
-                            plugin.content_root().display(),
-                            skill.path.trim_start_matches('/')
+                        skill_instruction(
+                            &plugin
+                                .content_root()
+                                .join(skill.path.trim_start_matches('/')),
+                            locale,
                         )
                     })
             })
             .collect::<Vec<_>>();
-        if !skill_paths.is_empty() || !runtime_paths.is_empty() {
+        if !skill_instructions.is_empty() || !runtime_paths.is_empty() {
             let mut context =
                 vec!["Dimo has resolved this workflow to verified local resources:".to_owned()];
-            context.extend(
-                skill_paths
-                    .iter()
-                    .map(|path| format!("- Read and follow the Skill at `{path}`.")),
-            );
+            context.extend(skill_instructions);
             context.extend(runtime_paths.iter().map(|(id, path)| {
                 format!(
                     "- Use the locked `{id}` executable at `{}`; do not install, update, or substitute another binary.",
@@ -794,5 +808,38 @@ mod system_bundle_command_tests {
             .expect("invoke system bundle command");
         assert_eq!(response["pluginId"], json!("dimo.core.workspace-git"));
         assert_eq!(response["canonical"], json!("get_projects"));
+    }
+}
+
+#[cfg(test)]
+mod skill_instruction_tests {
+    use utils::ui_locale::UiLocale;
+
+    use super::skill_instruction;
+
+    #[test]
+    fn a_skill_with_a_language_folder_names_both_directories() {
+        let root = tempfile::tempdir().unwrap();
+        let base = root.path().join("SKILL.md");
+        let folder = root.path().join("locales/zh-CN");
+        let plain = format!("- Read and follow the Skill at `{}`.", base.display());
+        std::fs::write(&base, "English").unwrap();
+        assert_eq!(skill_instruction(&base, UiLocale::ZhCn), plain);
+
+        // Only a reference is translated: keep the base Skill, name both folders.
+        std::fs::create_dir_all(folder.join("references")).unwrap();
+        std::fs::write(folder.join("references/guide.md"), "指南").unwrap();
+        let partial = skill_instruction(&base, UiLocale::ZhCn);
+        assert!(partial.starts_with(&plain));
+        assert!(partial.contains(&format!("`{}`", folder.display())));
+        assert!(partial.contains(&format!("`{}`", root.path().display())));
+
+        std::fs::write(folder.join("SKILL.md"), "中文").unwrap();
+        let translated = folder.join("SKILL.md");
+        assert!(
+            skill_instruction(&base, UiLocale::ZhCn)
+                .contains(&format!("`{}`", translated.display()))
+        );
+        assert_eq!(skill_instruction(&base, UiLocale::En), plain);
     }
 }

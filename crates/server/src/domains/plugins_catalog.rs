@@ -33,7 +33,7 @@ impl ServerApplicationDomains {
                     .collect::<Vec<_>>();
                 plugin
                     .package
-                    .invocations
+                    .localized_invocations(utils::ui_locale::UiLocale::current())
                     .into_iter()
                     .filter_map(move |invocation| {
                         (invocation.kind == plugins::InvocationKind::Action).then(|| {

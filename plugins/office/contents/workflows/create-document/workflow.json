@@ -1,5 +1,5 @@
 {
-  "label": "创建 DOCX",
+  "label": "Create DOCX",
   "entrypoints": [
     "action",
     "command"
@@ -7,7 +7,7 @@
   "promptBlocks": [
     {
       "type": "text",
-      "text": "根据用户目标创建结构清晰的 DOCX 并验证输出。"
+      "text": "Create a clearly structured DOCX that meets the user's goal, and verify the output."
     }
   ],
   "requires": {

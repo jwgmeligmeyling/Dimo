@@ -20,6 +20,7 @@ my-plugin/
 │  └─ icon.svg                 # 插件图标
 ├─ contents/                    # 用户与 Agent 可见的内容资产
 │  ├─ skills/<name>/SKILL.md
+│  │  └─ locales/zh-CN/        # 可选：该 Skill 的中文文件
 │  ├─ mcps/<name>.json
 │  ├─ workflows/<name>/workflow.json
 │  └─ resources/               # 模板、示例与其他只读资源
@@ -103,6 +104,17 @@ summary: Preview, create, and transform Word, Excel, and PowerPoint documents.
 ```
 
 UI 只读取经 Host 验证返回的结构化索引与文档，不在客户端任意扫描目录。索引中所有 `path` 必须存在于 `contents/` 内并通过 `dimo-plugin build` / `validate` 检查。
+
+### Skill 语言目录
+
+Skill 目录可以包含 `locales/<tag>/`，为某种界面语言提供该 Skill 的文件。Host 识别的 `<tag>` 固定为 `zh-CN`；基础文件（`SKILL.md` 及其旁的参考文件）服务于其余所有界面语言。
+
+- Host 投影 Skill 时，用与界面语言匹配的语言目录逐文件覆盖同一相对路径的基础文件；语言目录中没有的文件沿用基础文件。
+- 语言目录中的符号链接，以及与基础条目类型冲突（一方是文件、另一方是目录）的条目会被忽略，沿用基础条目。`dimo-plugin pack` 与 `.vxp` 安装会直接拒绝包含符号链接的包。
+- 投影结果不含 `locales/zh-CN/`。`locales/` 下的其他内容按 Skill 的普通文件原样投影。
+- 覆盖发生在 Host 的稳定副本上。Agent 目录链接或复制的是该副本，包内源文件保持不变。
+- `workflow.binding` 的 `workflow.json` 可用同样方式在其目录下提供 `locales/zh-CN/workflow.json`。Host 每次读取时只取其中的 `label` 与 `promptBlocks`；文件缺失或无效时沿用基础文件。
+- 语言目录随 `.vxp` 分发、计入 `packageDigest`，并遵守同样的路径安全规则。它不是独立的 Skill，无需写入 `content.index.json`。
 
 ## 5. `.dimo-plugin/plugin.json` 清单规范
 
