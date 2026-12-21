@@ -21,4 +21,7 @@ tracing = { workspace = true }
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+deployment = { path = "../deployment" }
+local-deployment = { path = "../local-deployment" }
 tempfile = { workspace = true }

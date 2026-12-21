@@ -29,7 +29,7 @@ use db::models::{
     session::Session,
     workspace::Workspace,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -95,6 +95,8 @@ pub struct PreparedLaunchResult {
 /// `thread_interrupt` can abort in-flight worktree setup and trigger rollback.
 #[derive(Default, Clone)]
 pub struct ActivePreparations {
+    // Shared by the launcher, service, and reactors for this Host.
+    pub(super) wait_notify: Arc<Notify>,
     tokens: Arc<Mutex<HashMap<Uuid, CancellationToken>>>,
 }
 
@@ -130,6 +132,27 @@ pub struct ConversationLaunchService {
 }
 
 impl ConversationLaunchService {
+    pub(super) async fn finish_launch_error(
+        &self,
+        run_id: &str,
+        status: &str,
+        code: &str,
+        message: &str,
+    ) {
+        if let Ok(Some(_)) = ConversationDelegationRecord::finish(
+            &self.context.deployment.db().pool,
+            run_id,
+            status,
+            None,
+            Some(code),
+            Some(message),
+        )
+        .await
+        {
+            self.preparations.wait_notify.notify_waiters();
+        }
+    }
+
     pub fn new(
         context: ConversationContext,
         runtime: Arc<AgentRuntime>,
@@ -424,15 +447,9 @@ impl ConversationLaunchService {
 
             if let Err((status, code, message)) = outcome {
                 let pool = &launcher.context.deployment.db().pool;
-                let _ = ConversationDelegationRecord::finish(
-                    pool,
-                    &run_id_bg,
-                    status,
-                    None,
-                    Some(code),
-                    Some(&message),
-                )
-                .await;
+                launcher
+                    .finish_launch_error(&run_id_bg, status, code, &message)
+                    .await;
                 let effective_async = mode_bg == "async"
                     || ConversationDelegationRecord::find_by_run_id(pool, &run_id_bg)
                         .await

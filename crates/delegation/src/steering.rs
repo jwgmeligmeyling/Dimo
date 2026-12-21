@@ -309,6 +309,10 @@ impl InMemoryCompanionFeatures {
             .retain(|scope, _| scope.parent_conversation_id != conversation_id);
     }
 
+    pub(crate) fn question_notified(&self) -> tokio::sync::futures::Notified<'_> {
+        self.question_notify.notified()
+    }
+
     pub async fn next_question(&self, scope: &DelegationScope) -> PendingQuestion {
         loop {
             let notified = self.question_notify.notified();

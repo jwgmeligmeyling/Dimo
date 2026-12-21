@@ -183,8 +183,8 @@ impl ConversationDelegationRecord {
         Ok(count.max(0) as u32)
     }
 
-    pub async fn update_preparation(
-        pool: &SqlitePool,
+    pub async fn update_preparation<'e>(
+        pool: impl sqlx::Executor<'e, Database = sqlx::Sqlite>,
         run_id: &str,
         status: &str,
         preparation_stage: Option<&str>,
@@ -266,8 +266,8 @@ impl ConversationDelegationRecord {
         Ok(result.rows_affected())
     }
 
-    pub async fn finish(
-        pool: &SqlitePool,
+    pub async fn finish<'e>(
+        pool: impl sqlx::Executor<'e, Database = sqlx::Sqlite>,
         run_id: &str,
         status: &str,
         result_summary: Option<&str>,

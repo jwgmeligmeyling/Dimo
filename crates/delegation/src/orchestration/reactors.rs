@@ -26,7 +26,7 @@ use conversations::{
 use db::models::{conversation_delegation::ConversationDelegationRecord, session::Session};
 use serde_json::{Value, json};
 use tokio::{
-    sync::{Mutex, broadcast::error::RecvError},
+    sync::{Mutex, Notify, broadcast::error::RecvError},
     task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
@@ -47,6 +47,7 @@ use crate::{
 /// cleared on `PermissionResponded` / turn end.
 #[derive(Default, Clone)]
 pub struct PendingPermissionStore {
+    pub(super) thread_notify: Arc<Notify>,
     by_conversation: Arc<Mutex<HashMap<Uuid, Vec<AgentPermissionRequest>>>>,
 }
 
@@ -56,6 +57,7 @@ impl PendingPermissionStore {
         let list = guard.entry(conversation_id).or_default();
         list.retain(|existing| existing.id != request.id);
         list.push(request);
+        self.thread_notify.notify_waiters();
     }
 
     pub async fn remove(&self, conversation_id: Uuid, permission_id: &str) {
@@ -150,6 +152,7 @@ pub fn spawn_orchestration_reactors(
         pending_permissions.clone(),
         coalescing_parents.clone(),
         max_result_bytes,
+        preparations.wait_notify.clone(),
     );
     let watchdog_task =
         spawn_deadline_watchdog(context.clone(), runtime, preparations, coalescing_parents);
@@ -176,6 +179,10 @@ pub async fn run_startup_reconciler_with_remote(
     remote_forwarder: Option<SharedRemoteForwarder>,
     max_result_bytes: usize,
 ) {
+    let wait_notify = preparations
+        .as_ref()
+        .map(|p| p.wait_notify.clone())
+        .unwrap_or_default();
     let pool = &context.deployment.db().pool;
     let unfinished = match ConversationDelegationRecord::list_all_unfinished(pool).await {
         Ok(rows) => rows,
@@ -226,7 +233,7 @@ pub async fn run_startup_reconciler_with_remote(
             let _ = rollback_prepared_workspace(&context, workspace_id).await;
         }
 
-        let _ = ConversationDelegationRecord::finish(
+        let finished = ConversationDelegationRecord::finish(
             pool,
             &row.run_id,
             "failed",
@@ -235,6 +242,9 @@ pub async fn run_startup_reconciler_with_remote(
             Some("Host restarted before delegated task finished"),
         )
         .await;
+        if matches!(finished, Ok(Some(_))) {
+            wait_notify.notify_waiters();
+        }
     }
 
     let undelivered = match ConversationDelegationRecord::list_all_undelivered(pool).await {
@@ -259,9 +269,10 @@ fn spawn_event_reactor(
     pending_permissions: PendingPermissionStore,
     coalescing_parents: Arc<Mutex<HashSet<Uuid>>>,
     max_result_bytes: usize,
+    wait_notify: Arc<Notify>,
 ) -> JoinHandle<()> {
+    let mut rx = runtime.subscribe_events();
     tokio::spawn(async move {
-        let mut rx = runtime.subscribe_events();
         let mut replies = HashMap::<Uuid, AssistantReplyAccumulator>::new();
         let max_bytes = if max_result_bytes == 0 {
             DEFAULT_MAX_RESULT_BYTES
@@ -291,9 +302,10 @@ fn spawn_event_reactor(
                 }
                 AgentEvent::PermissionRequested { request } => {
                     pending_permissions.insert(child_id, request.clone()).await;
-                    if let Ok(Some(record)) =
-                        ConversationDelegationRecord::mark_waiting_for_input(pool, child_id).await
-                    {
+                    let record =
+                        ConversationDelegationRecord::mark_waiting_for_input(pool, child_id).await;
+                    if let Ok(Some(record)) = record {
+                        wait_notify.notify_waiters();
                         notify_parent_of_pending_permission(&context, &record, request).await;
                     }
                 }
@@ -313,6 +325,7 @@ fn spawn_event_reactor(
                         .map(|acc| acc.finish())
                         .unwrap_or_default();
                     let (summary, _) = truncate_utf8_bytes(&raw_text, max_bytes);
+                    pending_permissions.thread_notify.notify_waiters();
 
                     let Ok(Some(record)) =
                         ConversationDelegationRecord::find_by_child_conversation(pool, child_id)
@@ -369,6 +382,7 @@ fn spawn_event_reactor(
                     )
                     .await
                     {
+                        wait_notify.notify_waiters();
                         emit_parent_completion_event(&runtime, &finished).await;
                         maybe_schedule_parent_wakeup(
                             context.clone(),
@@ -381,6 +395,7 @@ fn spawn_event_reactor(
                 AgentEvent::Error { error } => {
                     pending_permissions.clear_conversation(child_id).await;
                     replies.remove(&child_id);
+                    pending_permissions.thread_notify.notify_waiters();
                     let Ok(Some(record)) =
                         ConversationDelegationRecord::find_by_child_conversation(pool, child_id)
                             .await
@@ -400,6 +415,7 @@ fn spawn_event_reactor(
                     )
                     .await
                     {
+                        wait_notify.notify_waiters();
                         emit_parent_completion_event(&runtime, &finished).await;
                         maybe_schedule_parent_wakeup(
                             context.clone(),
@@ -421,6 +437,7 @@ fn spawn_deadline_watchdog(
     preparations: ActivePreparations,
     coalescing_parents: Arc<Mutex<HashSet<Uuid>>>,
 ) -> JoinHandle<()> {
+    let wait_notify = preparations.wait_notify.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(5));
         loop {
@@ -452,6 +469,7 @@ fn spawn_deadline_watchdog(
                 )
                 .await
                 {
+                    wait_notify.notify_waiters();
                     emit_parent_completion_event(&runtime, &finished).await;
                     maybe_schedule_parent_wakeup(
                         context.clone(),
@@ -720,6 +738,7 @@ pub(crate) async fn sync_remote_status_into_shadow(
     run_id: &str,
     remote_payload: &Value,
     max_result_bytes: usize,
+    wait_notify: &Notify,
 ) -> Option<ConversationDelegationRecord> {
     let status = remote_payload
         .get("status")
@@ -737,6 +756,7 @@ pub(crate) async fn sync_remote_status_into_shadow(
         let error_code = remote_payload.get("error_code").and_then(Value::as_str);
         let error_message = remote_payload.get("error_message").and_then(Value::as_str);
 
+        let mut tx = pool.begin().await.ok()?;
         if remote_payload
             .get("worktree_path")
             .and_then(Value::as_str)
@@ -746,8 +766,8 @@ pub(crate) async fn sync_remote_status_into_shadow(
                 .and_then(Value::as_str)
                 .is_some()
         {
-            let _ = ConversationDelegationRecord::update_preparation(
-                pool,
+            ConversationDelegationRecord::update_preparation(
+                &mut *tx,
                 run_id,
                 status,
                 remote_payload
@@ -760,11 +780,12 @@ pub(crate) async fn sync_remote_status_into_shadow(
                 remote_payload.get("worktree_path").and_then(Value::as_str),
                 remote_payload.get("branch").and_then(Value::as_str),
             )
-            .await;
+            .await
+            .ok()?;
         }
 
-        return ConversationDelegationRecord::finish(
-            pool,
+        let finished = ConversationDelegationRecord::finish(
+            &mut *tx,
             run_id,
             status,
             truncated_summary.as_deref(),
@@ -773,10 +794,13 @@ pub(crate) async fn sync_remote_status_into_shadow(
         )
         .await
         .ok()
-        .flatten();
+        .flatten()?;
+        tx.commit().await.ok()?;
+        wait_notify.notify_waiters();
+        return Some(finished);
     }
 
-    let _ = ConversationDelegationRecord::update_preparation(
+    let changed = ConversationDelegationRecord::update_preparation(
         pool,
         run_id,
         status,
@@ -790,7 +814,11 @@ pub(crate) async fn sync_remote_status_into_shadow(
         remote_payload.get("worktree_path").and_then(Value::as_str),
         remote_payload.get("branch").and_then(Value::as_str),
     )
-    .await;
+    .await
+    .ok()?;
+    if changed > 0 && status == "waiting_for_input" {
+        wait_notify.notify_waiters();
+    }
     None
 }
 
@@ -852,6 +880,7 @@ pub(crate) fn spawn_remote_delegation_watcher(spec: RemoteDelegationWatchSpec) -
                 )
                 .await
                 {
+                    spec.preparations.wait_notify.notify_waiters();
                     emit_parent_completion_event(&spec.runtime, &finished).await;
                     maybe_schedule_parent_wakeup(
                         spec.context.clone(),
@@ -879,13 +908,16 @@ pub(crate) fn spawn_remote_delegation_watcher(spec: RemoteDelegationWatchSpec) -
                         .get("status")
                         .and_then(Value::as_str)
                         .unwrap_or("running");
+                    let finished = sync_remote_status_into_shadow(
+                        pool,
+                        &spec.run_id,
+                        &remote_payload,
+                        spec.max_result_bytes,
+                        &spec.preparations.wait_notify,
+                    )
+                    .await;
                     if remote_status == "waiting_for_input" && !notified_waiting {
                         notified_waiting = true;
-                        let _ = ConversationDelegationRecord::mark_waiting_for_input(
-                            pool,
-                            spec.child_conversation_id,
-                        )
-                        .await;
                         notify_parent_of_remote_pending_requests(
                             &spec.context,
                             &existing,
@@ -897,14 +929,7 @@ pub(crate) fn spawn_remote_delegation_watcher(spec: RemoteDelegationWatchSpec) -
                         notified_waiting = false;
                     }
 
-                    if let Some(finished) = sync_remote_status_into_shadow(
-                        pool,
-                        &spec.run_id,
-                        &remote_payload,
-                        spec.max_result_bytes,
-                    )
-                    .await
-                    {
+                    if let Some(finished) = finished {
                         emit_parent_completion_event(&spec.runtime, &finished).await;
                         maybe_schedule_parent_wakeup(
                             spec.context.clone(),
@@ -933,6 +958,7 @@ pub(crate) fn spawn_remote_delegation_watcher(spec: RemoteDelegationWatchSpec) -
                         )
                         .await
                         {
+                            spec.preparations.wait_notify.notify_waiters();
                             emit_parent_completion_event(&spec.runtime, &finished).await;
                             maybe_schedule_parent_wakeup(
                                 spec.context.clone(),

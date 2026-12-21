@@ -349,7 +349,10 @@ impl OrchestrationService {
         }))
     }
 
-    pub(super) async fn thread_wait(&self, args: Value) -> Result<Value, OrchestrationError> {
+    pub(in crate::orchestration) async fn thread_wait(
+        &self,
+        args: Value,
+    ) -> Result<Value, OrchestrationError> {
         let ids: Vec<Uuid> = args
             .get("conversation_ids")
             .and_then(Value::as_array)
@@ -373,6 +376,10 @@ impl OrchestrationService {
         let control = ScopedConversationControl::new(self.context.clone());
 
         loop {
+            // Subscribe before reading so a concurrent commit cannot be missed.
+            let notified = self.pending_permissions.thread_notify.notified();
+            let question_notified = self.companion_memory.question_notified();
+
             let mut snapshots = Vec::with_capacity(ids.len());
             let mut any_ready = false;
             for &id in &ids {
@@ -394,13 +401,21 @@ impl OrchestrationService {
                     "pending_questions": pending_questions,
                 }));
             }
-            if any_ready || Instant::now() >= deadline {
+            let now = Instant::now();
+            if any_ready || now >= deadline {
                 return Ok(json!({
                     "timed_out": !any_ready,
                     "threads": snapshots,
                 }));
             }
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            #[cfg(test)]
+            self.waiting.notify_one();
+            let fallback = tokio::time::sleep_until(deadline.min(now + self.wait_poll_interval));
+            tokio::select! {
+                _ = notified => {}
+                _ = question_notified => {}
+                _ = fallback => {}
+            }
         }
     }
 
@@ -965,6 +980,7 @@ impl OrchestrationService {
         .await
         .ok()
         .flatten()
+        .inspect(|_| self.wait_notify.notify_waiters())
         .unwrap_or(record);
         let _ = ConversationDelegationRecord::mark_delivered(
             pool,
