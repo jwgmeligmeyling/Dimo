@@ -385,7 +385,7 @@ struct WalProbeReading {
 /// `WAL_CKPT_LOCK` (not `WAL_WRITE_LOCK`), so interactive writes on `WritePool(1)` keep
 /// appending to the WAL without blocking even when flushing pages into a multi-GB database.
 async fn open_checkpoint_maintenance_pool(db_file_path: &Path) -> Option<SqlitePool> {
-    let mut options = SqliteConnectOptions::new()
+    let options = SqliteConnectOptions::new()
         .filename(db_file_path)
         .create_if_missing(false)
         .busy_timeout(Duration::from_secs(2))
@@ -393,9 +393,7 @@ async fn open_checkpoint_maintenance_pool(db_file_path: &Path) -> Option<SqliteP
         .pragma("temp_store", "MEMORY")
         .pragma("wal_autocheckpoint", "0");
     #[cfg(windows)]
-    {
-        options = options.pragma("mmap_size", "0");
-    }
+    let options = options.pragma("mmap_size", "0");
     match SqlitePoolOptions::new()
         .max_connections(1)
         .min_connections(0)
