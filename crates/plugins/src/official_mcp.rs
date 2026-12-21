@@ -743,6 +743,12 @@ pub fn host_family_stdio_spec(
     host_family_stdio_spec_with_exposure(command, product, features, http_base, token, None)
 }
 
+/// Launch arguments that give the `dimo-mcp` companion, a separate process, the
+/// UI language. English is its default. A running companion keeps its language.
+pub fn companion_language_args(locale: utils::ui_locale::UiLocale) -> Vec<String> {
+    locale.pick(Vec::new(), vec!["--ui-language".into(), "zh-CN".into()])
+}
+
 /// Static stdio spec projected into Agent native MCP files with an optional
 /// `--exposure-mode` flag (appended whenever `exposure_mode` is non-empty and
 /// not `"full"`).
@@ -785,6 +791,9 @@ pub fn host_family_stdio_spec_with_exposure(
         args.push("--exposure-mode".to_string());
         args.push(mode.to_string());
     }
+    args.extend(companion_language_args(
+        utils::ui_locale::UiLocale::current(),
+    ));
     serde_json::json!({
         "type": "stdio",
         "command": command,

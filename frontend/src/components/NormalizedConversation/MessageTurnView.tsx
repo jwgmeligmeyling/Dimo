@@ -113,6 +113,7 @@ function GroupMemberSpaceSender({
 }: {
   origin: CollaborationSpaceOriginView;
 }) {
+  const { t } = useTranslation('panels');
   const avatar = useMemo(() => {
     const stored = readMemberBotAvatars();
     const convKey = origin.senderConversationId?.trim() ?? '';
@@ -144,7 +145,9 @@ function GroupMemberSpaceSender({
         className="conv-user-space-sender-name"
         style={{ color: avatar.color }}
       >
-        {origin.senderNickname}
+        {origin.senderKind === 'user'
+          ? t('collabCopy.you')
+          : origin.senderNickname}
       </span>
     </div>
   );
@@ -367,9 +370,7 @@ function AssistantStreamingStatus({ hasContent }: { hasContent: boolean }) {
       if (!isStreamingIndicatorVisible(el)) {
         return;
       }
-      el!.textContent = formatLoadingElapsed(
-        Date.now() - startedAtRef.current
-      );
+      el!.textContent = formatLoadingElapsed(Date.now() - startedAtRef.current);
     };
     updateElapsed();
     const ticker = window.setInterval(updateElapsed, 1000);

@@ -639,7 +639,7 @@ pub async fn list_space_members_detailed(
 fn user_recipient(locale: UiLocale) -> Value {
     json!({
         "nickname": "User",
-        "aliases": locale.pick(&["@User", "@Person"][..], &["@User", "@Person", "@你", "@用户"][..]),
+        "aliases": ["@User", "@Person", "@你", "@用户"],
         "usage": locale.pick(
             "Write directly to Person in this Space. Across Spaces, pass \"User\" or \"Person\" in the to field of post_space_message. Start with @nickname only when addressing another Bot.",
             "当前 Space 对 Person 直接写正文。跨 Space 时在 post_space_message 的 to 中传入 \"User\" 或 \"Person\"。只有点名其他 Bot 时才以 @昵称 开头"

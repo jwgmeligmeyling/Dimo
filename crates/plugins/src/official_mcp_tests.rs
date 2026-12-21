@@ -213,6 +213,16 @@ fn host_family_stdio_spec_is_plugin_lifetime_not_session_scoped() {
 }
 
 #[test]
+fn companion_receives_the_language_only_for_a_chinese_ui() {
+    use utils::ui_locale::UiLocale;
+    assert!(companion_language_args(UiLocale::En).is_empty());
+    assert_eq!(
+        companion_language_args(UiLocale::ZhCn),
+        ["--ui-language", "zh-CN"]
+    );
+}
+
+#[test]
 fn resolve_mcp_exposure_mode_negotiates_per_agent() {
     assert_eq!(resolve_mcp_exposure_mode("full", "antigravity"), "full");
     assert_eq!(resolve_mcp_exposure_mode("full", "claude_code"), "full");

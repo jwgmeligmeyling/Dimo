@@ -843,20 +843,29 @@ pub fn format_forked_session_title(
     session_name: Option<&str>,
     first_prompt: Option<&str>,
 ) -> String {
-    let locale = crate::UiLocale::current();
+    forked_session_title(crate::UiLocale::current(), session_name, first_prompt)
+}
+
+fn forked_session_title(
+    locale: crate::UiLocale,
+    session_name: Option<&str>,
+    first_prompt: Option<&str>,
+) -> String {
     let base = session_name
         .and_then(sanitize_agent_session_title)
         .or_else(|| first_prompt.and_then(first_prompt_session_name))
         .unwrap_or_else(|| locale.pick("Session", "会话").to_string());
     let trimmed = base.trim();
-    if trimmed.starts_with("(Fork) ")
-        || trimmed.starts_with("（分叉）")
-        || trimmed.starts_with("(分叉)")
-    {
-        trimmed.to_string()
-    } else {
-        format!("{}{trimmed}", locale.pick("(Fork) ", "（分叉）"))
+    let own: &[&str] = locale.pick(&["(Fork) "], &["（分叉）", "(分叉)"]);
+    if own.iter().any(|prefix| trimmed.starts_with(prefix)) {
+        return trimmed.to_string();
     }
+    // Replace a prefix written in the other language instead of stacking on it.
+    let bare = ["(Fork) ", "（分叉）", "(分叉)"]
+        .iter()
+        .find_map(|prefix| trimmed.strip_prefix(prefix))
+        .map_or(trimmed, str::trim_start);
+    format!("{}{bare}", locale.pick("(Fork) ", "（分叉）"))
 }
 
 fn strip_host_history_title_prefix(title: &str) -> &str {
@@ -1331,12 +1340,23 @@ mod tests {
         );
         assert_eq!(
             format_forked_session_title(Some("（分叉）已分叉会话"), None),
-            "（分叉）已分叉会话"
+            "(Fork) 已分叉会话"
         );
         assert_eq!(
             format_forked_session_title(Some("(分叉)已分叉会话"), None),
-            "(分叉)已分叉会话"
+            "(Fork) 已分叉会话"
         );
+        for (title, expected) in [
+            ("登录", "（分叉）登录"),
+            ("（分叉）登录", "（分叉）登录"),
+            ("(分叉)登录", "(分叉)登录"),
+            ("(Fork) Login", "（分叉）Login"),
+        ] {
+            assert_eq!(
+                forked_session_title(crate::UiLocale::ZhCn, Some(title), None),
+                expected
+            );
+        }
         assert_eq!(
             format_forked_session_title(Some("(Fork) Login"), None),
             "(Fork) Login"

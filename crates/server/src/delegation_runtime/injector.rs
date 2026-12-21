@@ -864,6 +864,9 @@ impl DimoDelegationInjector {
         };
         args.push("--exposure-mode".to_string());
         args.push(exposure_mode.to_string());
+        args.extend(plugins::companion_language_args(
+            utils::ui_locale::UiLocale::current(),
+        ));
         Some((
             InjectedMcpServer {
                 name: name.to_string(),

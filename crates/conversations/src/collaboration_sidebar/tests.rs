@@ -882,3 +882,17 @@ async fn extra_group_session_is_a_child_space_not_a_top_level_group() {
     assert_eq!(history[0].thread_id, space_id);
     assert!(history[0].is_primary);
 }
+
+#[test]
+fn collaboration_limit_preview_follows_the_ui_language() {
+    let envelope = serde_json::json!({
+        "summary": "collaboration_limit",
+        "content": COLLABORATION_LIMIT_NOTICE_ZH,
+    });
+    for (locale, expected) in [
+        (UiLocale::En, COLLABORATION_LIMIT_NOTICE_EN),
+        (UiLocale::ZhCn, COLLABORATION_LIMIT_NOTICE_ZH),
+    ] {
+        assert_eq!(preview_text(locale, &envelope).as_deref(), Some(expected));
+    }
+}

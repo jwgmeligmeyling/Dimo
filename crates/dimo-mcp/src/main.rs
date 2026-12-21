@@ -69,6 +69,7 @@ struct Args {
 struct LaunchConfig {
     args: Args,
     parent_pid: Option<u32>,
+    chinese_ui: bool,
 }
 
 /// Which tool groups this companion exposes (from `--features`).
@@ -323,6 +324,7 @@ fn parse_args_from(mut argv: impl Iterator<Item = String>) -> Result<LaunchConfi
     let mut workspace_root = None;
     let mut product = None;
     let mut exposure_mode = None;
+    let mut chinese_ui = false;
     let mut parent_pid = None;
 
     while let Some(flag) = argv.next() {
@@ -346,6 +348,7 @@ fn parse_args_from(mut argv: impl Iterator<Item = String>) -> Result<LaunchConfi
             }
             "--product" => product = Some(take()?),
             "--exposure-mode" => exposure_mode = Some(take()?),
+            "--ui-language" => chinese_ui = take()? == "zh-CN",
             "--parent-pid" => {
                 let raw = take()?;
                 let parsed = raw
@@ -380,7 +383,49 @@ fn parse_args_from(mut argv: impl Iterator<Item = String>) -> Result<LaunchConfi
             exposure_mode: ExposureMode::resolve(exposure_mode.as_deref())?,
         },
         parent_pid,
+        chinese_ui,
     })
+}
+
+/// Chinese wording of the English phrases in the tool descriptions. Everything
+/// else in a description is the same in both UI languages.
+const ZH_DESCRIPTION_PHRASES: &[(&str, &str)] = &[
+    (
+        "('Got it', 'OK', 'Understood', 'Thanks')",
+        "('收到', '已收到', '好的', '明白', '谢谢')",
+    ),
+    (
+        "Broadcast requires \"everyone\" / @everyone.",
+        "Broadcast requires \"所有人\" / @所有人.",
+    ),
+    (
+        "workspace supervisor identity",
+        "workspace supervisor (主管/总管) identity",
+    ),
+    (
+        "For the single unnamed draft, use its returned sourcePath.",
+        "The singleton unnamed draft is ~/.dimo/workflows/新建任务.dimo-workflow.json.",
+    ),
+];
+
+fn localize_descriptions_zh(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                if let (true, Value::String(text)) = (key == "description", &mut *field) {
+                    for (en, zh) in ZH_DESCRIPTION_PHRASES {
+                        if text.contains(en) {
+                            *text = text.replace(en, zh);
+                        }
+                    }
+                } else {
+                    localize_descriptions_zh(field);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(localize_descriptions_zh),
+        _ => {}
+    }
 }
 
 /// All tool schemas enabled by the companion's feature flags, with complete
@@ -473,9 +518,17 @@ struct Companion {
 }
 
 impl Companion {
-    fn new(mut args: Args) -> Self {
+    #[cfg(test)]
+    fn new(args: Args) -> Self {
+        Self::with_language(args, false)
+    }
+
+    fn with_language(mut args: Args, chinese_ui: bool) -> Self {
         apply_product_feature_defaults(&args.product, &mut args.features);
-        let all_tools = enabled_tools(&args.features);
+        let mut all_tools = enabled_tools(&args.features);
+        if chinese_ui {
+            all_tools.iter_mut().for_each(localize_descriptions_zh);
+        }
         let effective_exposure_mode = if args.features.is_bot_v2_mode() {
             ExposureMode::Full
         } else {
@@ -1127,7 +1180,7 @@ async fn main() {
         }
     };
     let mut parent_exit_rx = launch.parent_pid.and_then(spawn_parent_watch);
-    let companion = Arc::new(Companion::new(launch.args));
+    let companion = Arc::new(Companion::with_language(launch.args, launch.chinese_ui));
     let inflight: Arc<Inflight> = Arc::new(Inflight::default());
     let stdout = Arc::new(Mutex::new(tokio::io::stdout()));
 

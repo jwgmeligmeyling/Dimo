@@ -159,7 +159,7 @@ pub const MAX_IN_FLIGHT_DELIVERIES_PER_SPACE: i64 = 2;
 /// Stored on the system notice posted when a hop or concurrency cap is hit.
 pub const COLLABORATION_LIMIT_NOTICE_ZH: &str = "已达到自动协作上限，请 @ 助手继续";
 pub const COLLABORATION_LIMIT_NOTICE_EN: &str =
-    "Automatic collaboration limit reached. @ a Bot to continue.";
+    "Automatic collaboration limit reached. @mention a Bot to continue.";
 
 /// Starts the next durable input when the conversation has no in-flight turn.
 /// The Application Core service is the production implementation. A missing

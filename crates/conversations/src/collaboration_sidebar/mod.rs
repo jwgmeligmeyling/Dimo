@@ -13,7 +13,12 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use crate::collaboration::{CollaborationError, append_space_event_tx, db as db_err, now_stamp};
+use utils::ui_locale::UiLocale;
+
+use crate::collaboration::{
+    COLLABORATION_LIMIT_NOTICE_EN, COLLABORATION_LIMIT_NOTICE_ZH, CollaborationError,
+    append_space_event_tx, db as db_err, now_stamp,
+};
 
 /// Group avatars show at most this many members.
 pub const MEMBERS_PREVIEW_LIMIT: usize = 4;
@@ -149,7 +154,14 @@ async fn thread_members(
         .collect())
 }
 
-fn preview_text(envelope: &Value) -> Option<String> {
+fn preview_text(locale: UiLocale, envelope: &Value) -> Option<String> {
+    if envelope.get("summary").and_then(Value::as_str) == Some("collaboration_limit") {
+        return Some(
+            locale
+                .pick(COLLABORATION_LIMIT_NOTICE_EN, COLLABORATION_LIMIT_NOTICE_ZH)
+                .to_string(),
+        );
+    }
     let pick = |value: Option<&Value>| {
         value
             .and_then(Value::as_str)
@@ -157,8 +169,7 @@ fn preview_text(envelope: &Value) -> Option<String> {
             .filter(|text| !text.is_empty())
             .map(str::to_string)
     };
-    let summary =
-        pick(envelope.get("summary")).filter(|s| s != "space_event" && s != "collaboration_limit");
+    let summary = pick(envelope.get("summary")).filter(|s| s != "space_event");
     let text = summary
         .or_else(|| pick(envelope.get("content")))
         .or_else(|| pick(envelope.pointer("/object/content")))
@@ -179,7 +190,7 @@ fn sidebar_last_from_group_row(
     SidebarLastMessage {
         id: Some(id),
         seq: Some(seq),
-        preview: preview_text(&envelope),
+        preview: preview_text(UiLocale::current(), &envelope),
         origin: Some(origin),
         created_at,
     }
