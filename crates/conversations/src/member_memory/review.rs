@@ -1028,19 +1028,18 @@ pub(super) fn extract_last_user_delivery_body(raw_prompt: &str) -> &str {
             .get(header_end..)
             .unwrap_or("")
             .trim_start_matches(['\r', '\n']);
-        let body = rest
-            .split("\n\n[本轮新增群内消息]")
-            .next()
-            .unwrap_or(rest)
-            .split("\n\n[上次发言后的群内新消息]")
-            .next()
-            .unwrap_or(rest);
-        return body.trim();
+        return before_missed_messages(rest);
     }
     let mut byte_offset = 0;
     for block in trimmed.split("\n\n") {
         let b = block.trim();
-        if b.starts_with("[上次发言后的群内新消息]")
+        if b.starts_with("[Group messages since your last reply]")
+            || b.starts_with("[New group messages this round]")
+            || b.starts_with("[Member memory]")
+            || b.starts_with("[Space identity and collaboration rules]")
+            || b.starts_with("Persona\n")
+            || b.starts_with("[Collaboration space")
+            || b.starts_with("[上次发言后的群内新消息]")
             || b.starts_with("[本轮新增群内消息]")
             || b.starts_with("[成员记忆]")
             || b.starts_with("[Space 身份与协作规则]")
@@ -1051,16 +1050,23 @@ pub(super) fn extract_last_user_delivery_body(raw_prompt: &str) -> &str {
             continue;
         }
         let rest = trimmed.get(byte_offset..).unwrap_or(b);
-        return rest
-            .split("\n\n[本轮新增群内消息]")
-            .next()
-            .unwrap_or(rest)
-            .split("\n\n[上次发言后的群内新消息]")
-            .next()
-            .unwrap_or(rest)
-            .trim();
+        return before_missed_messages(rest);
     }
-    trimmed
+    ""
+}
+
+fn before_missed_messages(text: &str) -> &str {
+    [
+        "\n\n[New group messages this round]",
+        "\n\n[Group messages since your last reply]",
+        "\n\n[本轮新增群内消息]",
+        "\n\n[上次发言后的群内新消息]",
+    ]
+    .iter()
+    .fold(text, |body, marker| {
+        body.split_once(marker).map_or(body, |(prefix, _)| prefix)
+    })
+    .trim()
 }
 
 pub(super) fn format_turns_for_review(turns: &[agents::MessageTurn]) -> Vec<(String, String)> {

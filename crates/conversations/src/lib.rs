@@ -5,6 +5,8 @@
 //! db→agents reverse dependency is now gone). `crates/db` is a dumb storage layer;
 //! this crate owns the folding of the event log into timeline projections.
 
+pub use utils::ui_locale::UiLocale;
+
 pub mod bundle;
 pub mod capability_catalog;
 pub mod checkpoint_compactor;

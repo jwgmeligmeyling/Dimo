@@ -1403,11 +1403,11 @@ async fn same_agent_fork_also_uses_handoff_on_first_turn() {
             matches!(
                 &row.row,
                 agents::conversation::ConversationTimelineRow::SessionNotice { notice }
-                    if notice.title == "Fork交接"
+                    if notice.title == "Fork handoff"
                         && notice.message.as_deref().is_some_and(|m| m.contains("\"handoffKind\":\"fork\""))
             )
         }),
-        "same-agent fork projects inline Fork交接 notice"
+        "same-agent fork projects inline Fork handoff notice"
     );
 
     let mut events = f.ctx.agent_runtime.subscribe_events();

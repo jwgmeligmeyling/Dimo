@@ -528,10 +528,15 @@ pub fn resolve_bot_greeting_language_tag(
         UiLanguage::Ko => Some("ko"),
         UiLanguage::Fr => Some("fr"),
         UiLanguage::Es => Some("es"),
-        UiLanguage::Browser => ["LC_ALL", "LC_MESSAGES", "LANG"]
-            .into_iter()
-            .find_map(|key| std::env::var(key).ok())
-            .and_then(|raw| normalize_greeting_language_tag(&raw)),
+        UiLanguage::Browser => [
+            utils::ui_locale::SYSTEM_LOCALE_ENV,
+            "LC_ALL",
+            "LC_MESSAGES",
+            "LANG",
+        ]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok())
+        .and_then(|raw| normalize_greeting_language_tag(&raw)),
     }
 }
 
@@ -548,6 +553,20 @@ pub fn build_bot_bootstrap_greeting_prompt_with_language(
     bot: &BotRecord,
     language_tag: Option<&str>,
 ) -> String {
+    if language_tag.and_then(normalize_greeting_language_tag) == Some("zh-CN") {
+        return format!(
+            "{BOOTSTRAP_GREETING_PREFIX}\n\
+             你刚被创建，名字是「{}」。请立即用普通文本主动向用户问好。\n\
+             - 严禁调用工具、执行命令或读取文件，人设已在 `<soul>` 中提供。\n\
+             - 请全程使用简体中文，与用户的 Dimo 默认语言保持一致。\n\
+             1. 根据 SOUL.md、名字和人设的语气，用两句简短的话介绍自己。\n\
+             2. 问问用户最想先做什么。\n\
+             3. 简短地建议两三个具体的下一步行动，例如连接工具或渠道、设置定期任务或开始第一个项目任务。\n\
+             语气要亲切、自然、简洁。不要提及这条开场提示。\n\
+             {BOOTSTRAP_GREETING_SUFFIX}",
+            bot.name.trim()
+        );
+    }
     let language_line = greeting_language_instruction(language_tag);
     format!(
         "{BOOTSTRAP_GREETING_PREFIX}\n\

@@ -573,7 +573,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace roles (管理角色)",
+                (
+                    "manage workspace roles",
+                    "manage workspace roles (管理角色)",
+                ),
             )
             .await?;
             Ok(serde_json::to_value(
@@ -585,7 +588,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace roles (管理角色)",
+                (
+                    "manage workspace roles",
+                    "manage workspace roles (管理角色)",
+                ),
             )
             .await?;
             Ok(serde_json::to_value(
@@ -597,7 +603,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace roles (管理角色)",
+                (
+                    "manage workspace roles",
+                    "manage workspace roles (管理角色)",
+                ),
             )
             .await?;
             collaboration::delete_role(pool, &text("role_id")).await?;
@@ -607,7 +616,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace teams (管理团队)",
+                (
+                    "manage workspace teams",
+                    "manage workspace teams (管理团队)",
+                ),
             )
             .await?;
             Ok(serde_json::to_value(
@@ -630,7 +642,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace teams (管理团队)",
+                (
+                    "manage workspace teams",
+                    "manage workspace teams (管理团队)",
+                ),
             )
             .await?;
             Ok(serde_json::to_value(
@@ -654,7 +669,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "manage workspace teams (管理团队)",
+                (
+                    "manage workspace teams",
+                    "manage workspace teams (管理团队)",
+                ),
             )
             .await?;
             collaboration::delete_team(pool, &text("team_id")).await?;
@@ -664,7 +682,10 @@ async fn collaboration_tool(
             require_supervisor_if_space_session(
                 pool,
                 caller_id,
-                "create workspace sessions (创建会话)",
+                (
+                    "create workspace sessions",
+                    "create workspace sessions (创建会话)",
+                ),
             )
             .await?;
             let created = collaboration::create_spawned_conversation(
@@ -704,7 +725,7 @@ async fn collaboration_tool(
             collaboration::require_workspace_supervisor(
                 pool,
                 caller_id,
-                "create group spaces (创建群组)",
+                ("create group spaces", "create group spaces (创建群组)"),
             )
             .await?;
             let space = collaboration::create_collaboration_space(

@@ -860,6 +860,13 @@ pub(crate) async fn hydrate_collection_items(
             last_read_at,
         ) in read_rows
         {
+            let reader_nickname = if reader_kind == "user" && reader_nickname == "你" {
+                utils::ui_locale::UiLocale::current()
+                    .pick("You", "你")
+                    .to_string()
+            } else {
+                reader_nickname
+            };
             reads_by_item
                 .entry(item_id)
                 .or_default()

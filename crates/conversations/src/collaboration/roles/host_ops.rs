@@ -320,7 +320,11 @@ pub async fn host_move_space_member(
         .map(str::to_string)
         .or_else(|| source_member.as_ref().map(|m| m.nickname.clone()))
         .or_else(|| target.name.clone().filter(|v| !v.trim().is_empty()))
-        .unwrap_or_else(|| "成员".to_string());
+        .unwrap_or_else(|| {
+            utils::ui_locale::UiLocale::current()
+                .pick("Member", "成员")
+                .to_string()
+        });
     let desired_nickname = require_name(&desired_nickname)?;
     if from_space_id == to_space_id
         && let Ok(existing) = ensure_agent_member(pool, to_space_id, conversation_id).await
@@ -539,7 +543,7 @@ pub async fn host_batch_delete_space_items(
         {
             return Err(CollaborationError::new(
                 "forbidden",
-                "supervisor bot cannot be deleted; step down first (主管 Bot 不能删除，请先卸任主管)",
+                utils::ui_locale::UiLocale::current().pick("The supervisor Bot must step down before it can be deleted.", "supervisor bot cannot be deleted; step down first (主管 Bot 不能删除，请先卸任主管)"),
             ));
         }
     }

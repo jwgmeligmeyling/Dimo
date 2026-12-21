@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) fn build_memory_summary_card(
+    locale: crate::UiLocale,
     is_direct: bool,
     facts: &[MemberFact],
     activity: &[ActivityEntry],
@@ -20,7 +21,9 @@ pub(super) fn build_memory_summary_card(
         if !global_items.is_empty() {
             sections.push(MemorySummarySection {
                 id: "global".to_string(),
-                title: "全局协作规范".to_string(),
+                title: locale
+                    .pick("Workspace guidelines", "全局协作规范")
+                    .to_string(),
                 items: global_items,
             });
         }
@@ -33,7 +36,9 @@ pub(super) fn build_memory_summary_card(
         if !private_items.is_empty() {
             sections.push(MemorySummarySection {
                 id: "private".to_string(),
-                title: "私聊偏好与约定".to_string(),
+                title: locale
+                    .pick("Private chat preferences and agreements", "私聊偏好与约定")
+                    .to_string(),
                 items: private_items,
             });
         }
@@ -46,7 +51,9 @@ pub(super) fn build_memory_summary_card(
         if !thread_items.is_empty() {
             sections.push(MemorySummarySection {
                 id: "threads".to_string(),
-                title: "群组专项经验".to_string(),
+                title: locale
+                    .pick("Group-specific lessons", "群组专项经验")
+                    .to_string(),
                 items: thread_items,
             });
         }
@@ -55,7 +62,12 @@ pub(super) fn build_memory_summary_card(
         if !group_items.is_empty() {
             sections.push(MemorySummarySection {
                 id: "group".to_string(),
-                title: "本群共享共识与规范".to_string(),
+                title: locale
+                    .pick(
+                        "Shared group agreements and guidelines",
+                        "本群共享共识与规范",
+                    )
+                    .to_string(),
                 items: group_items,
             });
         }
@@ -64,7 +76,7 @@ pub(super) fn build_memory_summary_card(
     if !activity.is_empty() {
         sections.push(MemorySummarySection {
             id: "activity".to_string(),
-            title: "近期关键动态".to_string(),
+            title: locale.pick("Recent highlights", "近期关键动态").to_string(),
             items: activity.iter().take(3).map(|a| a.summary.clone()).collect(),
         });
     }
@@ -78,7 +90,9 @@ pub(super) fn build_memory_summary_card(
     if !index_items.is_empty() {
         sections.push(MemorySummarySection {
             id: "index".to_string(),
-            title: "主题与收藏知识索引".to_string(),
+            title: locale
+                .pick("Topic and collection index", "主题与收藏知识索引")
+                .to_string(),
             items: index_items,
         });
     }
@@ -146,6 +160,7 @@ pub async fn sync_space_memory_files(
     let indexed_collection_notes = list_indexed_space_collection_pointers(pool, space_id).await;
 
     let summary = build_memory_summary_card(
+        crate::UiLocale::current(),
         is_direct,
         &facts,
         &activity,
@@ -357,7 +372,7 @@ pub async fn ask_space_memory(
         });
         let view = view_space_memory(pool, space_id, explicit_member_id).await?;
         return Ok(MemoryAskResponse {
-            reply: format!("已记住：{}", fact.content),
+            reply: utils::ui_text!("Remembered: {}", "已记住：{}", fact.content),
             changes,
             matched_facts: vec![fact],
             view,
@@ -413,14 +428,22 @@ pub async fn ask_space_memory(
             });
             let view = view_space_memory(pool, space_id, explicit_member_id).await?;
             return Ok(MemoryAskResponse {
-                reply: format!("已移除记忆 #{}：{}", target_fact.id, target_fact.content),
+                reply: utils::ui_text!(
+                    "Removed memory #{}: {}",
+                    "已移除记忆 #{}：{}",
+                    target_fact.id,
+                    target_fact.content
+                ),
                 changes,
                 matched_facts: Vec::new(),
                 view,
             });
         }
         return Ok(MemoryAskResponse {
-            reply: format!("未找到与「{raw_target}」匹配的记忆条目，未执行删除。"),
+            reply: utils::ui_text!(
+                "No memory matched “{raw_target}”. Nothing was deleted.",
+                "未找到与「{raw_target}」匹配的记忆条目，未执行删除。"
+            ),
             changes,
             matched_facts: Vec::new(),
             view: current_view,
@@ -428,13 +451,25 @@ pub async fn ask_space_memory(
     }
 
     // 3. Check for REPLACE / EDIT instruction ("把 #1 改成 ...", "把 xxx 改成 yyy")
-    if let Some(rest) = trimmed.strip_prefix("把")
-        && let Some((left, right)) = rest
-            .split_once("改成：")
-            .or_else(|| rest.split_once("改成:"))
-            .or_else(|| rest.split_once("改成"))
-            .or_else(|| rest.split_once("替换为"))
-            .or_else(|| rest.split_once("修改为"))
+    if let Some((left, right)) = trimmed
+        .strip_prefix("把")
+        .and_then(|rest| {
+            rest.split_once("改成：")
+                .or_else(|| rest.split_once("改成:"))
+                .or_else(|| rest.split_once("改成"))
+                .or_else(|| rest.split_once("替换为"))
+                .or_else(|| rest.split_once("修改为"))
+        })
+        .or_else(|| {
+            // " to " is common inside facts, so English edits need a fact number.
+            let (left, _) = lower.strip_prefix("change ")?.split_once(" to ")?;
+            left.trim().strip_prefix('#')?.parse::<i64>().ok()?;
+            let end = "change ".len() + left.len();
+            Some((
+                &trimmed["change ".len()..end],
+                &trimmed[end + " to ".len()..],
+            ))
+        })
     {
         let left = left.trim();
         let right = right.trim();
@@ -466,14 +501,22 @@ pub async fn ask_space_memory(
                 });
                 let view = view_space_memory(pool, space_id, explicit_member_id).await?;
                 return Ok(MemoryAskResponse {
-                    reply: format!("已将记忆 #{} 更新为：{}", updated.id, updated.content),
+                    reply: utils::ui_text!(
+                        "Updated memory #{}: {}",
+                        "已将记忆 #{} 更新为：{}",
+                        updated.id,
+                        updated.content
+                    ),
                     changes,
                     matched_facts: vec![updated],
                     view,
                 });
             }
             return Ok(MemoryAskResponse {
-                reply: format!("未找到与「{left}」匹配的记忆条目，无法修改。"),
+                reply: utils::ui_text!(
+                    "No memory matched “{left}”. Nothing was changed.",
+                    "未找到与「{left}」匹配的记忆条目，无法修改。"
+                ),
                 changes,
                 matched_facts: Vec::new(),
                 view: current_view,
@@ -515,9 +558,15 @@ pub async fn ask_space_memory(
 
     let reply = if matched_facts.is_empty() && matched_topics.is_empty() {
         if view.facts.is_empty() && view.topics.is_empty() {
-            "当前空间还没有记录任何长期记忆。你可以输入「记住：…」直接添加规则。".to_string()
+            crate::UiLocale::current()
+                .pick(
+                    "This space has no long-term memories yet. Type “Remember: …” to add a rule.",
+                    "当前空间还没有记录任何长期记忆。你可以输入「记住：…」直接添加规则。",
+                )
+                .to_string()
         } else {
-            format!(
+            utils::ui_text!(
+                "No direct match for “{}” among {} core memories and {} topic documents. Type “Remember: …” to add a memory or “Change #ID to …” to edit one.",
                 "未找到与「{}」直接匹配的记忆（当前共有 {} 条核心记忆、{} 个主题文档）。你可以输入「记住：…」新增，或输入「把 #ID 改成 …」修改。",
                 trimmed,
                 view.facts.len(),
@@ -525,6 +574,7 @@ pub async fn ask_space_memory(
             )
         }
     } else {
+        let locale = crate::UiLocale::current();
         let mut parts = Vec::new();
         if !matched_facts.is_empty() {
             let bullets = matched_facts
@@ -532,11 +582,11 @@ pub async fn ask_space_memory(
                 .map(|f| format!("• (#{}) {}", f.id, f.content))
                 .collect::<Vec<_>>()
                 .join("\n");
-            parts.push(format!(
-                "找到 {} 条相关记忆：\n{}",
-                matched_facts.len(),
-                bullets
-            ));
+            let count = matched_facts.len();
+            parts.push(match locale {
+                crate::UiLocale::En => format!("Matching memories ({count}):\n{bullets}"),
+                crate::UiLocale::ZhCn => format!("找到 {count} 条相关记忆：\n{bullets}"),
+            });
         }
         if !matched_topics.is_empty() {
             let t_bullets = matched_topics
@@ -544,7 +594,10 @@ pub async fn ask_space_memory(
                 .map(|t| format!("• [[topic:{}]] — {}", t.topic, t.summary))
                 .collect::<Vec<_>>()
                 .join("\n");
-            parts.push(format!("关联主题文档：\n{t_bullets}"));
+            parts.push(format!(
+                "{}\n{t_bullets}",
+                locale.pick("Related topic documents:", "关联主题文档：")
+            ));
         }
         parts.join("\n\n")
     };

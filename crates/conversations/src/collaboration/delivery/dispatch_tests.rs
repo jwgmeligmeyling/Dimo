@@ -4,6 +4,21 @@ use crate::collaboration::{
     test_support::{create_session, setup_pool, space_of},
 };
 
+#[test]
+fn missed_context_localizes_folding_and_truncation() {
+    let long = "x".repeat(MISSED_CONTEXT_MESSAGE_CHARS + 1);
+    let lines = (1..=MISSED_CONTEXT_VERBATIM + 1)
+        .map(|seq| (seq as i64, "Ada".to_owned(), long.clone()))
+        .collect::<Vec<_>>();
+    let en = format_missed_group_block(UiLocale::En, "History", &lines).unwrap();
+    assert!(en.contains("Earlier messages from Ada (1 folded"));
+    assert!(en.contains("… (call read_space_messages for the full message)"));
+    assert!(!en.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)));
+    let zh = format_missed_group_block(UiLocale::ZhCn, "History", &lines).unwrap();
+    assert!(zh.contains("[#1–#1] 更早 1 条来自 Ada（已折叠；完整内容请调用 read_space_messages）"));
+    assert!(zh.contains("…（完整内容请调用 read_space_messages）"));
+}
+
 #[tokio::test]
 async fn split_missed_group_context_pins_root_task_verbatim_past_15_messages_and_preserves_over_1500_chars()
  {
@@ -85,9 +100,16 @@ async fn split_missed_group_context_pins_root_task_verbatim_past_15_messages_and
     .await
     .expect("post trigger mention");
 
-    let (pre, post) = split_missed_group_context(&pool, &space_id, child, 0, trigger_post.seq)
-        .await
-        .expect("split missed context");
+    let (pre, post) = split_missed_group_context(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        &space_id,
+        child,
+        0,
+        trigger_post.seq,
+    )
+    .await
+    .expect("split missed context");
     assert!(post.is_none());
     let pre = pre.expect("expected pre-trigger missed context");
 

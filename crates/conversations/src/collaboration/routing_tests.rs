@@ -573,7 +573,7 @@ async fn ninth_assistant_hop_is_blocked_with_a_system_notice() {
         messages.iter().any(|message| {
             message.origin == "system"
                 && message.envelope.get("content").and_then(Value::as_str)
-                    == Some(COLLABORATION_LIMIT_NOTICE_ZH)
+                    == Some(COLLABORATION_LIMIT_NOTICE_EN)
         }),
         "hop cap must insert the system notice"
     );

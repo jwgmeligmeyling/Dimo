@@ -430,7 +430,9 @@ impl ConversationSessionService {
         let prompt_text = if input.collaboration_origin.is_some() {
             input.text.clone()
         } else {
+            let locale = utils::ui_locale::UiLocale::current();
             let persona = crate::collaboration::persona_prompt_text_for_turn(
+                locale,
                 pool,
                 input.conversation_id,
                 Some(&display_text),
@@ -438,7 +440,9 @@ impl ConversationSessionService {
             .await
             .map_err(|error| ConversationServiceError::Internal(error.to_string()))?;
             match persona.as_deref() {
-                Some(persona) => crate::collaboration::prefix_persona_prompt(persona, &input.text),
+                Some(persona) => {
+                    crate::collaboration::prefix_persona_prompt(locale, persona, &input.text)
+                }
                 None => input.text.clone(),
             }
         };

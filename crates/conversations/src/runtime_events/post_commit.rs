@@ -98,7 +98,7 @@ impl ConversationAgentEventRecorder {
                 response,
             } => {
                 let answer = if response.answer.trim().is_empty() {
-                    "已跳过"
+                    utils::ui_locale::UiLocale::current().pick("Skipped", "已跳过")
                 } else {
                     response.answer.as_str()
                 };

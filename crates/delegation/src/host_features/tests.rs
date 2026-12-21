@@ -88,7 +88,7 @@ async fn manage_bot_create_automatically_posts_bootstrap_dm_to_new_bot() {
     .expect("query direct messages");
     assert_eq!(raw_envelopes.len(), 1);
     assert!(raw_envelopes[0].contains("<dimo-private-bootstrap>"));
-    assert!(raw_envelopes[0].contains("Lander 刚为用户创建了你。"));
+    assert!(raw_envelopes[0].contains("Lander just created you for the user."));
 
     // Verify the new bot's conversation received the queued input without XML wrapper tags:
     let queued_inputs: Vec<String> = sqlx::query_scalar(
@@ -101,7 +101,10 @@ async fn manage_bot_create_automatically_posts_bootstrap_dm_to_new_bot() {
     assert_eq!(queued_inputs.len(), 1);
     let payload: Value = serde_json::from_str(&queued_inputs[0]).expect("parse payload");
     let text = payload["text"].as_str().expect("input text");
-    assert!(text.contains("Lander 刚为用户创建了你。"), "{text}");
+    assert!(
+        text.contains("Lander just created you for the user."),
+        "{text}"
+    );
     assert!(!text.contains("<dimo-private-bootstrap>"), "{text}");
 }
 

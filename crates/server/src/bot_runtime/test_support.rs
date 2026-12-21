@@ -498,11 +498,31 @@ fn bootstrap_greeting_prompt_honors_dimo_ui_language_and_forbids_tool_calls() {
     };
 
     let zh_prompt = build_bot_bootstrap_greeting_prompt_with_language(&bot, Some("zh-CN"));
-    assert!(zh_prompt.contains("Do NOT call any tools, run commands, or read files"));
-    assert!(zh_prompt.contains("Simplified Chinese (简体中文)"));
+    assert!(zh_prompt.contains("严禁调用工具、执行命令或读取文件"));
+    assert!(zh_prompt.contains("请全程使用简体中文"));
 
     let en_prompt = build_bot_bootstrap_greeting_prompt_with_language(&bot, Some("en"));
     assert!(en_prompt.contains("Write your entire greeting in English"));
+    assert!(en_prompt.contains("Do NOT call any tools, run commands, or read files"));
+    assert!(
+        !en_prompt
+            .chars()
+            .any(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
+    );
+    assert!(
+        build_bot_bootstrap_greeting_prompt(&bot)
+            .contains("Match the language and tone of your SOUL.md")
+    );
+    for (tag, language) in [
+        ("zh_TW.UTF-8", "Traditional Chinese"),
+        ("ja_JP", "Japanese"),
+        ("ko_KR", "Korean"),
+        ("fr_FR", "French"),
+        ("es_ES", "Spanish"),
+    ] {
+        let prompt = build_bot_bootstrap_greeting_prompt_with_language(&bot, Some(tag));
+        assert!(prompt.contains(language), "{prompt}");
+    }
 }
 
 #[tokio::test]

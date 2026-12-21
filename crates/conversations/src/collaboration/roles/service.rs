@@ -629,12 +629,19 @@ pub async fn persona_prompt_text(
     pool: &SqlitePool,
     conversation_id: Uuid,
 ) -> Result<Option<String>, CollaborationError> {
-    persona_prompt_text_for_turn(pool, conversation_id, None).await
+    persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::current(),
+        pool,
+        conversation_id,
+        None,
+    )
+    .await
 }
 
 /// Persona + member context for a turn whose prompt is `query` (used to
 /// pick relevant long-term memory).
 pub async fn persona_prompt_text_for_turn(
+    locale: utils::ui_locale::UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
     query: Option<&str>,
@@ -647,7 +654,7 @@ pub async fn persona_prompt_text_for_turn(
     .await
     .map_err(db)?
     .filter(|value: &String| !value.trim().is_empty());
-    let space_context = member_space_context_text_for(pool, conversation_id, query).await?;
+    let space_context = member_space_context_text_for(locale, pool, conversation_id, query).await?;
     match (prompt, space_context) {
         (Some(persona), Some(context)) => Ok(Some(format!("{}\n\n{}", persona.trim(), context))),
         (Some(persona), None) => Ok(Some(persona)),
@@ -742,7 +749,11 @@ pub async fn set_conversation_persona_team(
     };
     let agent_id = target.agent_id.unwrap_or_else(|| "codex".to_string());
     let name = if nickname.trim().is_empty() {
-        target.name.unwrap_or_else(|| "成员".to_string())
+        target.name.unwrap_or_else(|| {
+            utils::ui_locale::UiLocale::current()
+                .pick("Member", "成员")
+                .to_string()
+        })
     } else {
         nickname.trim().to_string()
     };

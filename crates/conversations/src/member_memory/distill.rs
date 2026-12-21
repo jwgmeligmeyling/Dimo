@@ -896,7 +896,10 @@ pub fn write_space_topic(
     if let Some(reason) = contains_secret_or_credential(trimmed) {
         return Err(CollaborationError::new(
             "secret_rejected",
-            format!("主题写入被安全策略拦截（{reason}）：请勿将密码、密钥或敏感证件号存入记忆主题"),
+            utils::ui_text!(
+                "Topic write blocked by security policy ({reason}). Never store passwords, keys or sensitive ID numbers in memory topics.",
+                "主题写入被安全策略拦截（{reason}）：请勿将密码、密钥或敏感证件号存入记忆主题"
+            ),
         ));
     }
     let dir = space_topics_dir(space_id);

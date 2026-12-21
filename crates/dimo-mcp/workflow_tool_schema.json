@@ -194,7 +194,7 @@
   },
   {
     "name": "workflow_catalog",
-    "description": "List reusable Workflow definitions and optionally their version history. The workflow currently open on the Dimo canvas is marked canvasViewing=true with marker=dimo.canvas.viewing and sourcePath. Edit that sourcePath so the user sees the change on the canvas. The singleton unnamed draft is ~/.dimo/workflows/新建任务.dimo-workflow.json.",
+    "description": "List reusable Workflow definitions and optionally their version history. The workflow currently open on the Dimo canvas is marked canvasViewing=true with marker=dimo.canvas.viewing and sourcePath. Edit that sourcePath so the user sees the change on the canvas. For the single unnamed draft, use its returned sourcePath.",
     "inputSchema": {
       "type": "object",
       "properties": {

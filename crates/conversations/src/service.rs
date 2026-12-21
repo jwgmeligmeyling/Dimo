@@ -137,7 +137,7 @@ impl From<agents::AgentError> for ConversationServiceError {
             }
             agents::AgentError::SessionLoadFailed(reason) => Self::SessionUnavailable {
                 code: reason.code(),
-                message: session_load_failure_message(&reason),
+                message: session_load_failure_message(crate::UiLocale::current(), &reason),
             },
             agents::AgentError::AcpSessionNotBound => Self::SessionUnavailable {
                 code: "acp_session_not_bound",
@@ -153,27 +153,33 @@ impl From<agents::AgentError> for ConversationServiceError {
     }
 }
 
-fn session_load_failure_message(reason: &agents::SessionLoadFailureReason) -> String {
+fn session_load_failure_message(
+    locale: crate::UiLocale,
+    reason: &agents::SessionLoadFailureReason,
+) -> String {
     match reason {
         agents::SessionLoadFailureReason::ResourceNotFound => {
-            "代理侧已不存在该会话。可见历史仍在，但 Agent 隐藏上下文已丢失。确认重新绑定后才能继续。"
+            locale.pick("The agent no longer has this session. Visible history remains, but the agent’s hidden context is lost. Confirm the rebind to continue.", "代理侧已不存在该会话。可见历史仍在，但 Agent 隐藏上下文已丢失。确认重新绑定后才能继续。")
                 .into()
         }
         agents::SessionLoadFailureReason::AuthenticationRequired { message } => message.clone(),
         agents::SessionLoadFailureReason::Unsupported => {
-            "该代理无法恢复原会话。确认重新绑定后将冷启动，不会保留 Agent 侧上下文。".into()
+            locale.pick("This agent can’t resume the previous session. Rebinding starts a new session without the agent’s previous context.", "该代理无法恢复原会话。确认重新绑定后将冷启动，不会保留 Agent 侧上下文。").into()
         }
         agents::SessionLoadFailureReason::SessionArchived { recovery_command } => {
             match recovery_command {
-                Some(command) => format!("代理会话已归档。运行 `{command}` 后重新加载。"),
-                None => "代理会话已归档。确认重新绑定或新建对话后才能继续。".into(),
+                Some(command) => match locale {
+                    crate::UiLocale::En => format!("The agent session is archived. Run `{command}`, then reload."),
+                    crate::UiLocale::ZhCn => format!("代理会话已归档。运行 `{command}` 后重新加载。"),
+                },
+                None => locale.pick("The agent session is archived. Rebind it or start a new conversation to continue.", "代理会话已归档。确认重新绑定或新建对话后才能继续。").into(),
             }
         }
         agents::SessionLoadFailureReason::SessionBusy => {
-            "代理会话正被占用。关闭占用该会话的窗口后重新加载，不要新建会话。".into()
+            locale.pick("The agent session is in use. Close the window using it and reload. Do not start a new session.", "代理会话正被占用。关闭占用该会话的窗口后重新加载，不要新建会话。").into()
         }
         agents::SessionLoadFailureReason::SessionUnavailable => {
-            "代理侧会话已结束或不存在。可见历史仍在，但 Agent 隐藏上下文已丢失。".into()
+            locale.pick("The agent session ended or no longer exists. Visible history remains, but the agent’s hidden context is lost.", "代理侧会话已结束或不存在。可见历史仍在，但 Agent 隐藏上下文已丢失。").into()
         }
         agents::SessionLoadFailureReason::Other { message } => message.clone(),
     }

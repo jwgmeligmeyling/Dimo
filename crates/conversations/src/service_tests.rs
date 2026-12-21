@@ -103,23 +103,33 @@ fn conversation_selection_outranks_the_agents_last_used_defaults() {
 }
 
 #[test]
-fn session_load_failure_messages_keep_legible_chinese() {
-    let message = super::session_load_failure_message(&SessionLoadFailureReason::ResourceNotFound);
+fn session_load_failure_messages_are_legible_in_both_languages() {
+    use crate::UiLocale::{En, ZhCn};
+    let zh = super::session_load_failure_message(ZhCn, &SessionLoadFailureReason::ResourceNotFound);
     assert_eq!(
-        message,
+        zh,
         "代理侧已不存在该会话。可见历史仍在，但 Agent 隐藏上下文已丢失。确认重新绑定后才能继续。"
     );
-    assert!(
-        !message.contains('?'),
-        "encoding must not replace Chinese with question marks"
-    );
-    let archived =
-        super::session_load_failure_message(&SessionLoadFailureReason::SessionArchived {
-            recovery_command: Some("codex unarchive abc".into()),
-        });
+    let message =
+        super::session_load_failure_message(En, &SessionLoadFailureReason::ResourceNotFound);
     assert_eq!(
-        archived,
+        message,
+        "The agent no longer has this session. Visible history remains, but the agent’s hidden context is lost. Confirm the rebind to continue."
+    );
+    assert!(
+        !zh.contains('?') && !message.contains('?'),
+        "message must not contain encoding artifacts"
+    );
+    let archived = SessionLoadFailureReason::SessionArchived {
+        recovery_command: Some("codex unarchive abc".into()),
+    };
+    assert_eq!(
+        super::session_load_failure_message(ZhCn, &archived),
         "代理会话已归档。运行 `codex unarchive abc` 后重新加载。"
+    );
+    assert_eq!(
+        super::session_load_failure_message(En, &archived),
+        "The agent session is archived. Run `codex unarchive abc`, then reload."
     );
 }
 

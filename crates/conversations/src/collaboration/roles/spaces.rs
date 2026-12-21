@@ -102,7 +102,11 @@ pub async fn create_collaboration_space(
         let nickname = identity_name
             .filter(|name| !name.trim().is_empty())
             .or_else(|| caller.name.filter(|name| !name.trim().is_empty()))
-            .unwrap_or_else(|| "会话".to_string());
+            .unwrap_or_else(|| {
+                utils::ui_locale::UiLocale::current()
+                    .pick("Session", "会话")
+                    .to_string()
+            });
         creator_display_name = Some(nickname.clone());
         let seat = insert_member_with(
             pool,
@@ -632,7 +636,12 @@ pub async fn delete_collaboration_space(
     if caller.workspace_id.to_string() != space.workspace_id {
         return Err(CollaborationError::new("not_found", "space was not found"));
     }
-    require_workspace_supervisor(pool, caller_id, "delete group spaces (解散群组)").await?;
+    require_workspace_supervisor(
+        pool,
+        caller_id,
+        ("delete group spaces", "delete group spaces (解散群组)"),
+    )
+    .await?;
     let workspace_id = Uuid::parse_str(&space.workspace_id)
         .map_err(|_| CollaborationError::new("not_found", "space was not found"))?;
     let result = host_batch_delete_space_items(

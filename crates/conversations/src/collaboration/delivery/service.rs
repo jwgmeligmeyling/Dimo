@@ -100,6 +100,7 @@ pub async fn send_user_text_to_conversation(
             });
             let display = clean_space_display_text(text, std::slice::from_ref(&nickname));
             let packed = compose_space_delivery_prompt(
+                utils::ui_locale::UiLocale::current(),
                 pool,
                 conversation_id,
                 &thread_id,

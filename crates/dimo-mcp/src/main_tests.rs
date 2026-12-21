@@ -1,5 +1,21 @@
 use super::*;
 
+#[test]
+fn embedded_tool_descriptions_are_english() {
+    for schema in [TOOL_SCHEMA, include_str!("../workflow_tool_schema.json")] {
+        let tools: Vec<Value> = serde_json::from_str(schema).unwrap();
+        for tool in tools {
+            assert!(
+                !tool
+                    .to_string()
+                    .chars()
+                    .any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)),
+                "{tool}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod parent_watch_tests {
     use super::*;

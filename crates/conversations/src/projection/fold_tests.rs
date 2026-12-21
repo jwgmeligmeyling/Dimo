@@ -42,12 +42,12 @@ fn newer_event_version_renders_upgrade_guidance() {
     });
     assert_eq!(
         notice.map(|notice| notice.title.as_str()),
-        Some("此会话包含较新版本的记录")
+        Some("This conversation includes a record from a newer version")
     );
     assert!(
         notice
             .and_then(|notice| notice.message.as_deref())
-            .is_some_and(|message| message.contains("更新 Dimo"))
+            .is_some_and(|message| message.contains("Update Dimo"))
     );
 }
 
@@ -107,9 +107,9 @@ fn unrecognized_ext_notifications_are_not_timeline_notices() {
         1,
         "protocol and capability noise must stay hidden"
     );
-    assert_eq!(notices[0].title, "会话配置未应用");
+    assert_eq!(notices[0].title, "Some session settings weren't applied");
     assert!(notices.iter().all(|notice| {
-        notice.title != "未识别的会话更新"
+        notice.title != "Unrecognized session update"
             && notice.title != "用户消息已确认"
             && notice.title != "未识别的代理通知"
     }));
@@ -365,7 +365,7 @@ fn reconnect_progress_notice_replaces_itself_and_clears_on_ready() {
         })
         .collect();
     assert_eq!(progress_notices.len(), 1);
-    assert!(progress_notices[0].title.contains("正在重连 3/10"));
+    assert!(progress_notices[0].title.contains("Reconnecting 3/10"));
 
     let retrying = ConversationProjector::project_records(
         conversation_id,
@@ -432,7 +432,7 @@ fn connecting_warning_is_visible_until_the_turn_settles() {
         .collect();
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].severity, "info");
-    assert!(notices[0].title.contains("正在连接"));
+    assert!(notices[0].title.contains("Connecting to agent"));
 
     let cancelled = ConversationEvent::TurnCancelled { reason: None };
     let settled = ConversationProjector::project_records(

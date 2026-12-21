@@ -47,28 +47,29 @@ fn redact_line(line: &str) -> String {
     line.to_string()
 }
 
-fn role_label(role: &TurnRole) -> &'static str {
+fn role_label(locale: crate::UiLocale, role: &TurnRole) -> &'static str {
     match role {
-        TurnRole::User => "👤 用户",
-        TurnRole::Assistant => "🤖 助手",
-        TurnRole::System => "⚙️ 系统",
+        TurnRole::User => locale.pick("👤 User", "👤 用户"),
+        TurnRole::Assistant => locale.pick("🤖 Assistant", "🤖 助手"),
+        TurnRole::System => locale.pick("⚙️ System", "⚙️ 系统"),
     }
 }
 
 /// Render the timeline as Markdown.
 pub fn render_markdown(title: &str, rows: &[TimelineRow]) -> String {
+    let locale = crate::UiLocale::current();
     let mut out = String::new();
     out.push_str(&format!("# {}\n\n", title.trim()));
     for row in rows {
         if let ConversationTimelineRow::MessageTurn { turn, .. } = &row.row {
-            render_turn_markdown(&mut out, turn);
+            render_turn_markdown(locale, &mut out, turn);
         }
     }
     out
 }
 
-fn render_turn_markdown(out: &mut String, turn: &MessageTurn) {
-    let mut header = format!("## {}", role_label(&turn.role));
+fn render_turn_markdown(locale: crate::UiLocale, out: &mut String, turn: &MessageTurn) {
+    let mut header = format!("## {}", role_label(locale, &turn.role));
     if let Some(model) = &turn.model {
         header.push_str(&format!(" · {model}"));
     }
@@ -94,7 +95,7 @@ fn render_turn_markdown(out: &mut String, turn: &MessageTurn) {
             } => {
                 let preview = input_preview
                     .as_deref()
-                    .map(|p| format!("：`{}`", redact_secrets(p)))
+                    .map(|p| format!("{}`{}`", locale.pick(": ", "："), redact_secrets(p)))
                     .unwrap_or_default();
                 out.push_str(&format!("- 🔧 **{tool_name}**{preview}\n"));
             }
@@ -108,13 +109,18 @@ fn render_turn_markdown(out: &mut String, turn: &MessageTurn) {
                     out.push_str(&format!("  {marker} {}\n", redact_secrets(preview)));
                 }
             }
-            ContentBlock::Image { .. } => out.push_str("*(图片)*\n\n"),
+            ContentBlock::Image { .. } => {
+                out.push_str(locale.pick("*(Image)*\n\n", "*(图片)*\n\n"))
+            }
             ContentBlock::ImageGeneration { revised_prompt, .. } => {
                 let p = revised_prompt.as_deref().unwrap_or("");
-                out.push_str(&format!("*(生成图片：{p})*\n\n"));
+                out.push_str(&format!(
+                    "*({}{p})*\n\n",
+                    locale.pick("Generated image: ", "生成图片：")
+                ));
             }
             ContentBlock::Plan { entries } => {
-                render_plan_markdown(out, entries);
+                render_plan_markdown(locale, out, entries);
             }
             ContentBlock::Resource { uri, title } => {
                 let label = title.as_deref().unwrap_or(uri.as_str());
@@ -125,15 +131,18 @@ fn render_turn_markdown(out: &mut String, turn: &MessageTurn) {
                     .get("type")
                     .and_then(|value| value.as_str())
                     .unwrap_or("protocol");
-                out.push_str(&format!("*(未渲染的内容：{kind})*\n\n"));
+                out.push_str(&format!(
+                    "*({}{kind})*\n\n",
+                    locale.pick("Unrendered content: ", "未渲染的内容：")
+                ));
             }
         }
     }
     out.push_str("\n---\n\n");
 }
 
-fn render_plan_markdown(out: &mut String, entries: &[PlanEntry]) {
-    out.push_str("**计划：**\n");
+fn render_plan_markdown(locale: crate::UiLocale, out: &mut String, entries: &[PlanEntry]) {
+    out.push_str(locale.pick("**Plan:**\n", "**计划：**\n"));
     for entry in entries {
         let check = if entry.status.eq_ignore_ascii_case("completed") {
             "x"
@@ -155,16 +164,17 @@ fn html_escape(text: &str) -> String {
 /// Render the timeline as a self-contained HTML document (inline styles, no
 /// external assets). Tool calls and thinking collapse via `<details>`.
 pub fn render_html(title: &str, rows: &[TimelineRow]) -> String {
+    let locale = crate::UiLocale::current();
     let mut body = String::new();
     for row in rows {
         if let ConversationTimelineRow::MessageTurn { turn, .. } = &row.row {
-            render_turn_html(&mut body, turn);
+            render_turn_html(locale, &mut body, turn);
         }
     }
     format!(
-        "<!doctype html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\">\
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\">\
 <title>{title}</title><style>\
-body{{font:14px/1.6 'Noto Sans SC Variable','Source Han Sans SC','Source Han Sans CN','Noto Sans CJK SC','Noto Sans SC','思源黑体',sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;color:#1c1c1e}}\
+body{{font:14px/1.6 'Noto Sans SC Variable','Source Han Sans SC','Source Han Sans CN','Noto Sans CJK SC','Noto Sans SC',{font}sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;color:#1c1c1e}}\
 .turn{{border-bottom:1px solid #e5e5ea;padding:1rem 0}}\
 .role{{font-weight:600;margin-bottom:.25rem}}\
 .ts{{color:#8e8e93;font-size:12px}}\
@@ -173,12 +183,14 @@ details{{margin:.4rem 0;background:#f2f2f7;border-radius:6px;padding:.3rem .6rem
 summary{{cursor:pointer;color:#3a3a3c}}\
 .err summary{{color:#d70015}}\
 </style></head><body>\n<h1>{title}</h1>\n{body}</body></html>",
+        lang = locale.pick("en", "zh"),
+        font = locale.pick("", "'思源黑体',"),
         title = html_escape(title.trim()),
         body = body
     )
 }
 
-fn render_turn_html(out: &mut String, turn: &MessageTurn) {
+fn render_turn_html(locale: crate::UiLocale, out: &mut String, turn: &MessageTurn) {
     let model = turn
         .model
         .as_deref()
@@ -186,7 +198,7 @@ fn render_turn_html(out: &mut String, turn: &MessageTurn) {
         .unwrap_or_default();
     out.push_str(&format!(
         "<div class=\"turn\"><div class=\"role\">{}{}</div><div class=\"ts\">{}</div>",
-        html_escape(role_label(&turn.role)),
+        html_escape(role_label(locale, &turn.role)),
         model,
         html_escape(&turn.timestamp.to_rfc3339())
     ));
@@ -200,7 +212,8 @@ fn render_turn_html(out: &mut String, turn: &MessageTurn) {
             }
             ContentBlock::Thinking { text } => {
                 out.push_str(&format!(
-                    "<details><summary>💭 思考</summary><div class=\"text\">{}</div></details>",
+                    "<details><summary>💭 {}</summary><div class=\"text\">{}</div></details>",
+                    locale.pick("Thinking", "思考"),
                     html_escape(&redact_secrets(text))
                 ));
             }
@@ -225,18 +238,21 @@ fn render_turn_html(out: &mut String, turn: &MessageTurn) {
                     out.push_str(&format!(
                         "<details{cls}><summary>{}</summary><pre>{}</pre></details>",
                         if *is_error {
-                            "❌ 结果"
+                            locale.pick("❌ Result", "❌ 结果")
                         } else {
-                            "↳ 结果"
+                            locale.pick("↳ Result", "↳ 结果")
                         },
                         html_escape(&redact_secrets(preview))
                     ));
                 }
             }
-            ContentBlock::Image { .. } => out.push_str("<p><em>(图片)</em></p>"),
+            ContentBlock::Image { .. } => {
+                out.push_str(locale.pick("<p><em>(Image)</em></p>", "<p><em>(图片)</em></p>"))
+            }
             ContentBlock::ImageGeneration { revised_prompt, .. } => {
                 out.push_str(&format!(
-                    "<p><em>(生成图片：{})</em></p>",
+                    "<p><em>({}{})</em></p>",
+                    locale.pick("Generated image: ", "生成图片："),
                     html_escape(revised_prompt.as_deref().unwrap_or(""))
                 ));
             }
@@ -266,7 +282,8 @@ fn render_turn_html(out: &mut String, turn: &MessageTurn) {
                     .and_then(|value| value.as_str())
                     .unwrap_or("protocol");
                 out.push_str(&format!(
-                    "<p><em>(未渲染的内容：{})</em></p>",
+                    "<p><em>({}{})</em></p>",
+                    locale.pick("Unrendered content: ", "未渲染的内容："),
                     html_escape(kind)
                 ));
             }
@@ -335,9 +352,9 @@ mod tests {
         ];
         let md = render_markdown("会话", &rows);
         assert!(md.contains("# 会话"));
-        assert!(md.contains("👤 用户"));
+        assert!(md.contains("👤 User"));
         assert!(md.contains("修复登录 bug"));
-        assert!(md.contains("🤖 助手 · claude"));
+        assert!(md.contains("🤖 Assistant · claude"));
         assert!(md.contains("🔧 **edit_file**"));
     }
 

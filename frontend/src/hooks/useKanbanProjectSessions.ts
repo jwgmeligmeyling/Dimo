@@ -131,6 +131,7 @@ function isSessionPlaceholder(value: string) {
     /^新会话_[a-z0-9]+$/i.test(value) ||
     /^new session_[a-z0-9]+$/i.test(value) ||
     /^新会话[a-z0-9]+$/i.test(value) ||
+    /^new session \d+$/i.test(value) ||
     /^new session[a-z0-9]+$/i.test(value)
   );
 }
@@ -139,7 +140,8 @@ function fallbackSessionName(summary: SessionSummary, label: string) {
   const displayName = summary.display_name?.trim();
   if (
     displayName &&
-    (/^新会话\d+$/u.test(displayName) || /^new session\d+$/iu.test(displayName))
+    (/^新会话\d+$/u.test(displayName) ||
+      /^new session ?\d+$/iu.test(displayName))
   ) {
     return displayName;
   }

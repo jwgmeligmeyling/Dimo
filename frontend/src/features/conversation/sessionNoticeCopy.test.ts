@@ -56,6 +56,77 @@ describe('getConversationSessionNoticeCopy', () => {
     });
   });
 
+  it.each(['代理会话已归档', 'Agent session archived'])(
+    'localizes archived sessions after a language switch (%s)',
+    (title) => {
+      expect(
+        getConversationSessionNoticeView(
+          {
+            title,
+            severity: 'warning',
+            message:
+              'The session is archived. Reload it or start a new conversation.',
+          },
+          t
+        )
+      ).toEqual({
+        title: 'conversation:backendNotice.sessionArchived',
+        summary: 'conversation:backendNotice.sessionArchivedDescription',
+        technicalDetail: null,
+      });
+    }
+  );
+
+  it('recognizes English fixed copy with the same keys as Chinese', () => {
+    expect(
+      getConversationSessionNoticeCopy(
+        {
+          title: 'This conversation includes a record from a newer version',
+          severity: 'warning',
+        },
+        t
+      )
+    ).toEqual({ title: 'Newer record', message: 'Update to view it.' });
+    expect(localizeBackendNoticeTitle('Agent session expired', t)).toBe(
+      localizeBackendNoticeTitle('代理会话已过期', t)
+    );
+    expect(
+      getConversationSessionNoticeView(
+        {
+          title: "Couldn't load Agent session",
+          message:
+            'offline Rebinding starts a new session without the agent’s previous context.',
+          severity: 'error',
+        },
+        t
+      ).technicalDetail
+    ).toBe('offline');
+  });
+
+  it.each([
+    ['Persona', '人设', 'panels:collabCopy.personaPromptName'],
+    ['Handoff', '交接', 'app:continuation.handoff'],
+    ['Fork handoff', 'Fork交接', 'app:continuation.forkHandoff'],
+  ])('recognizes stored %s titles in either language', (en, zh, key) => {
+    expect(localizeBackendNoticeTitle(en, t)).toBe(key);
+    expect(localizeBackendNoticeTitle(zh, t)).toBe(key);
+  });
+
+  it('keeps fixed rebind messages out of technical details after switching languages', () => {
+    const notice = {
+      title: 'Agent session rebound',
+      severity: 'info',
+      message:
+        '可见历史仍在，但 Agent 隐藏上下文已丢失。后续消息从新的冷启动会话继续。',
+    };
+    expect(
+      getConversationSessionNoticeView(notice, t).technicalDetail
+    ).toBeNull();
+    expect(getConversationSessionNoticeCopy(notice, t).message).toBe(
+      'conversation:backendNotice.sessionReboundDescription'
+    );
+  });
+
   it('keeps unrelated agent notices unchanged', () => {
     expect(
       getConversationSessionNoticeCopy(

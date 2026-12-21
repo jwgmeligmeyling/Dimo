@@ -879,7 +879,8 @@ fn check_content(content: &str) -> Result<String, CollaborationError> {
     if let Some(reason) = contains_secret_or_credential(&content) {
         return Err(CollaborationError::new(
             "secret_rejected",
-            format!(
+            utils::ui_text!(
+                "Memory write blocked by security policy ({reason}). Never store passwords, API keys, tokens or sensitive ID numbers in long-term memory.",
                 "记忆写入被安全策略拦截（{reason}）：请勿将密码、API 密钥、Token 或敏感证件号存入长期记忆"
             ),
         ));
@@ -1283,6 +1284,7 @@ fn bm25(docs: &[Vec<String>], terms: &[String]) -> Vec<f64> {
 /// activity lines across the member's threads and the facts most relevant to
 /// `query`, both filtered by privacy/scope. `None` when there is nothing.
 pub async fn memory_context_text(
+    locale: utils::ui_locale::UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
     query: Option<&str>,
@@ -1301,14 +1303,21 @@ pub async fn memory_context_text(
         return Ok(None);
     }
     let mut titles: HashMap<String, String> = HashMap::new();
-    let mut lines = vec!["[成员记忆]".to_string()];
+    let mut lines = vec![locale.pick("[Member memory]", "[成员记忆]").to_string()];
     if !activity.is_empty() {
-        lines.push("- 你最近在各处做过的事（新→旧）：".to_string());
+        lines.push(
+            locale
+                .pick(
+                    "- Your recent activity across chats (newest first):",
+                    "- 你最近在各处做过的事（新→旧）：",
+                )
+                .to_string(),
+        );
         for entry in &activity {
             let place = if entry.thread_id == caller.thread_id {
-                "本对话".to_string()
+                locale.pick("This chat", "本对话").to_string()
             } else if entry.private {
-                "私聊".to_string()
+                locale.pick("Private chat", "私聊").to_string()
             } else {
                 if !titles.contains_key(&entry.thread_id) {
                     let title = identity::load_thread(pool, &entry.thread_id)
@@ -1319,16 +1328,27 @@ pub async fn memory_context_text(
                         .unwrap_or_else(|| entry.thread_id.clone());
                     titles.insert(entry.thread_id.clone(), title);
                 }
-                format!("群「{}」", titles[&entry.thread_id])
+                format!(
+                    "{}{}{}",
+                    locale.pick("Group “", "群「"),
+                    titles[&entry.thread_id],
+                    locale.pick("”", "」")
+                )
             };
             lines.push(format!(
-                "  - [{}] {place}：{}",
-                entry.created_at, entry.summary
+                "  - [{}] {place}{}{}",
+                entry.created_at,
+                locale.pick(": ", "："),
+                entry.summary
             ));
         }
     }
     if !facts.is_empty() {
-        lines.push("- 相关长期记忆：".to_string());
+        lines.push(
+            locale
+                .pick("- Relevant long-term memories:", "- 相关长期记忆：")
+                .to_string(),
+        );
         for fact in &facts {
             lines.push(format!(
                 "  - (#{} {}) {}",
@@ -1337,7 +1357,7 @@ pub async fn memory_context_text(
         }
     }
     if !topics.is_empty() || !indexed_collection.is_empty() {
-        lines.push("- 主题与收藏知识索引（可调用 `memory_search` 传入 `topic` 或 `read_space_collection_item` 按需读取）：".to_string());
+        lines.push(locale.pick("- Topic and collection index (use `memory_search` with `topic` or `read_space_collection_item` as needed):", "- 主题与收藏知识索引（可调用 `memory_search` 传入 `topic` 或 `read_space_collection_item` 按需读取）：").to_string());
         for t in topics.iter().take(12) {
             lines.push(format!("  - [[topic:{}]] — {}", t.topic, t.summary));
         }
@@ -1346,7 +1366,7 @@ pub async fn memory_context_text(
         }
     }
     lines.push(
-        "- 记忆工具：`memory_search` 查找更多记忆或按 `topic` 调取主题文档，`memory_write` 记录/更新/移除长期事实或主题（见 `dimo-bot` Skill 的 `MEMORY.md`）。".to_string(),
+        locale.pick("- Memory tools: Use `memory_search` to find more memories or retrieve a document by `topic`. Use `memory_write` to record, update or remove long-term facts or topics. See `MEMORY.md` in the `dimo-bot` Skill.", "- 记忆工具：`memory_search` 查找更多记忆或按 `topic` 调取主题文档，`memory_write` 记录/更新/移除长期事实或主题（见 `dimo-bot` Skill 的 `MEMORY.md`）。").to_string(),
     );
     Ok(Some(lines.join("\n")))
 }

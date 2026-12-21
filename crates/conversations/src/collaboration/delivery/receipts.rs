@@ -448,6 +448,7 @@ pub struct SpaceMessageWindow {
 }
 
 fn project_visible_space_row(
+    locale: crate::UiLocale,
     seq: i64,
     raw: &str,
     origin: String,
@@ -463,6 +464,11 @@ fn project_visible_space_row(
     }
     let has_provision_activity = stored.get("provisionActivity").is_some();
     let mut parsed = parse_space_envelope(&stored);
+    if origin == "system" && parsed.summary.as_deref() == Some("collaboration_limit") {
+        parsed.content = locale
+            .pick(COLLABORATION_LIMIT_NOTICE_EN, COLLABORATION_LIMIT_NOTICE_ZH)
+            .to_string();
+    }
     if origin == "agent" {
         let stripped = strip_stray_pass_tokens(&parsed.content);
         if is_pass_token(stripped) {
@@ -484,6 +490,21 @@ fn project_visible_space_row(
         in_reply_to: parsed.reply_to,
         receipts: Vec::new(),
     })
+}
+
+pub(crate) fn direct_chat_history_error(
+    locale: crate::UiLocale,
+    space_id_trimmed: &str,
+) -> CollaborationError {
+    let message = match locale {
+        crate::UiLocale::En => format!(
+            "This is a private chat ({space_id_trimmed}). The history is already in this session. Reply directly in plain text without calling read_space_messages."
+        ),
+        crate::UiLocale::ZhCn => format!(
+            "当前会话属于一对一私聊（{space_id_trimmed}）。私聊历史已在当前会话中，不必调用 read_space_messages。回复请直接输出普通文本。"
+        ),
+    };
+    CollaborationError::new("invalid_space_for_direct_chat", message)
 }
 
 pub async fn list_space_messages(
@@ -509,17 +530,13 @@ pub async fn list_space_messages_window(
     limit: Option<i64>,
     audience: MessageAudience,
 ) -> Result<SpaceMessageWindow, CollaborationError> {
+    let locale = crate::UiLocale::current();
     let space_id_trimmed = space_id.trim();
     if audience == MessageAudience::Agent
         && (parse_unassigned_space_id(space_id_trimmed).is_some()
             || space_id_trimmed.starts_with(identity::DIRECT_PREFIX))
     {
-        return Err(CollaborationError::new(
-            "invalid_space_for_direct_chat",
-            format!(
-                "当前会话属于一对一私聊（{space_id_trimmed}）。私聊历史已在当前会话中，不必调用 read_space_messages。回复请直接输出普通文本。"
-            ),
-        ));
+        return Err(direct_chat_history_error(locale, space_id_trimmed));
     }
     load_space_or_unassigned(pool, space_id).await?;
     let limit = limit
@@ -564,7 +581,9 @@ pub async fn list_space_messages_window(
             let fetched_count = rows.len();
             let oldest_scanned_seq = rows.last().map(|r| r.0);
             for (seq, raw, origin, id) in rows {
-                if let Some(msg) = project_visible_space_row(seq, &raw, origin, id, audience) {
+                if let Some(msg) =
+                    project_visible_space_row(locale, seq, &raw, origin, id, audience)
+                {
                     collected_rev.push(msg);
                     if collected_rev.len() >= target_plus_one {
                         break;
@@ -601,7 +620,7 @@ pub async fn list_space_messages_window(
         let forward_msgs: Vec<SpaceMessage> = rows
             .into_iter()
             .filter_map(|(seq, raw, origin, id)| {
-                project_visible_space_row(seq, &raw, origin, id, audience)
+                project_visible_space_row(locale, seq, &raw, origin, id, audience)
             })
             .collect();
         let has_more = if since > 0 {
@@ -1141,6 +1160,13 @@ pub(crate) fn is_polite_ack_only(text: &str) -> bool {
             | "已了解"
             | "ok"
             | "okay"
+            | "got it"
+            | "thanks"
+            | "thank you"
+            | "understood"
+            | "will do"
+            | "sounds good"
+            | "no reply needed"
             | "roger"
             | "ack"
             | "noted"

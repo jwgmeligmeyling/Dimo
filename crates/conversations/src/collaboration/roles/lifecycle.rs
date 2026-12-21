@@ -41,7 +41,10 @@ pub async fn transfer_space_lead(
         {
             return Err(CollaborationError::new(
                 "forbidden",
-                "only the supervisor (主管) or group lead can transfer ownership",
+                utils::ui_locale::UiLocale::current().pick(
+                    "Only the supervisor or group lead can transfer ownership.",
+                    "only the supervisor (主管) or group lead can transfer ownership",
+                ),
             ));
         }
         Some(seat.member_id)
@@ -264,7 +267,12 @@ pub async fn delete_space_member(
     if caller.workspace_id.to_string() != space.workspace_id {
         return Err(CollaborationError::new("not_found", "space was not found"));
     }
-    require_workspace_supervisor(pool, caller_id, "delete bots (删除其他 Bot)").await?;
+    require_workspace_supervisor(
+        pool,
+        caller_id,
+        ("delete other Bots", "delete bots (删除其他 Bot)"),
+    )
+    .await?;
 
     let unassigned = parse_unassigned_space_id(space_id).is_some()
         || space_id.starts_with(identity::DIRECT_PREFIX);
@@ -334,7 +342,7 @@ pub async fn delete_space_member(
     if is_member_supervisor(pool, &identity_member_id).await? {
         return Err(CollaborationError::new(
             "forbidden",
-            "supervisor bot cannot be deleted; step down first (主管 Bot 不能删除，请先卸任主管)",
+            utils::ui_locale::UiLocale::current().pick("The supervisor Bot must step down before it can be deleted.", "supervisor bot cannot be deleted; step down first (主管 Bot 不能删除，请先卸任主管)"),
         ));
     }
     let mut conversations: Vec<String> = sqlx::query_scalar(

@@ -146,6 +146,21 @@ describe('buildDefaultSessionName', () => {
     });
   });
 
+  it.each([
+    ['New session 12', 'fallback'],
+    ['New session12', 'fallback'],
+    ['New session handling', 'prompt'],
+  ])('classifies %s as %s', (display_name, source) => {
+    const t = vi.fn(() => 'Session') as unknown as TFunction<['app', 'common']>;
+    expect(
+      buildDefaultSessionName(summary({ display_name, first_prompt: null }), t)
+    ).toEqual({
+      name: display_name,
+      source,
+      prompt: source === 'prompt' ? display_name : null,
+    });
+  });
+
   it('keeps the backend placeholder in the fallback naming path', () => {
     const t = vi.fn(() => '新会话') as unknown as TFunction<['app', 'common']>;
 

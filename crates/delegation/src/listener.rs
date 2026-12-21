@@ -328,6 +328,7 @@ impl DelegationListener {
                                 .await
                                 .is_none()
                         {
+                            let locale = conversations::UiLocale::current();
                             json!({
                                 "error_code": "session_context_restricted",
                                 "reason_category": "session_context_restricted",
@@ -336,8 +337,8 @@ impl DelegationListener {
                                     "tool `{}` is only available in a Space session (current session is not a Space session)",
                                     req.name
                                 ),
-                                "recovery_hint": "Call `list_spaces` to check `is_space_session`, `supervisor_member_id`, `supervisor_direct_thread_id`, and `capabilities`; delegate to the workspace supervisor bot or use UI: 协作空间 → ＋ → 创建群聊",
-                                "ui_path": "协作空间 → ＋ → 创建群聊",
+                                "recovery_hint": locale.pick("Call `list_spaces` to check `is_space_session`, `supervisor_member_id`, `supervisor_direct_thread_id` and `capabilities`. Delegate to the workspace supervisor Bot or go to Spaces → + → Create group chat.", "Call `list_spaces` to check `is_space_session`, `supervisor_member_id`, `supervisor_direct_thread_id`, and `capabilities`; delegate to the workspace supervisor bot or use UI: 协作空间 → ＋ → 创建群聊"),
+                                "ui_path": locale.pick("Spaces → + → Create group chat", "协作空间 → ＋ → 创建群聊"),
                             })
                         } else {
                             self.features
@@ -1223,7 +1224,7 @@ mod tests {
         assert_eq!(denied["error_code"], "session_context_restricted");
         assert_eq!(denied["reason_category"], "session_context_restricted");
         assert_eq!(denied["tool"], "manage_group");
-        assert_eq!(denied["ui_path"], "协作空间 → ＋ → 创建群聊");
+        assert_eq!(denied["ui_path"], "Spaces → + → Create group chat");
         assert!(
             denied["recovery_hint"]
                 .as_str()

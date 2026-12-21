@@ -393,7 +393,12 @@ pub async fn create_space_member(
     input: CreateSpaceMemberRequest,
 ) -> Result<Value, CollaborationError> {
     let caller = live_session(load_session(pool, caller_id).await?)?;
-    require_workspace_supervisor(pool, caller_id, "create new bots (创建新 Bot)").await?;
+    require_workspace_supervisor(
+        pool,
+        caller_id,
+        ("create new Bots", "create new bots (创建新 Bot)"),
+    )
+    .await?;
     let agent_id = input
         .agent_id
         .as_deref()
@@ -506,7 +511,7 @@ pub async fn is_caller_workspace_supervisor(
 pub async fn require_workspace_supervisor(
     pool: &SqlitePool,
     caller_id: Uuid,
-    action_label: &str,
+    action_label: (&str, &str),
 ) -> Result<(), CollaborationError> {
     if is_caller_workspace_supervisor(pool, caller_id).await? {
         return Ok(());
@@ -515,15 +520,30 @@ pub async fn require_workspace_supervisor(
     let supervisor =
         crate::collaboration_sidebar::workspace_supervisor_member(pool, caller.workspace_id)
             .await?;
+    let locale = crate::UiLocale::current();
+    let action_label = locale.pick(action_label.0, action_label.1);
     let message = match supervisor {
-        Some((sup_id, sup_name)) => format!(
-            "only the supervisor bot (主管) `{sup_name}` (`{sup_id}`, direct thread `{}`) can {action_label}; ask the supervisor or Person instead, or use UI: 协作空间 → ＋",
-            identity::direct_thread_id(&sup_id)
-        ),
-        None => format!(
-            "only the supervisor bot (主管) can {action_label}, and no supervisor is assigned in workspace `{}`; ask Person to assign a supervisor or use UI: 协作空间 → ＋",
-            caller.workspace_id
-        ),
+        Some((sup_id, sup_name)) => {
+            let thread = identity::direct_thread_id(&sup_id);
+            match locale {
+                crate::UiLocale::En => format!(
+                    "Only the supervisor Bot `{sup_name}` (`{sup_id}`, direct thread `{thread}`) can {action_label}. Ask the supervisor or Person, or go to Spaces → +."
+                ),
+                crate::UiLocale::ZhCn => format!(
+                    "only the supervisor bot (主管) `{sup_name}` (`{sup_id}`, direct thread `{thread}`) can {action_label}; ask the supervisor or Person instead, or use UI: 协作空间 → ＋"
+                ),
+            }
+        }
+        None => match locale {
+            crate::UiLocale::En => format!(
+                "Only the supervisor Bot can {action_label}. Workspace `{}` has no supervisor. Ask Person to assign one or go to Spaces → +.",
+                caller.workspace_id
+            ),
+            crate::UiLocale::ZhCn => format!(
+                "only the supervisor bot (主管) can {action_label}, and no supervisor is assigned in workspace `{}`; ask Person to assign a supervisor or use UI: 协作空间 → ＋",
+                caller.workspace_id
+            ),
+        },
     };
     Err(CollaborationError::new("forbidden", message))
 }
@@ -569,7 +589,10 @@ pub(crate) async fn require_roster_admin(
     if lead.is_some() {
         return Err(CollaborationError::new(
             "forbidden",
-            "only the supervisor (主管) or group lead can manage the roster",
+            utils::ui_locale::UiLocale::current().pick(
+                "Only the supervisor or group lead can manage the roster.",
+                "only the supervisor (主管) or group lead can manage the roster",
+            ),
         ));
     }
     // The creator is recorded on the conversation that created the group
@@ -588,7 +611,10 @@ pub(crate) async fn require_roster_admin(
     } else {
         Err(CollaborationError::new(
             "forbidden",
-            "only the supervisor (主管) or group lead can manage the roster",
+            utils::ui_locale::UiLocale::current().pick(
+                "Only the supervisor or group lead can manage the roster.",
+                "only the supervisor (主管) or group lead can manage the roster",
+            ),
         ))
     }
 }

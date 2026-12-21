@@ -21,6 +21,19 @@ function notice(
 }
 
 describe('isResendColdStartNotice', () => {
+  it('recognizes the English resend message only on the rebind row', () => {
+    const notice = {
+      message:
+        'Visible history remains, but the agent’s hidden context is lost. New messages will start a fresh session.',
+    };
+    expect(
+      isResendColdStartNotice(AGENT_BINDING_REBIND_NOTICE_ROW_ID, notice)
+    ).toBe(true);
+    expect(
+      isResendColdStartNotice(AGENT_BINDING_LOAD_FAILURE_NOTICE_ROW_ID, notice)
+    ).toBe(false);
+  });
+
   it('hides the cold-start banner resend records', () => {
     expect(
       isResendColdStartNotice(AGENT_BINDING_REBIND_NOTICE_ROW_ID, {

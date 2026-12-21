@@ -70,17 +70,17 @@ fn parse_json_value(raw: Option<&str>) -> Option<serde_json::Value> {
     serde_json::from_str(text).ok()
 }
 
-fn builtin_catalog_tags() -> Vec<ConversationCatalogTag> {
+fn builtin_catalog_tags(locale: conversations::UiLocale) -> Vec<ConversationCatalogTag> {
     vec![
         ConversationCatalogTag {
             id: "builtin:start-project-dev-server".into(),
-            name: "启动项目开发服务器".into(),
-            content: "分析当前项目并识别正确的开发服务器启动方式；必要时检查或安装依赖并修复基础环境问题；成功启动后验证服务可访问，再把可访问的本地 URL 直接告诉我。".into(),
+            name: locale.pick("Start project dev server", "启动项目开发服务器").into(),
+            content: locale.pick("Inspect the project to find the right way to start its development server. Check or install dependencies and fix basic environment issues as needed. Start the server, verify that it’s reachable, and give me the local URL.", "分析当前项目并识别正确的开发服务器启动方式；必要时检查或安装依赖并修复基础环境问题；成功启动后验证服务可访问，再把可访问的本地 URL 直接告诉我。").into(),
         },
         ConversationCatalogTag {
             id: "builtin:review-changes".into(),
-            name: "审查变更".into(),
-            content: "请审查当前工作区的所有未提交代码变更。优先指出可能的 Bug、行为回归、可维护性问题、性能问题和测试缺口；按严重程度排序，尽量附上文件和行号。若没有发现问题，请明确说明未发现高风险问题，并列出仍未验证的风险。".into(),
+            name: locale.pick("Review changes", "审查变更").into(),
+            content: locale.pick("Review all uncommitted changes in this workspace. Prioritize bugs, regressions, maintainability and performance issues, and gaps in test coverage. Rank findings by severity and include file paths and line numbers where possible. If you find no issues, explicitly say that you found no high-risk issues and list any risks you couldn’t verify.", "请审查当前工作区的所有未提交代码变更。优先指出可能的 Bug、行为回归、可维护性问题、性能问题和测试缺口；按严重程度排序，尽量附上文件和行号。若没有发现问题，请明确说明未发现高风险问题，并列出仍未验证的风险。").into(),
         },
     ]
 }
@@ -242,7 +242,7 @@ impl ConversationRepository for SqliteConversationRepository {
                 agent.session_config = options;
             }
         }
-        let mut tags = builtin_catalog_tags();
+        let mut tags = builtin_catalog_tags(conversations::UiLocale::current());
         if let Ok(rows) = db::models::tag::Tag::find_all(self.read_pool()).await {
             for row in rows {
                 if tags
@@ -395,7 +395,12 @@ impl ConversationRepository for SqliteConversationRepository {
             .workspace_source_for_project(request.project_id)
             .await
             .map_err(|error| ApplicationError::internal(error.to_string()))?
-            .ok_or_else(|| ApplicationError::bad_request("这个项目还没有可复制的工作区"))?;
+            .ok_or_else(|| {
+                ApplicationError::bad_request(conversations::UiLocale::current().pick(
+                    "This project has no workspace to copy yet.",
+                    "这个项目还没有可复制的工作区",
+                ))
+            })?;
         let id = Uuid::new_v4();
         let branch = request
             .branch
@@ -698,6 +703,26 @@ fn remote_event(record: ConversationEventRecord) -> RemoteEvent {
 #[cfg(test)]
 mod catalog_agent_usable_tests {
     use super::catalog_agent_usable;
+
+    #[test]
+    fn catalog_rebuilds_builtin_prompts_in_the_requested_language() {
+        let en = super::builtin_catalog_tags(conversations::UiLocale::En);
+        let zh = super::builtin_catalog_tags(conversations::UiLocale::ZhCn);
+        assert_eq!(en.len(), 2);
+        assert_eq!(zh[0].name, "启动项目开发服务器");
+        assert_eq!(zh[1].name, "审查变更");
+        for (english, chinese) in en.iter().zip(&zh) {
+            assert_eq!(english.id, chinese.id);
+            assert!(
+                !english
+                    .name
+                    .chars()
+                    .chain(english.content.chars())
+                    .any(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
+            );
+            assert!(chinese.content.contains("请审查") || chinese.content.contains("分析当前项目"));
+        }
+    }
 
     #[test]
     fn ready_account_is_usable() {

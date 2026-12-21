@@ -3,6 +3,24 @@ use db::models::collaboration_identity as identity;
 use super::*;
 use crate::collaboration::test_support::*;
 
+#[test]
+fn polite_ack_only_requires_the_entire_message() {
+    for ack in [
+        "Got it",
+        "THANKS",
+        "Thank you",
+        "Understood",
+        "Will do",
+        "Sounds good",
+        "No reply needed",
+        "收到",
+    ] {
+        assert!(is_polite_ack_only(&format!(" {ack}! 👍")));
+        assert!(!is_polite_ack_only(&format!("{ack}. The tests failed.")));
+        assert!(!is_polite_ack_only(&format!("I fixed it. {ack}")));
+    }
+}
+
 #[tokio::test]
 async fn workspace_policy_allows_sibling() {
     let pool = setup_pool().await;
@@ -291,8 +309,8 @@ async fn space_mention_submits_same_text_to_each() {
         assert!(text.contains("[Space") && text.contains("[PASS]"), "{text}");
     }
     let joined = texts.join("\n");
-    assert!(joined.contains("Bot「小B」"), "{joined}");
-    assert!(joined.contains("Bot「小C」"), "{joined}");
+    assert!(joined.contains("Bot “小B”"), "{joined}");
+    assert!(joined.contains("Bot “小C”"), "{joined}");
 }
 
 #[tokio::test]
@@ -1439,16 +1457,22 @@ async fn missed_context_keeps_last_15_and_collapses_older_into_one_line() {
     let packed: Value = serde_json::from_str(to_b.last().unwrap()).unwrap();
     let packed = packed["text"].as_str().unwrap();
     assert!(
-        packed.contains("[上次发言后的群内新消息]"),
+        packed.contains("[Group messages since your last reply]"),
         "GroupSpace deliveries pack missed context: {packed}"
     );
     assert!(packed.contains("第11条"), "{packed}");
     assert!(packed.contains("第25条"), "{packed}");
     assert!(!packed.contains("第06条"), "{packed}");
-    let helper = missed_group_context(&pool, &space, b, 0, trigger.seq)
+    let helper = missed_group_context(crate::UiLocale::ZhCn, &pool, &space, b, 0, trigger.seq)
         .await
         .unwrap()
         .expect("helper still renders a backlog");
+    let en = missed_group_context(crate::UiLocale::En, &pool, &space, b, 0, trigger.seq)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(en.contains("[Group messages since your last reply]"));
+    assert!(en.contains("Earlier messages from Person"));
     assert!(helper.contains("[上次发言后的群内新消息]"), "{helper}");
     assert_eq!(
         helper.matches("] Person: ").count(),
@@ -1504,7 +1528,7 @@ async fn mention_packs_missed_group_messages_and_advances_last_seen() {
     let first_payload: Value = serde_json::from_str(&to_b[0]).unwrap();
     let first = first_payload["text"].as_str().unwrap();
     assert!(
-        first.contains("[上次发言后的群内新消息]"),
+        first.contains("[Group messages since your last reply]"),
         "history is packed into the envelope: {first}"
     );
     assert!(first.contains("先看接口"), "{first}");
@@ -1525,9 +1549,18 @@ async fn mention_packs_missed_group_messages_and_advances_last_seen() {
     let second: Value = serde_json::from_str(&to_b[1]).unwrap();
     let first = first["text"].as_str().unwrap();
     let second = second["text"].as_str().unwrap();
-    assert!(first.contains("[Space 身份与协作规则]"), "{first}");
-    assert!(!second.contains("[Space 身份与协作规则]"), "{second}");
-    assert!(second.contains("[上次发言后的群内新消息]"), "{second}");
+    assert!(
+        first.contains("[Space identity and collaboration rules]"),
+        "{first}"
+    );
+    assert!(
+        !second.contains("[Space identity and collaboration rules]"),
+        "{second}"
+    );
+    assert!(
+        second.contains("[Group messages since your last reply]"),
+        "{second}"
+    );
 }
 
 #[tokio::test]
@@ -1854,19 +1887,32 @@ async fn space_delivery_strips_mention_for_display_and_embeds_protocol_context()
     assert!(text.contains("GroupSpace") || text.contains(&space));
     assert!(text.contains(&space));
     assert!(text.contains("from Person"), "{text}");
-    assert!(
-        text.contains("[Space 身份与协作规则]")
-            || text.contains("协同交互规则")
-            || text.contains("协作空间交互规则")
-    );
-    assert!(!text.contains("空间内成员"));
+    assert!(text.contains("[Space identity and collaboration rules]"));
+    assert!(!text.contains("Space members:"));
+    let messages = list_space_messages(&pool, &space, None, None, MessageAudience::Agent)
+        .await
+        .unwrap();
+    let zh = compose_space_delivery_prompt(
+        crate::UiLocale::ZhCn,
+        &pool,
+        a,
+        &space,
+        first.seq,
+        &messages[0].envelope,
+        "请你分析我当前项目的性能",
+        "请你分析我当前项目的性能",
+    )
+    .await
+    .unwrap();
+    assert!(zh.contains("[Space 身份与协作规则]"));
+    assert!(!zh.contains("空间内成员"));
     assert_eq!(text.matches("请你分析我当前项目的性能").count(), 1);
     assert_eq!(payload["collaborationOrigin"]["threadKind"], "group");
     assert_eq!(payload["collaborationOrigin"]["senderKind"], "user");
     assert_eq!(payload["collaborationOrigin"]["senderNickname"], "你");
 
     let context = persona_prompt_text(&pool, a).await.unwrap().unwrap();
-    assert!(context.contains("[协作空间成员身份]"));
+    assert!(context.contains("[Collaboration space member identity]"));
     assert!(context.contains("小A"));
     assert!(context.contains(&space));
 

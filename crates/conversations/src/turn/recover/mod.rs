@@ -901,7 +901,7 @@ impl ConversationSessionService {
             Some(turn_id),
             "runtime",
             ConversationEvent::TurnInterrupted {
-                reason: Some("会话在生成过程中因应用重启而中断".to_string()),
+                reason: Some(utils::ui_locale::UiLocale::current().pick("The app restarted while the agent was responding, interrupting the session.", "会话在生成过程中因应用重启而中断").to_string()),
             },
             Some(format!("recovery:turn-interrupted:{turn_id}")),
         )

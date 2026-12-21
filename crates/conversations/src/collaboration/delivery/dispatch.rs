@@ -1,6 +1,7 @@
 use db::models::collaboration_identity::{self as identity};
 use serde_json::json;
 use sqlx::SqlitePool;
+use utils::ui_locale::UiLocale;
 use uuid::Uuid;
 
 use super::*;
@@ -388,6 +389,7 @@ pub(crate) async fn deliver_pending(
             .filter(|id| !id.trim().is_empty())
             .unwrap_or_else(|| space_id.to_string());
         let packed_prompt = compose_space_delivery_prompt(
+            UiLocale::current(),
             pool,
             conversation_id,
             &dest_thread,
@@ -896,6 +898,7 @@ pub(crate) async fn round_speaking_order_line(
 
 /// Nicknames of other Bots currently mid-turn in this GroupSpace.
 pub(crate) async fn working_peers_line(
+    locale: UiLocale,
     pool: &SqlitePool,
     space_id: &str,
     exclude_conversation_id: Uuid,
@@ -965,7 +968,7 @@ pub(crate) async fn working_peers_line(
         .iter()
         .map(|name| format!("@{name} (working)"))
         .collect::<Vec<_>>()
-        .join("、");
+        .join(locale.pick(", ", "、"));
     Ok(Some(list))
 }
 
@@ -973,6 +976,7 @@ pub(crate) async fn working_peers_line(
 /// author, rendered as a "while you were away" block. `None` when empty.
 #[cfg(test)]
 pub(crate) async fn missed_group_context(
+    locale: UiLocale,
     pool: &SqlitePool,
     space_id: &str,
     conversation_id: Uuid,
@@ -982,7 +986,11 @@ pub(crate) async fn missed_group_context(
     let lines =
         fetch_missed_group_lines(pool, space_id, conversation_id, from_seq, before_seq).await?;
     Ok(format_missed_group_block(
-        "[上次发言后的群内新消息]",
+        locale,
+        locale.pick(
+            "[Group messages since your last reply]",
+            "[上次发言后的群内新消息]",
+        ),
         &lines,
     ))
 }
@@ -1080,6 +1088,7 @@ async fn try_heal_dead_seat(
 /// they fall outside the latest `MISSED_CONTEXT_VERBATIM` window or within the
 /// current missed window, avoiding duplicates.
 pub(crate) async fn split_missed_group_context(
+    locale: UiLocale,
     pool: &SqlitePool,
     space_id: &str,
     conversation_id: Uuid,
@@ -1105,22 +1114,17 @@ pub(crate) async fn split_missed_group_context(
         .filter(|(seq, _, _)| *seq > trigger_seq)
         .cloned()
         .collect();
-    let has_pre = !pinned.is_empty() || !pre.is_empty();
-    match (has_pre, post.is_empty()) {
-        (false, true) => Ok((None, None)),
-        (true, true) => Ok((
-            format_missed_group_block_with_pinned("[上次发言后的群内新消息]", &pinned, &pre),
-            None,
-        )),
-        (false, false) => Ok((
-            None,
-            format_missed_group_block("[上次发言后的群内新消息]", &post),
-        )),
-        (true, false) => Ok((
-            format_missed_group_block_with_pinned("[上次发言后的群内新消息]", &pinned, &pre),
-            format_missed_group_block("[本轮新增群内消息]", &post),
-        )),
-    }
+    let since = locale.pick(
+        "[Group messages since your last reply]",
+        "[上次发言后的群内新消息]",
+    );
+    let before = format_missed_group_block_with_pinned(locale, since, &pinned, &pre);
+    let header = if before.is_some() {
+        locale.pick("[New group messages this round]", "[本轮新增群内消息]")
+    } else {
+        since
+    };
+    Ok((before, format_missed_group_block(locale, header, &post)))
 }
 
 async fn fetch_pinned_task_ancestors(
@@ -1291,20 +1295,28 @@ async fn fetch_missed_group_lines(
     Ok(lines)
 }
 
-fn truncate_missed_message(content: &str, max_chars: usize) -> String {
+fn truncate_missed_message(locale: UiLocale, content: &str, max_chars: usize) -> String {
     if content.chars().count() > max_chars {
         content.chars().take(max_chars).collect::<String>()
-            + "…（完整内容请调用 read_space_messages）"
+            + locale.pick(
+                "… (call read_space_messages for the full message)",
+                "…（完整内容请调用 read_space_messages）",
+            )
     } else {
         content.to_string()
     }
 }
 
-fn format_missed_group_block(header: &str, lines: &[(i64, String, String)]) -> Option<String> {
-    format_missed_group_block_with_pinned(header, &[], lines)
+fn format_missed_group_block(
+    locale: UiLocale,
+    header: &str,
+    lines: &[(i64, String, String)],
+) -> Option<String> {
+    format_missed_group_block_with_pinned(locale, header, &[], lines)
 }
 
 fn format_missed_group_block_with_pinned(
+    locale: UiLocale,
     header: &str,
     pinned: &[(i64, String, String)],
     lines: &[(i64, String, String)],
@@ -1314,7 +1326,7 @@ fn format_missed_group_block_with_pinned(
     }
     let mut out = Vec::new();
     for (seq, who, content) in pinned {
-        let content = truncate_missed_message(content, PINNED_ROOT_CONTEXT_CHARS);
+        let content = truncate_missed_message(locale, content, PINNED_ROOT_CONTEXT_CHARS);
         out.push(format!("[#{seq}] {who}: {content}"));
     }
     let older = lines.len().saturating_sub(MISSED_CONTEXT_VERBATIM);
@@ -1326,15 +1338,16 @@ fn format_missed_group_block_with_pinned(
                 who.push(name);
             }
         }
-        out.push(format!(
-            "[#{}–#{}] 更早 {older} 条来自 {}（已折叠；完整内容请调用 read_space_messages）",
-            collapsed[0].0,
-            collapsed[older - 1].0,
-            who.join("、")
-        ));
+        let start = collapsed[0].0;
+        let end = collapsed[older - 1].0;
+        let senders = who.join(locale.pick(", ", "、"));
+        out.push(match locale {
+            UiLocale::En => format!("[#{start}–#{end}] Earlier messages from {senders} ({older} folded, call read_space_messages for the full text)"),
+            UiLocale::ZhCn => format!("[#{start}–#{end}] 更早 {older} 条来自 {senders}（已折叠；完整内容请调用 read_space_messages）"),
+        });
     }
     for (seq, who, content) in &lines[older..] {
-        let content = truncate_missed_message(content, MISSED_CONTEXT_MESSAGE_CHARS);
+        let content = truncate_missed_message(locale, content, MISSED_CONTEXT_MESSAGE_CHARS);
         out.push(format!("[#{seq}] {who}: {content}"));
     }
     Some(format!("{header}\n{}", out.join("\n")))

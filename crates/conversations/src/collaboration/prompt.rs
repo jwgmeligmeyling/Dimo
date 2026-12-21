@@ -1,23 +1,27 @@
 use serde_json::Value;
 use sqlx::SqlitePool;
+use utils::ui_locale::UiLocale;
 use uuid::Uuid;
 
 use super::*;
 
 /// Standing instruction the user already sees as the first host note.
 /// Repeated on each agent prompt so a cold session still receives it.
-pub fn prefix_persona_prompt(persona: &str, text: &str) -> String {
+pub fn prefix_persona_prompt(locale: UiLocale, persona: &str, text: &str) -> String {
     let persona = persona.trim();
     if persona.is_empty() {
         return text.to_string();
     }
-    let header = if persona.starts_with("[协作空间成员身份]")
+    let header = if persona.starts_with("[Collaboration space member identity]")
+        || persona.starts_with("[Collaboration space direct chat identity]")
+        || persona.starts_with("[Collaboration space opening]")
+        || persona.starts_with("[协作空间成员身份]")
         || persona.starts_with("[协作空间私聊身份]")
         || persona.starts_with("[协作空间开场]")
     {
         persona.to_string()
     } else {
-        format!("人设\n{persona}")
+        format!("{}\n{persona}", locale.pick("Persona", "人设"))
     };
     let text = text.trim();
     if text.is_empty() {
@@ -114,7 +118,11 @@ pub fn strip_private_bootstrap_tags(text: &str) -> String {
         .to_string()
 }
 
-pub fn build_bot_bootstrap_prompt(creator_name: Option<&str>, is_master: bool) -> String {
+pub fn build_bot_bootstrap_prompt(
+    locale: UiLocale,
+    creator_name: Option<&str>,
+    is_master: bool,
+) -> String {
     let creator = creator_name.map(str::trim).filter(|name| {
         !name.is_empty()
             && !matches!(
@@ -123,13 +131,19 @@ pub fn build_bot_bootstrap_prompt(creator_name: Option<&str>, is_master: bool) -
             )
     });
     let body = if is_master {
-        "你刚被设为用户的总管 Bot。请用一两句简短的话向用户打个招呼：说明你会帮用户统筹管理 Bot 团队，有需要决策的事都可以找你；再用一个简短的问题询问最想先让团队帮什么忙。\n如果人设另有说明，以人设为准。".to_string()
+        locale.pick("You’ve just been appointed the user’s supervisor Bot. In one or two short sentences, greet the user and explain that you’ll coordinate the Bot team and help with decisions. Ask one brief question about what they’d like the team to tackle first.\nIf your persona says otherwise, follow it.", "你刚被设为用户的总管 Bot。请用一两句简短的话向用户打个招呼：说明你会帮用户统筹管理 Bot 团队，有需要决策的事都可以找你；再用一个简短的问题询问最想先让团队帮什么忙。\n如果人设另有说明，以人设为准。").to_string()
     } else if let Some(creator) = creator {
-        format!(
-            "{creator} 刚为用户创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问从哪里开始，保持简短。\n如果人设另有说明，以人设为准。"
-        )
+        if locale == UiLocale::En {
+            format!(
+                "{creator} just created you for the user. Greet the user in one short sentence, then ask a brief question about where to start. Keep it short.\nIf your persona says otherwise, follow it."
+            )
+        } else {
+            format!(
+                "{creator} 刚为用户创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问从哪里开始，保持简短。\n如果人设另有说明，以人设为准。"
+            )
+        }
     } else {
-        "用户刚创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问接下来重点做什么。\n如果人设另有说明，以人设为准。".to_string()
+        locale.pick("The user just created you. Greet them in one short sentence, then ask a brief question about what to focus on next.\nIf your persona says otherwise, follow it.", "用户刚创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问接下来重点做什么。\n如果人设另有说明，以人设为准。").to_string()
     };
     format!("{PRIVATE_BOOTSTRAP_OPEN_TAG}\n{body}\n{PRIVATE_BOOTSTRAP_CLOSE_TAG}")
 }
@@ -180,6 +194,7 @@ fn fallback_group_title(space_id: &str, is_group: bool) -> Option<String> {
 /// First delivery in a Space hidden session prepends persona and the compact
 /// `[Space 身份与协作规则]` block. Later deliveries stay slim.
 pub(crate) fn format_first_delivery_opening(
+    locale: UiLocale,
     persona: Option<&str>,
     nickname: Option<&str>,
     space_id: &str,
@@ -188,9 +203,10 @@ pub(crate) fn format_first_delivery_opening(
     let persona = persona.map(str::trim).filter(|text| !text.is_empty());
     let mut blocks = Vec::new();
     if let Some(persona) = persona {
-        blocks.push(prefix_persona_prompt(persona, ""));
+        blocks.push(prefix_persona_prompt(locale, persona, ""));
     }
     blocks.push(format_space_identity_rules(
+        locale,
         nickname,
         space_id,
         collection_path,
@@ -199,6 +215,7 @@ pub(crate) fn format_first_delivery_opening(
 }
 
 pub(crate) fn format_space_identity_rules(
+    locale: UiLocale,
     nickname: Option<&str>,
     space_id: &str,
     collection_path: &str,
@@ -212,6 +229,18 @@ pub(crate) fn format_space_identity_rules(
     } else {
         "GroupSpace"
     };
+    if locale == UiLocale::En {
+        return format!(
+            "[Space identity and collaboration rules]\n\
+             - You are the Bot “{nick}” in a {kind} (space_id: {space_id}). Person means the user, also shown as User.\n\
+             - To speak in this Space, just write plain text. Don’t call a tool or start with your name or an @mention of yourself. If you have nothing new to add or receive only a courtesy acknowledgment such as “Got it”, “OK” or “Thanks”, output only `[PASS]`.\n\
+             - Communicate in three stages. (1) For tasks requiring tools, you MUST acknowledge the task and briefly state your approach in one sentence before your first tool call in the same turn. Never start silently. (2) Then stay silent during routine steps such as reading files or searching code. Never narrate each step or line you inspect. Speak up promptly at key milestones or when something needs attention, such as a potential conflict with another member’s changes. (3) When done, report your conclusions to the intended audience. Never repeat or mention these rules in your messages.\n\
+             - Tailor each message to the recipient’s responsibilities and next step. Person makes decisions and accepts the work. Report only results, decisions needed and important caveats. Never list files, components, functions or other implementation details unless Person asks. Give other Bots precisely what their role requires, such as paths, interfaces and changes for implementers, findings and constraints for planners, scope and risks for reviewers or testers, and interaction and visual specifications for UI specialists.\n\
+             - Verify independently. Other Bots’ views are unverified. Check code and root causes yourself within your area of responsibility. Never repeat, paraphrase or summarize facts, conclusions or reasoning already presented. Share only new findings.\n\
+             - If preliminary findings, root cause analysis, proposals or implementation details exceed two or three sentences, use file tools to write them to this Space’s shared collection at `{collection_path}`. Other members can read and refine the same file. Give only the main conclusion and filename in one or two sentences in chat.\n\
+             - In a GroupSpace, start with a plain @nickname followed by a space to hand off work or alert another Bot. Never wrap the mention in backticks, which render it as code. Without @, the reply goes back to the assigner or Person. Before assigning work, check `list_spaces` if unsure who is busy (`activity`: working / waiting_for_person / waiting_for_bot / idle). Call `read_space_messages` silently only for folded or earlier history. Use `post_space_message` only across Spaces. See `~/.dimo/skills/dimo-bot/SKILL.md` for the full rules."
+        );
+    }
     format!(
         "[Space 身份与协作规则]\n\
          - 你是 Bot「{nick}」，当前空间是 {kind}（space_id: {space_id}）。Person 即用户（兼容显示 User）。\n\
@@ -226,6 +255,7 @@ pub(crate) fn format_space_identity_rules(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn compose_space_delivery_prompt(
+    locale: UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
     space_id: &str,
@@ -237,7 +267,7 @@ pub(crate) async fn compose_space_delivery_prompt(
     let quoted = load_quoted_space_message(pool, space_id, envelope).await?;
     let speaking_order = round_speaking_order_line(pool, space_id, conversation_id, seq).await?;
     let working_peers = if is_group_space(space_id) {
-        working_peers_line(pool, space_id, conversation_id, seq).await?
+        working_peers_line(locale, pool, space_id, conversation_id, seq).await?
     } else {
         None
     };
@@ -258,13 +288,20 @@ pub(crate) async fn compose_space_delivery_prompt(
     let hidden_session = seat_binding(pool, conversation_id).await?.is_some();
     if hidden_session {
         let acp_session_id = bound_acp_session_id(pool, conversation_id).await?;
-        if claim_space_delivery_prompt_injection(pool, conversation_id, space_id, &acp_session_id)
-            .await?
+        if claim_space_delivery_prompt_injection(
+            locale,
+            pool,
+            conversation_id,
+            space_id,
+            &acp_session_id,
+        )
+        .await?
         {
             let persona = load_persona_prompt(pool, conversation_id).await?;
             let nickname = delivery_nickname(pool, space_id, conversation_id).await?;
-            let collection_path = space_collection_prompt_path(pool, space_id).await;
+            let collection_path = space_collection_prompt_path(locale, pool, space_id).await;
             let opening = format_first_delivery_opening(
+                locale,
                 persona.as_deref(),
                 nickname.as_deref(),
                 space_id,
@@ -278,6 +315,7 @@ pub(crate) async fn compose_space_delivery_prompt(
     let activity_limit = member_activity_limit();
     if activity_limit > 0
         && let Some(memory) = crate::member_memory::memory_context_text(
+            locale,
             pool,
             conversation_id,
             Some(&slim_envelope.body),
@@ -293,7 +331,8 @@ pub(crate) async fn compose_space_delivery_prompt(
             .await?
             .unwrap_or(0);
         let (before, after) =
-            split_missed_group_context(pool, space_id, conversation_id, last_seen, seq).await?;
+            split_missed_group_context(locale, pool, space_id, conversation_id, last_seen, seq)
+                .await?;
         if let Some(missed_before) = before {
             blocks.push(missed_before);
         }
@@ -331,7 +370,11 @@ async fn delivery_nickname(
     )
 }
 
-async fn space_collection_prompt_path(pool: &SqlitePool, space_id: &str) -> String {
+async fn space_collection_prompt_path(
+    locale: UiLocale,
+    pool: &SqlitePool,
+    space_id: &str,
+) -> String {
     let conceptual = format!("~/.dimo/spaces/{space_id}/collection/");
     if load_space_or_unassigned(pool, space_id).await.is_err() {
         return conceptual;
@@ -341,7 +384,10 @@ async fn space_collection_prompt_path(pool: &SqlitePool, space_id: &str) -> Stri
     if actual_s.is_empty() || actual_s == conceptual {
         conceptual
     } else {
-        format!("{conceptual}（实际路径：{actual_s}）")
+        match locale {
+            UiLocale::En => format!("{conceptual} (actual path: {actual_s})"),
+            UiLocale::ZhCn => format!("{conceptual}（实际路径：{actual_s}）"),
+        }
     }
 }
 
@@ -381,11 +427,15 @@ pub(crate) async fn bound_acp_session_id(
 
 /// Returns `true` when this delivery should carry the first-round opening.
 pub(crate) async fn claim_space_delivery_prompt_injection(
+    locale: UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
     space_id: &str,
     acp_session_id: &str,
 ) -> Result<bool, CollaborationError> {
+    // This table only tracks injection. A language change needs a fresh
+    // opening even if the underlying agent session is still live.
+    let injection_key = format!("{}:{acp_session_id}", locale.pick("en", "zh-CN"));
     let existing: Option<String> = sqlx::query_scalar(
         r#"SELECT acp_session_id FROM collaboration_space_prompt_injections
            WHERE conversation_id = ? AND space_id = ?"#,
@@ -395,7 +445,10 @@ pub(crate) async fn claim_space_delivery_prompt_injection(
     .fetch_optional(pool)
     .await
     .map_err(db)?;
-    if existing.as_deref() == Some(acp_session_id) {
+    // Before localization, bare session IDs always claimed a Chinese opening.
+    if existing.as_deref() == Some(injection_key.as_str())
+        || (locale == UiLocale::ZhCn && existing.as_deref() == Some(acp_session_id))
+    {
         return Ok(false);
     }
     sqlx::query(
@@ -408,7 +461,7 @@ pub(crate) async fn claim_space_delivery_prompt_injection(
     )
     .bind(conversation_id.to_string())
     .bind(space_id)
-    .bind(acp_session_id)
+    .bind(injection_key)
     .bind(now_stamp())
     .execute(pool)
     .await
@@ -528,7 +581,39 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
 
 pub(crate) const COLLABORATION_MCP_TOOLS_SUMMARY: &str = "你可以使用 `list_spaces`（查看本工作区 BotSpace / GroupSpace 概览；传入 `space_id` 看详情与成员，含主管 `supervisor_nickname` / `is_caller_supervisor` 与群负责人 `lead_bot` / `lead_nickname`。每个成员带 `is_supervisor`、当前 `agent_id` / `mode_id` / `model` / `thinking_level` 及 `activity`：`state` 为 working / waiting_for_person / waiting_for_bot / idle，`at` 是所在 Space，`waiting_for` 是在等的 Person 或 Bot 名。派活前看这个，不要靠记忆）、`read_space_messages`（单次读取群历史，支持 `since_seq` 与 `limit`）、`post_space_message`（仅用于跨 Space 投递或 `delay_seconds` 延时；本 Space 回复请直接输出普通文本。向 Person 传 `to: [\"User\"]` 或 `[\"Person\"]`，向其他 Bot 传 `to: [\"昵称\"]` 并以 `@昵称 ` 开头；发到 Group 时 `to` 传群名，正文 `@BotName` 叫醒该群成员，没有 `@` 是日志回执）、`manage_bot`（支持 `list_agents` 查询可用 Agent/模式/模型/思考等级列表，以及创建/更新/删除/打断 Bot；其中创建/删除他人/修改人设、`agent_id`、`mode_id`、`model`、`thinking_level`（或 `effort`）与 `config_values` 配置仅限主管调用）、`manage_group`（创建/重命名/删除群、加人、移出、退出、指定牵头 Bot；其中创建/删除群仅限主管，加人/移出/改名/设负责人限主管或本群负责人）、`ask_user_question`（向 Person 发起阻塞选择题，问题出现在当前私聊/群聊，等到作答才返回）、`request_approval`（向 Person 发起阻塞高危操作审批，等到允许/拒绝后直接返回 `decision` 与 `approved`），以及 `memory_search` / `memory_write`（检索或写入长期记忆）。初步结论与长内容用文件工具写入群收藏 `~/.dimo/spaces/<space_id>/collection/`。";
 
-pub(crate) fn format_collaboration_space_rules(space_id_hint: Option<&str>) -> String {
+pub(crate) const TOOLS_SUMMARY_EN: &str = "Use `list_spaces` for workspace BotSpace / GroupSpace overviews. Pass `space_id` for members, supervisor (`supervisor_nickname` / `is_caller_supervisor`) and group lead (`lead_bot` / `lead_nickname`). Each member has `is_supervisor`, current `agent_id` / `mode_id` / `model` / `thinking_level` and `activity`. Its `state` is working / waiting_for_person / waiting_for_bot / idle, `at` names the Space and `waiting_for` names the Person or Bot. Check this before assigning work instead of relying on memory. Use `read_space_messages` once for group history (`since_seq`, `limit`). Use `post_space_message` only across Spaces or with `delay_seconds`. Reply locally in plain text. For Person use `to: [\"User\"]` or `[\"Person\"]`. For another Bot use `to: [\"nickname\"]` and start with @nickname followed by a space. For a Group use its name in `to` and @BotName in the body to wake members. Without @, only a log receipt is recorded. Use `manage_bot` to list agents, modes, models and thinking levels (`list_agents`), or create, update, delete or interrupt Bots. Only the supervisor can create or delete other Bots or change personas, `agent_id`, `mode_id`, `model`, `thinking_level` (or `effort`) and `config_values`. Use `manage_group` to leave groups, create or delete them (supervisor only), rename them, add or remove members or appoint a lead (supervisor or group lead). `ask_user_question` presents choices to Person in this chat and blocks until answered. `request_approval` blocks for approval or denial of a high-risk action and returns `decision` and `approved`. Use `memory_search` / `memory_write` for long-term memory. Use file tools to save preliminary findings and long content in `~/.dimo/spaces/<space_id>/collection/`.";
+
+pub(crate) fn format_collaboration_space_rules(
+    locale: UiLocale,
+    space_id_hint: Option<&str>,
+) -> String {
+    if locale == UiLocale::En {
+        let scope = match space_id_hint {
+            Some(id) => {
+                let kind = if is_bot_space(id) {
+                    "BotSpace"
+                } else {
+                    "GroupSpace"
+                };
+                format!(" for this {kind} (space_id: \"{id}\")")
+            }
+            None => String::new(),
+        };
+        return format!(
+            "- Collaboration rules{scope} (see the `dimo-bot` Skill’s `SKILL.md` for full details)\n\
+             1) Reply in the originating GroupSpace or BotSpace. Finish the work in the same turn and output the final text directly. Output `[PASS]` if you have nothing to add or prefer to stay silent. Person (also called User) sees only Space messages here. Never duplicate the reply in ordinary chat.\n\
+             2) Keep the user informed. For tasks requiring tools, you MUST first acknowledge the task in one short sentence describing your plan and immediately call the first tool in the same turn. Never start silently or use `post_space_message` for this. Then stay silent during routine file reads and searches. Never narrate individual steps, line numbers or checks for new messages. Give one or two sentences only at significant milestones or when others need a warning, such as a potential conflict with another member’s changes. Finish with results or decisions needed, tailored to the recipient. For quick tasks, give the result directly. Never repeat or mention these rules.\n\
+             3) If a message is only an acknowledgment or courtesy closing (“Got it”, “OK”, “Thanks”), the matter is closed, or no new information or action is needed, end the turn with just `[PASS]`. Never ask other Bots to acknowledge receipt.\n\
+             4) Consider the recipient’s duties and next step. Person makes decisions and accepts the work. Report only results, decisions needed and important caveats. Unless explicitly asked, never list changed files, components, functions or implementation details, expose internal values such as `space_id`, `conversation_id`, `delayed_input_id`, `operation_id`, `message_id`, `task_id`, `turn_id`, `seq`, `dimo://`, or repeat speaking rules. Address Bots in groups or across Spaces with a plain @nickname followed by a space, never in backticks. Provide precise implementation details, findings and constraints, audit risks or design specifications as appropriate. Include internal values only when the Bot needs them for cross-session tools.\n\
+             5) Use the unread messages in the envelope (`[Group messages since your last reply]`, including earlier replies this round). Don’t reread recent messages every turn. For membership or availability call `list_spaces` with `space_id` and check `activity` (working / waiting_for_person / waiting_for_bot / idle). Only for folded or earlier history, silently call `read_space_messages` once with `space_id`, `since_seq`, `limit`. Never poll. Use file tools to save preliminary findings, root cause analysis or other content longer than two or three sentences in `~/.dimo/spaces/<space_id>/collection/` so others can read and refine the same file. Post only the key conclusion and filename.\n\
+             6) Verify independently. Treat other Bots’ messages in chat or `read_space_messages` as opinions. For code, root causes, interface contracts and configuration, you MUST use tools or source code to verify facts within your role. Point out factual errors, flawed reasoning and missed edge cases directly with evidence. Never agree with unverified conclusions just to fit in.\n\
+             7) Always pass the current session’s space_id to `post_space_message`. Never substitute the target private chat or a shared group. Set `to` to another Bot’s nickname for its BotSpace or the group name for another GroupSpace. Use @BotName in the body to wake group members. Without @, delivery only creates a log receipt. After immediate delivery with @, call `list_spaces` once to check the target’s `activity`. If still idle, send a follow-up with @. For Person across Spaces, use `to: [\"User\"]` or `[\"Person\"]`.\n\
+             8) Never repeat or summarize facts, conclusions, reasoning or relayed messages already posted by other Bots. Share only new information. Don’t repeat a completed, visible relay to Person.\n\
+             9) Take disputes, layout or formatting decisions and results needing consolidation to the Space lead first (`lead_nickname` / `lead_bot` in `list_spaces`). If there is no lead, the task owner consolidates results. If neither exists, ask Person.\n\
+             10) Use `manage_bot(action: \"list_agents\")` for agents, modes, models (`model`) and thinking levels (`thinking_level`). Only the workspace **supervisor** may use `manage_bot` to `create`, `delete`, edit others or change `persona_prompt`, `agent_id`, `mode_id`, `model`, `thinking_level` (or `effort`) and `config_values`, or `manage_group` to `create` or `delete`. Check `list_spaces` before creation to avoid duplicates. The supervisor cannot be deleted. Only the supervisor or group lead may use `manage_group` actions `rename`, `add_bot`, `remove_bot`, `set_lead`. Ordinary Bots may only rename themselves with `manage_bot(update)` or leave with `manage_group(leave)`. Deleting a Bot or Group is irreversible. Always call `request_approval` first.\n\
+             11) Use `manage_bot` with `action: \"interrupt\"` only if another Bot must stop immediately (dangerous action or clearly off course) and an @mention would be too late. Any peer in the same group or the workspace supervisor can interrupt another Bot. Never interrupt yourself or a BotSpace. Interrupted work won’t restart automatically and queued messages may start first."
+        );
+    }
     let header = match space_id_hint {
         Some(space_id) => {
             let kind = if is_bot_space(space_id) {
@@ -582,7 +667,7 @@ mod tests {
     }
 
     fn fat_legacy_prompt(roster: &str) -> String {
-        let rules = format_collaboration_space_rules(Some(SAMPLE_SPACE));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE));
         format!(
             "人设\n{SAMPLE_PERSONA}\n\n\
              [协作空间成员身份]\n\
@@ -661,7 +746,7 @@ mod tests {
 
     #[test]
     fn post_to_space_rules_address_user_without_at_user_prefix() {
-        let rules = format_collaboration_space_rules(Some(SAMPLE_SPACE));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE));
         assert!(rules.contains("to: [\"User\"]"), "{rules}");
         assert!(!rules.contains("content 以 `@User ` 开头"), "{rules}");
         assert!(!rules.contains("以 `@User ` 开头"), "{rules}");
@@ -686,7 +771,7 @@ mod tests {
 
     #[test]
     fn post_to_space_rules_report_progress_to_user() {
-        let rules = format_collaboration_space_rules(Some(SAMPLE_SPACE));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE));
         assert!(rules.contains("向用户积极汇报进展"), "{rules}");
         assert!(rules.contains("正在做的事"), "{rules}");
         assert!(rules.contains("实质进展"), "{rules}");
@@ -715,7 +800,7 @@ mod tests {
 
     #[test]
     fn post_to_space_rules_do_not_restate_already_said_content() {
-        let rules = format_collaboration_space_rules(Some(SAMPLE_SPACE));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE));
         assert!(
             rules.contains("不重复") || rules.contains("已说过"),
             "{rules}"
@@ -725,7 +810,7 @@ mod tests {
 
     #[test]
     fn post_to_space_rules_escalate_to_space_lead() {
-        let rules = format_collaboration_space_rules(Some(SAMPLE_SPACE));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE));
         assert!(rules.contains("负责人"), "{rules}");
         assert!(
             rules.contains("争议") || rules.contains("排版") || rules.contains("汇总"),
@@ -745,7 +830,7 @@ mod tests {
     #[test]
     fn post_to_space_rules_keep_current_space_id_for_cross_chat() {
         let dm = "direct:member-a";
-        let rules = format_collaboration_space_rules(Some(dm));
+        let rules = format_collaboration_space_rules(UiLocale::ZhCn, Some(dm));
         assert!(rules.contains(dm), "{rules}");
         assert!(
             rules.contains("当前会话的 space_id") || rules.contains("当前 space_id"),
@@ -769,6 +854,7 @@ mod tests {
     #[test]
     fn first_opening_contains_space_identity_rules() {
         let opening = format_first_delivery_opening(
+            UiLocale::ZhCn,
             Some(SAMPLE_PERSONA),
             Some("小A"),
             SAMPLE_SPACE,
@@ -886,11 +972,12 @@ mod tests {
         let fat = fat_legacy_prompt(roster);
         let _identity = format!(
             "[协作空间成员身份]\n- 所属协作空间：评审工作 (space_id: {SAMPLE_SPACE})\n  你的成员昵称：小A (conversation_id: conv-a)\n- 多智能体协同 MCP 工具：{COLLABORATION_MCP_TOOLS_SUMMARY}\n{}",
-            format_collaboration_space_rules(Some(SAMPLE_SPACE))
+            format_collaboration_space_rules(UiLocale::ZhCn, Some(SAMPLE_SPACE))
         );
         let first = format!(
             "{}\n\n{}",
             format_first_delivery_opening(
+                UiLocale::ZhCn,
                 Some(SAMPLE_PERSONA),
                 Some("小A"),
                 SAMPLE_SPACE,
@@ -937,6 +1024,119 @@ mod tests {
         );
     }
 
+    fn assert_no_han(text: &str) {
+        assert!(
+            !text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_claim_only_suppresses_the_same_chinese_session() {
+        let pool = setup_pool().await;
+        let id = Uuid::new_v4();
+        create_session(&pool, id, Uuid::new_v4(), Some("Ada")).await;
+        let space = space_of(&pool, id).await;
+        sqlx::query("INSERT INTO collaboration_space_prompt_injections (conversation_id, space_id, acp_session_id, injected_at) VALUES (?, ?, 'legacy', ?)")
+            .bind(id.to_string())
+            .bind(&space)
+            .bind(now_stamp())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let claim = |locale, session| {
+            claim_space_delivery_prompt_injection(locale, &pool, id, &space, session)
+        };
+        assert!(!claim(UiLocale::ZhCn, "legacy").await.unwrap());
+        assert!(claim(UiLocale::En, "legacy").await.unwrap());
+        assert!(!claim(UiLocale::En, "legacy").await.unwrap());
+        assert!(claim(UiLocale::ZhCn, "legacy").await.unwrap());
+        assert!(claim(UiLocale::ZhCn, "replacement").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn full_delivery_uses_current_language_even_in_a_live_session() {
+        let pool = setup_pool().await;
+        let id = Uuid::new_v4();
+        create_session(&pool, id, Uuid::new_v4(), Some("Ada")).await;
+        let space = space_of(&pool, id).await;
+        sqlx::query("UPDATE collaboration_spaces SET name = 'Review' WHERE id = ?")
+            .bind(&space)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO conversation_personas (conversation_id, name, agent_id, persona_prompt, snapshotted_at) VALUES (?, 'Ada', 'codex', 'Review code.', ?)")
+            .bind(id.to_string())
+            .bind(now_stamp())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let envelope = json!({"sender": "你", "to": ["Ada"], "content": "Check this."});
+        let deliver = |locale| {
+            compose_space_delivery_prompt(
+                locale,
+                &pool,
+                id,
+                &space,
+                1,
+                &envelope,
+                "Check this.",
+                "Check this.",
+            )
+        };
+        let en = deliver(UiLocale::En).await.unwrap();
+        assert_no_han(&en);
+        assert!(
+            en.starts_with("Persona\nReview code.\n\n[Space identity and collaboration rules]")
+        );
+        assert!(en.contains("[PASS]"));
+        let slim = deliver(UiLocale::En).await.unwrap();
+        assert_eq!(
+            slim,
+            "[Group chat \"Review\" · from Person · to @Ada]\nCheck this."
+        );
+        assert!(en.ends_with(&slim));
+        let zh = deliver(UiLocale::ZhCn).await.unwrap();
+        let path = space_collection_prompt_path(UiLocale::ZhCn, &pool, &space).await;
+        let expected = include_str!("first-delivery.zh.txt")
+            .trim_end()
+            .replace("{space_id}", &space)
+            .replace("{collection_path}", &path);
+        assert_eq!(zh, expected);
+        assert_eq!(deliver(UiLocale::ZhCn).await.unwrap(), slim);
+        assert_eq!(deliver(UiLocale::En).await.unwrap(), en);
+        let context = member_space_context_text_for(UiLocale::En, &pool, id, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(context.starts_with("[Collaboration space member identity]"));
+        assert_no_han(&context);
+    }
+
+    #[test]
+    fn persona_prefix_recognizes_both_languages_after_a_switch() {
+        for header in [
+            "[协作空间成员身份]",
+            "[协作空间私聊身份]",
+            "[协作空间开场]",
+            "[Collaboration space member identity]",
+            "[Collaboration space direct chat identity]",
+            "[Collaboration space opening]",
+        ] {
+            for locale in [UiLocale::En, UiLocale::ZhCn] {
+                assert_eq!(
+                    prefix_persona_prompt(locale, header, "hello"),
+                    format!("{header}\n\nhello")
+                );
+            }
+        }
+        for (creator, master) in [(None, true), (Some("Ada"), false), (Some("你"), false)] {
+            let greeting = build_bot_bootstrap_prompt(UiLocale::En, creator, master);
+            assert!(greeting.contains("persona"));
+            assert_no_han(&greeting);
+        }
+    }
+
     #[tokio::test]
     async fn first_delivery_injects_rules_second_does_not() {
         let pool = setup_pool().await;
@@ -952,7 +1152,10 @@ mod tests {
         let second: Value = serde_json::from_str(&texts[1]).unwrap();
         let first = first["text"].as_str().unwrap();
         let second = second["text"].as_str().unwrap();
-        assert!(first.contains("[Space 身份与协作规则]"), "{first}");
+        assert!(
+            first.contains("[Space identity and collaboration rules]"),
+            "{first}"
+        );
         assert!(first.contains("[PASS]"), "{first}");
         assert!(
             first.contains("~/.dimo/skills/dimo-bot/SKILL.md"),
@@ -963,8 +1166,25 @@ mod tests {
             "{first}"
         );
         assert!(first.contains("请分析登录"), "{first}");
-        assert!(!first.contains("空间内成员"), "{first}");
-        assert!(!second.contains("[Space 身份与协作规则]"), "{second}");
+        assert!(!first.contains("Space members:"), "{first}");
+        let zh = compose_space_delivery_prompt(
+            UiLocale::ZhCn,
+            &pool,
+            a,
+            &space,
+            1,
+            &json!({"sender": "你", "to": ["小A"]}),
+            "请分析登录",
+            "请分析登录",
+        )
+        .await
+        .unwrap();
+        assert!(zh.contains("[Space 身份与协作规则]"), "{zh}");
+        assert!(!zh.contains("空间内成员"), "{zh}");
+        assert!(
+            !second.contains("[Space identity and collaboration rules]"),
+            "{second}"
+        );
         assert!(!second.contains("list_space_members"), "{second}");
         assert!(
             second.contains("[Group chat \"评审工作\" · from Person"),
@@ -1003,7 +1223,7 @@ mod tests {
             let payload: Value = serde_json::from_str(&texts[i]).unwrap();
             payload["text"].as_str().unwrap().to_string()
         };
-        let has_rules = |text: &str| text.contains("[Space 身份与协作规则]");
+        let has_rules = |text: &str| text.contains("[Space identity and collaboration rules]");
         assert!(has_rules(&text_at(0)), "{}", text_at(0));
         assert!(!has_rules(&text_at(1)), "{}", text_at(1));
         assert!(
@@ -1060,19 +1280,19 @@ mod tests {
 
     #[test]
     fn bot_bootstrap_prompt_matches_concise_ds_bot_templates_and_strips_wrapper_in_envelope() {
-        let master = build_bot_bootstrap_prompt(None, true);
+        let master = build_bot_bootstrap_prompt(UiLocale::ZhCn, None, true);
         assert_eq!(
             strip_private_bootstrap_tags(&master),
             "你刚被设为用户的总管 Bot。请用一两句简短的话向用户打个招呼：说明你会帮用户统筹管理 Bot 团队，有需要决策的事都可以找你；再用一个简短的问题询问最想先让团队帮什么忙。\n如果人设另有说明，以人设为准。"
         );
 
-        let bot_created = build_bot_bootstrap_prompt(Some("Lander"), false);
+        let bot_created = build_bot_bootstrap_prompt(UiLocale::ZhCn, Some("Lander"), false);
         assert_eq!(
             strip_private_bootstrap_tags(&bot_created),
             "Lander 刚为用户创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问从哪里开始，保持简短。\n如果人设另有说明，以人设为准。"
         );
 
-        let user_created = build_bot_bootstrap_prompt(Some("你"), false);
+        let user_created = build_bot_bootstrap_prompt(UiLocale::ZhCn, Some("你"), false);
         assert_eq!(
             strip_private_bootstrap_tags(&user_created),
             "用户刚创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问接下来重点做什么。\n如果人设另有说明，以人设为准。"
@@ -1132,7 +1352,7 @@ mod tests {
         let payload: Value = serde_json::from_str(texts.last().unwrap()).unwrap();
         let text = payload["text"].as_str().unwrap();
 
-        assert!(text.contains("[成员记忆]"), "{text}");
+        assert!(text.contains("[Member memory]"), "{text}");
         assert!(
             text.contains("登录接口采用 JWT 双 Token 刷新机制"),
             "{text}"

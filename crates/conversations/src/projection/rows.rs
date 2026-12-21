@@ -30,20 +30,21 @@ impl ProjectionFold {
             sequence = record.sequence,
             "conversation event not renderable by this build; showing placeholder row"
         );
+        let locale = crate::UiLocale::current();
         let notice = if record.event_version > CURRENT_EVENT_VERSION {
             ConversationSessionNotice {
-                        title: "此会话包含较新版本的记录".into(),
-                        message: Some(
-                            "当前版本暂时无法显示其中一条记录，其余会话内容不受影响。更新 Dimo 后可再次查看。"
-                                .into(),
-                        ),
-                        severity: "warning".into(),
-                        ..Default::default()
-                    }
+                title: locale.pick("This conversation includes a record from a newer version", "此会话包含较新版本的记录").into(),
+                message: Some(
+                    locale.pick("This version can’t display one record. The rest of the conversation is unaffected. Update Dimo to view it.", "当前版本暂时无法显示其中一条记录，其余会话内容不受影响。更新 Dimo 后可再次查看。")
+                        .into(),
+                ),
+                severity: "warning".into(),
+                ..Default::default()
+            }
         } else {
             ConversationSessionNotice {
-                title: "部分会话记录无法显示".into(),
-                message: Some("Dimo 无法读取其中一条历史记录，其余会话内容不受影响。".into()),
+                title: locale.pick("Some conversation history cannot be displayed", "部分会话记录无法显示").into(),
+                message: Some(locale.pick("Dimo couldn’t read one record. The rest of the conversation is unaffected.", "Dimo 无法读取其中一条历史记录，其余会话内容不受影响。").into()),
                 severity: "warning".into(),
                 ..Default::default()
             }
@@ -315,11 +316,12 @@ impl ProjectionFold {
             ConversationEvent::AgentBindingLoadFailed { reason } => {
                 // Reload path must read the same as the live path: a legible,
                 // code-aware notice — not a raw debug blob.
+                let locale = crate::UiLocale::current();
                 let notice = match reason {
                     SessionLoadFailureReason::ResourceNotFound => ConversationSessionNotice {
-                        title: "代理会话已过期".into(),
+                        title: locale.pick("Agent session expired", "代理会话已过期").into(),
                         message: Some(
-                            "代理侧已不存在该会话。可见历史仍在，但 Agent 隐藏上下文已丢失。确认重新绑定后才能继续。"
+                            locale.pick("The agent no longer has this session. Visible history remains, but the agent’s hidden context is lost. Confirm the rebind to continue.", "代理侧已不存在该会话。可见历史仍在，但 Agent 隐藏上下文已丢失。确认重新绑定后才能继续。")
                                 .into(),
                         ),
                         severity: "warning".into(),
@@ -327,16 +329,16 @@ impl ProjectionFold {
                     },
                     SessionLoadFailureReason::AuthenticationRequired { message } => {
                         ConversationSessionNotice {
-                            title: "需要重新认证".into(),
+                            title: locale.pick("Authentication required", "需要重新认证").into(),
                             message: Some(message),
                             severity: "error".into(),
                             ..Default::default()
                         }
                     }
                     SessionLoadFailureReason::Unsupported => ConversationSessionNotice {
-                        title: "代理不支持会话恢复".into(),
+                        title: locale.pick("Agent can't resume sessions", "代理不支持会话恢复").into(),
                         message: Some(
-                            "该代理无法恢复原会话。确认重新绑定后将冷启动，不会保留 Agent 侧上下文。"
+                            locale.pick("This agent can’t resume the previous session. Rebinding starts a new session without the agent’s previous context.", "该代理无法恢复原会话。确认重新绑定后将冷启动，不会保留 Agent 侧上下文。")
                                 .into(),
                         ),
                         severity: "warning".into(),
@@ -344,44 +346,45 @@ impl ProjectionFold {
                     },
                     SessionLoadFailureReason::SessionArchived { recovery_command } => {
                         ConversationSessionNotice {
-                            title: "代理会话已归档".into(),
+                            title: locale.pick("Agent session archived", "代理会话已归档").into(),
                             message: Some(match &recovery_command {
-                                Some(command) => format!("运行 `{command}` 后重新加载。"),
-                                None => "会话已归档。重新加载或新建对话。".into(),
+                                Some(command) => match locale {
+                                    crate::UiLocale::En => format!("Run `{command}`, then reload."),
+                                    crate::UiLocale::ZhCn => format!("运行 `{command}` 后重新加载。"),
+                                },
+                                None => locale.pick("The session is archived. Reload it or start a new conversation.", "会话已归档。重新加载或新建对话。").into(),
                             }),
                             severity: "warning".into(),
                             action: recovery_command.map(|command| {
                                 agents::conversation::ConversationNoticeAction::CopyCommand {
                                     command,
-                                    label: "复制恢复命令".into(),
+                                    label: locale.pick("Copy recovery command", "复制恢复命令").into(),
                                 }
                             }),
                             ..Default::default()
                         }
                     }
                     SessionLoadFailureReason::SessionBusy => ConversationSessionNotice {
-                        title: "代理会话正被占用".into(),
+                        title: locale.pick("Agent session in use", "代理会话正被占用").into(),
                         message: Some(
-                            "关闭占用该会话的窗口后重新加载。不要新建会话，否则会丢掉唯一指针。"
+                            locale.pick("Close the window using this session, then reload. Starting a new session would lose the only link to this one.", "关闭占用该会话的窗口后重新加载。不要新建会话，否则会丢掉唯一指针。")
                                 .into(),
                         ),
                         severity: "warning".into(),
                         ..Default::default()
                     },
                     SessionLoadFailureReason::SessionUnavailable => ConversationSessionNotice {
-                        title: "代理会话不可用".into(),
+                        title: locale.pick("Agent session unavailable", "代理会话不可用").into(),
                         message: Some(
-                            "代理侧会话已结束或不存在。可见历史仍在，但 Agent 隐藏上下文已丢失。"
+                            locale.pick("The agent session ended or no longer exists. Visible history remains, but the agent’s hidden context is lost.", "代理侧会话已结束或不存在。可见历史仍在，但 Agent 隐藏上下文已丢失。")
                                 .into(),
                         ),
                         severity: "warning".into(),
                         ..Default::default()
                     },
                     SessionLoadFailureReason::Other { message } => ConversationSessionNotice {
-                        title: "加载代理会话失败".into(),
-                        message: Some(format!(
-                            "{message} 确认重新绑定后将冷启动，不会保留 Agent 侧上下文。"
-                        )),
+                        title: locale.pick("Couldn't load Agent session", "加载代理会话失败").into(),
+                        message: Some(format!("{message} {}", locale.pick("Rebinding starts a new session without the agent’s previous context.", "确认重新绑定后将冷启动，不会保留 Agent 侧上下文。"))),
                         severity: "warning".into(),
                         ..Default::default()
                     },
@@ -445,7 +448,9 @@ impl ProjectionFold {
                         AGENT_CONNECTION_RECOVERING_NOTICE_ROW_ID,
                         record.sequence,
                         ConversationSessionNotice {
-                            title: "正在连接 Agent…".into(),
+                            title: crate::UiLocale::current()
+                                .pick("Connecting to agent…", "正在连接 Agent…")
+                                .into(),
                             message: None,
                             severity: "info".into(),
                             ..Default::default()
@@ -528,12 +533,13 @@ impl ProjectionFold {
                             row_id: AGENT_BINDING_LOAD_FAILURE_NOTICE_ROW_ID.into(),
                             revision: record.sequence,
                         });
+                        let locale = crate::UiLocale::current();
                         let message = if continues_from.as_ref().is_some_and(|sid| !sid.is_empty())
                         {
-                            "可见历史已链接到上一线程。后续消息走新的 Agent 线程，不会混入其他会话。"
+                            locale.pick("Visible history links to the previous thread. New messages go to a separate agent thread and won’t mix with other sessions.", "可见历史已链接到上一线程。后续消息走新的 Agent 线程，不会混入其他会话。")
                                 .into()
                         } else {
-                            "可见历史仍在，但 Agent 隐藏上下文已丢失。后续消息从新的冷启动会话继续。"
+                            locale.pick("Visible history remains, but the agent’s hidden context is lost. New messages will start a fresh session.", "可见历史仍在，但 Agent 隐藏上下文已丢失。后续消息从新的冷启动会话继续。")
                                 .into()
                         };
                         side_rows.push(TimelineRow {
@@ -541,7 +547,9 @@ impl ProjectionFold {
                             revision: record.sequence,
                             row: ConversationTimelineRow::SessionNotice {
                                 notice: ConversationSessionNotice {
-                                    title: "Agent 会话已重新绑定".into(),
+                                    title: locale
+                                        .pick("Agent session rebound", "Agent 会话已重新绑定")
+                                        .into(),
                                     message: Some(message),
                                     severity: "warning".into(),
                                     ..Default::default()
@@ -626,7 +634,10 @@ impl ProjectionFold {
                         AGENT_CONNECTION_RECOVERING_NOTICE_ROW_ID,
                         record.sequence,
                         ConversationSessionNotice {
-                            title: format!("会话加载异常，正在重连 {attempt}/{max} 次…"),
+                            title: utils::ui_text!(
+                                "Session load failed. Reconnecting {attempt}/{max}…",
+                                "会话加载异常，正在重连 {attempt}/{max} 次…"
+                            ),
                             message: None,
                             severity: "warning".into(),
                             ..Default::default()
@@ -654,7 +665,9 @@ impl ProjectionFold {
                         AGENT_SESSION_CONNECT_ERROR_NOTICE_ROW_ID,
                         record.sequence,
                         ConversationSessionNotice {
-                            title: "会话出错".into(),
+                            title: crate::UiLocale::current()
+                                .pick("Agent connection error", "会话出错")
+                                .into(),
                             message: Some(message),
                             severity: "error".into(),
                             ..Default::default()
@@ -1015,9 +1028,11 @@ fn agent_handoff_notice(
         row_id: row_id.clone(),
         notice: Box::new(ConversationSessionNotice {
             title: if handoff_kind == "fork" {
-                "Fork交接".into()
+                crate::UiLocale::current()
+                    .pick("Fork handoff", "Fork交接")
+                    .into()
             } else {
-                "交接".into()
+                crate::UiLocale::current().pick("Handoff", "交接").into()
             },
             message: Some(structured.to_string()),
             severity: "info".into(),
@@ -1052,7 +1067,8 @@ fn host_note_notice(
         .and_then(|value| value.get("title"))
         .and_then(serde_json::Value::as_str)
         .filter(|title| !title.trim().is_empty())
-        .unwrap_or("人设");
+        .filter(|title| !matches!(*title, "人设" | "Persona"))
+        .unwrap_or_else(|| crate::UiLocale::current().pick("Persona", "人设"));
     let announcement_id = payload
         .and_then(|value| {
             value
@@ -1090,7 +1106,9 @@ fn diagnostic_session_notice(
         .unwrap_or(label);
     match kind {
         "session_config_override_skipped" => Some(ConversationSessionNotice {
-            title: "会话配置未应用".into(),
+            title: crate::UiLocale::current()
+                .pick("Some session settings weren't applied", "会话配置未应用")
+                .into(),
             message: payload.and_then(skipped_override_message),
             severity: "warning".into(),
             ..Default::default()
@@ -1107,7 +1125,9 @@ fn diagnostic_session_notice(
         | "prompt_cancel_requested"
         | agents::CROSS_DIRECTORY_SANDBOX_BLOCKED_KIND => None,
         _ => Some(ConversationSessionNotice {
-            title: "未识别的会话更新".into(),
+            title: crate::UiLocale::current()
+                .pick("Unrecognized session update", "未识别的会话更新")
+                .into(),
             message: Some(label.to_string()),
             severity: "info".into(),
             ..Default::default()

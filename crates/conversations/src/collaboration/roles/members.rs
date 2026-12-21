@@ -2,6 +2,7 @@ use db::models::collaboration_identity::{self as identity};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, SqlitePool};
+use utils::ui_locale::UiLocale;
 use uuid::Uuid;
 
 use super::*;
@@ -146,26 +147,35 @@ pub fn member_activity_limit() -> usize {
 /// Member identity block plus the member's memory (recent cross-thread
 /// activity and the facts most relevant to `query`, privacy-filtered).
 pub async fn member_space_context_text_for(
+    locale: UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
     query: Option<&str>,
 ) -> Result<Option<String>, CollaborationError> {
-    let identity_block = member_identity_context_text(pool, conversation_id).await?;
+    let identity_block = member_identity_context_text(locale, pool, conversation_id).await?;
     let limit = member_activity_limit();
     let memory = if limit == 0 {
         None
     } else {
-        crate::member_memory::memory_context_text(pool, conversation_id, query, limit).await?
+        crate::member_memory::memory_context_text(locale, pool, conversation_id, query, limit)
+            .await?
     };
     Ok(match (identity_block, memory) {
         (Some(block), Some(memory)) => Some(format!("{block}\n\n{memory}")),
         (Some(block), None) => Some(block),
-        (None, Some(memory)) => Some(format!("[协作空间成员身份]\n{memory}")),
+        (None, Some(memory)) => Some(format!(
+            "{}\n{memory}",
+            locale.pick(
+                "[Collaboration space member identity]",
+                "[协作空间成员身份]"
+            )
+        )),
         (None, None) => None,
     })
 }
 
 pub(crate) async fn member_identity_context_text(
+    locale: UiLocale,
     pool: &SqlitePool,
     conversation_id: Uuid,
 ) -> Result<Option<String>, CollaborationError> {
@@ -253,9 +263,9 @@ pub(crate) async fn member_identity_context_text(
 
     let is_supervisor = is_caller_workspace_supervisor(pool, conversation_id).await?;
     let supervisor_line = if is_supervisor {
-        "- 协作权限身份：你是当前工作区的 **主管（总管）**。你可以调用 `manage_bot(list_agents/create/update/delete/interrupt)` 查询可用 Agent/模式/模型/思考等级列表并管理全区 Bot（含配置或切换 `agent_id`、`mode_id`、`model`、`thinking_level` / `effort` 与 `persona_prompt`），调用 `manage_group(create/rename/delete/add_bot/remove_bot/set_lead)` 组建和治理群组，并通过 `post_space_message` 跨会话协同（删除 Bot 或解散群组前必须先 `request_approval`）。"
+        locale.pick("- Permissions: You are the workspace **supervisor**. Use `manage_bot(list_agents/create/update/delete/interrupt)` to check agents, modes, models and thinking levels and manage all Bots, including `agent_id`, `mode_id`, `model`, `thinking_level` / `effort` and `persona_prompt`. Use `manage_group(create/rename/delete/add_bot/remove_bot/set_lead)` to create and manage groups and `post_space_message` to coordinate across sessions. Always call `request_approval` before deleting a Bot or disbanding a group.", "- 协作权限身份：你是当前工作区的 **主管（总管）**。你可以调用 `manage_bot(list_agents/create/update/delete/interrupt)` 查询可用 Agent/模式/模型/思考等级列表并管理全区 Bot（含配置或切换 `agent_id`、`mode_id`、`model`、`thinking_level` / `effort` 与 `persona_prompt`），调用 `manage_group(create/rename/delete/add_bot/remove_bot/set_lead)` 组建和治理群组，并通过 `post_space_message` 跨会话协同（删除 Bot 或解散群组前必须先 `request_approval`）。")
     } else {
-        "- 协作权限身份：普通成员（创建/删除 Bot、修改其他 Bot 或变更模型/思考等级/人设配置、创建/解散群组等高危或全局管理操作仅限主管调用；需要时先调 `list_spaces` 查看 `supervisor_nickname` 并联系主管或 Person）。"
+        locale.pick("- Permissions: You are a regular member. Only the supervisor can perform high-risk or workspace-wide actions such as creating or deleting Bots, editing others, changing models, thinking levels or personas, or creating or disbanding groups. When needed, check `supervisor_nickname` with `list_spaces` first and contact the supervisor or Person.", "- 协作权限身份：普通成员（创建/删除 Bot、修改其他 Bot 或变更模型/思考等级/人设配置、创建/解散群组等高危或全局管理操作仅限主管调用；需要时先调 `list_spaces` 查看 `supervisor_nickname` 并联系主管或 Person）。")
     };
 
     if group_memberships.is_empty() {
@@ -276,15 +286,32 @@ pub(crate) async fn member_identity_context_text(
                 let team = team_opt.as_deref().map(str::trim).filter(|s| !s.is_empty());
                 let sum = summary.trim();
                 match (team, !sum.is_empty()) {
-                    (Some(t), true) => format!("所属团队：{t}；职责简介：{sum}"),
-                    (Some(t), false) => format!("所属团队：{t}"),
+                    (Some(t), true) => format!(
+                        "{}{t}{}{sum}",
+                        locale.pick("Team: ", "所属团队："),
+                        locale.pick(". Responsibilities: ", "；职责简介：")
+                    ),
+                    (Some(t), false) => format!("{}{t}", locale.pick("Team: ", "所属团队：")),
                     (None, true) => sum.to_string(),
-                    (None, false) => "一对一私聊助手".to_string(),
+                    (None, false) => locale
+                        .pick("Private chat assistant", "一对一私聊助手")
+                        .to_string(),
                 }
             }
-            None => "一对一私聊助手".to_string(),
+            None => locale
+                .pick("Private chat assistant", "一对一私聊助手")
+                .to_string(),
         };
 
+        if locale == UiLocale::En {
+            return Ok(Some(format!(
+                "[Collaboration space direct chat identity]\n\
+                 - Your nickname: {my_nickname} (conversation_id: {conversation_id}, thread_id: {thread_label})\n\
+                 - Role: {role_desc}\n\
+                 {supervisor_line}\n\
+                 - This is a private chat (space_id: \"{thread_label}\"). Your final plain text goes directly to Person. Do not call `post_space_message` for this reply. Use `ask_user_question` to ask Person a question here and wait for an answer. The chat history is already in this session, so you don’t need `read_space_messages`. Use file tools for shared files in `~/.dimo/spaces/{thread_label}/collection/`. Use `memory_search` / `memory_write` to retrieve or record memories across sessions."
+            )));
+        }
         return Ok(Some(format!(
             "[协作空间私聊身份]\n\
              - 你的昵称：{my_nickname} (conversation_id: {conversation_id}, thread_id: {thread_label})\n\
@@ -322,17 +349,30 @@ pub(crate) async fn member_identity_context_text(
     for (space_id, my_nickname) in group_memberships {
         let space_name = space_names.remove(&space_id).unwrap_or_else(|| {
             if parse_unassigned_space_id(&space_id).is_some() {
-                "未定空间".to_string()
+                locale.pick("Unassigned space", "未定空间").to_string()
             } else {
                 space_id.clone()
             }
         });
+        if locale == UiLocale::En {
+            sections.push(format!(
+                "- Collaboration space: {space_name} (space_id: {space_id})\n  Your nickname: {my_nickname} (conversation_id: {conversation_id})\n  For the roster, call `list_spaces` (`space_id`). For earlier history, call `read_space_messages` (`space_id`, `since_seq`, `limit`)."
+            ));
+            continue;
+        }
         sections.push(format!(
             "- 所属协作空间：{space_name} (space_id: {space_id})\n  你的成员昵称：{my_nickname} (conversation_id: {conversation_id})\n  需要成员名单时调用 `list_spaces`（`space_id`）；需要更早历史时调用 `read_space_messages`（`space_id`、`since_seq`、`limit`）"
         ));
     }
 
-    let rules = format_collaboration_space_rules(None);
+    let rules = format_collaboration_space_rules(locale, None);
+    if locale == UiLocale::En {
+        return Ok(Some(format!(
+            "[Collaboration space member identity]\n{}\n{supervisor_line}\n- Multi-agent MCP tools: {}\n{rules}",
+            sections.join("\n"),
+            crate::collaboration::prompt::TOOLS_SUMMARY_EN
+        )));
+    }
     Ok(Some(format!(
         "[协作空间成员身份]\n\
          {}\n\
@@ -406,6 +446,7 @@ pub async fn list_collaboration_spaces_for_caller(
     let supervisor_direct_thread_id = supervisor
         .as_ref()
         .map(|(id, _)| identity::direct_thread_id(id));
+    let locale = UiLocale::current();
     let capabilities = json!({
         "manage_group": {
             "available_in_session": is_space_session,
@@ -418,7 +459,7 @@ pub async fn list_collaboration_spaces_for_caller(
                 "allowed"
             },
             "supervisor_only_actions": ["create", "delete"],
-            "ui_path": "协作空间 → ＋ → 创建群聊",
+            "ui_path": locale.pick("Spaces → + → Create group chat", "协作空间 → ＋ → 创建群聊"),
         },
         "manage_bot": {
             "available_in_session": true,
@@ -429,7 +470,7 @@ pub async fn list_collaboration_spaces_for_caller(
                 "role_restricted"
             },
             "supervisor_only_in_space": ["create", "update", "delete", "interrupt"],
-            "ui_path": "协作空间 → ＋ → 创建助手",
+            "ui_path": locale.pick("Spaces → + → Create assistant", "协作空间 → ＋ → 创建助手"),
         },
     });
     let mut overview = json!({
@@ -454,6 +495,7 @@ pub async fn list_space_members_detailed(
     caller_id: Uuid,
     space_id: &str,
 ) -> Result<Value, CollaborationError> {
+    let locale = UiLocale::current();
     let space_row = load_space_or_unassigned(pool, space_id).await?;
     let space_name = sqlx::query_scalar::<_, String>(
         "SELECT name FROM collaboration_spaces WHERE id = ? LIMIT 1",
@@ -464,7 +506,7 @@ pub async fn list_space_members_detailed(
     .map_err(db)?
     .unwrap_or_else(|| {
         if parse_unassigned_space_id(space_id).is_some() {
-            "未定空间".to_string()
+            locale.pick("Unassigned space", "未定空间").to_string()
         } else {
             space_id.to_string()
         }
@@ -590,12 +632,19 @@ pub async fn list_space_members_detailed(
         "lead_member_id": lead_member_id,
         "lead_nickname": lead_nickname,
         "members": members_json,
-        "user_recipient": {
-            "nickname": "User",
-            "aliases": ["@User", "@Person", "@你", "@用户"],
-            "usage": "当前 Space 对 Person 直接写正文。跨 Space 时在 post_space_message 的 to 中传入 \"User\" 或 \"Person\"。只有点名其他 Bot 时才以 @昵称 开头"
-        }
+        "user_recipient": user_recipient(locale)
     }))
+}
+
+fn user_recipient(locale: UiLocale) -> Value {
+    json!({
+        "nickname": "User",
+        "aliases": locale.pick(&["@User", "@Person"][..], &["@User", "@Person", "@你", "@用户"][..]),
+        "usage": locale.pick(
+            "Write directly to Person in this Space. Across Spaces, pass \"User\" or \"Person\" in the to field of post_space_message. Start with @nickname only when addressing another Bot.",
+            "当前 Space 对 Person 直接写正文。跨 Space 时在 post_space_message 的 to 中传入 \"User\" 或 \"Person\"。只有点名其他 Bot 时才以 @昵称 开头"
+        )
+    })
 }
 
 fn annotate_lead_bot(members: &mut Value) {
@@ -668,11 +717,7 @@ pub async fn list_spaces_for_caller(
                     "lead_member_id": Value::Null,
                     "lead_nickname": Value::Null,
                     "members": members,
-                    "user_recipient": {
-                        "nickname": "User",
-                        "aliases": ["@User", "@Person", "@你", "@用户"],
-                        "usage": "当前 Space 对 Person 直接写正文。跨 Space 时在 post_space_message 的 to 中传入 \"User\" 或 \"Person\"。只有点名其他 Bot 时才以 @昵称 开头"
-                    }
+                    "user_recipient": user_recipient(UiLocale::current())
                 }));
             }
         }

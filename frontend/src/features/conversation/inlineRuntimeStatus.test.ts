@@ -101,32 +101,35 @@ describe('deriveInlineStreamRuntimeStatus', () => {
     });
   });
 
-  it('collapses connecting flag, reconnect notice, and connection status into one stream entry during an active user turn', () => {
-    const genericReconnect: ConversationSessionNotice = {
-      title: '正在连接 Agent…',
-      message: null,
-      severity: 'info',
-    };
-    const res = deriveInlineStreamRuntimeStatus({
-      connecting: true,
-      connection: readyConnection({ status: 'recovering', bound: false }),
-      request: requestStatus('waiting_agent'),
-      reconnectNotice: genericReconnect,
-      hasUserMessage: true,
-      isTurnInFlight: true,
-      hasStreamingAssistantRow: true,
-      hasStreamingAssistantContent: false,
-    });
+  it.each(['正在连接 Agent…', 'Connecting to agent…'])(
+    'collapses %s, connecting flag, reconnect notice, and connection status into one stream entry during an active user turn',
+    (title) => {
+      const genericReconnect: ConversationSessionNotice = {
+        title,
+        message: null,
+        severity: 'info',
+      };
+      const res = deriveInlineStreamRuntimeStatus({
+        connecting: true,
+        connection: readyConnection({ status: 'recovering', bound: false }),
+        request: requestStatus('waiting_agent'),
+        reconnectNotice: genericReconnect,
+        hasUserMessage: true,
+        isTurnInFlight: true,
+        hasStreamingAssistantRow: true,
+        hasStreamingAssistantContent: false,
+      });
 
-    expect(res.placement).toBe('stream');
-    expect(res.status?.kind).toBe('connection');
-    expect(res.status?.notice.connection_status?.status).toBe('recovering');
-    expect(res.status?.titleOverride).toBeNull();
-    expect(res.status?.canCancel).toBe(true);
-    expect(res.isConnectionRecovering).toBe(true);
-    expect(res.suppressLiveTurnStatsStatus).toBe(true);
-    expect(res.suppressAssistantStreamingStatus).toBe(true);
-  });
+      expect(res.placement).toBe('stream');
+      expect(res.status?.kind).toBe('connection');
+      expect(res.status?.notice.connection_status?.status).toBe('recovering');
+      expect(res.status?.titleOverride).toBeNull();
+      expect(res.status?.canCancel).toBe(true);
+      expect(res.isConnectionRecovering).toBe(true);
+      expect(res.suppressLiveTurnStatsStatus).toBe(true);
+      expect(res.suppressAssistantStreamingStatus).toBe(true);
+    }
+  );
 
   it('routes pre-send connection status to composer placement instead of the message stream', () => {
     const res = deriveInlineStreamRuntimeStatus({

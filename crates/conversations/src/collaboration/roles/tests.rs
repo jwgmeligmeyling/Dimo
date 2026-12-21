@@ -204,7 +204,11 @@ async fn create_from_role_snapshots_persona() {
     .unwrap();
     assert_eq!(stored_prompt, "只评论 diff，不改文件");
     assert_eq!(
-        prefix_persona_prompt(&stored_prompt, "请评审当前 diff"),
+        prefix_persona_prompt(
+            utils::ui_locale::UiLocale::ZhCn,
+            &stored_prompt,
+            "请评审当前 diff"
+        ),
         "人设\n只评论 diff，不改文件\n\n请评审当前 diff"
     );
 }
@@ -927,7 +931,7 @@ async fn list_space_views_expose_space_lead_nickname() {
     );
     assert_eq!(
         spaces_view["capabilities"]["manage_group"]["ui_path"],
-        "协作空间 → ＋ → 创建群聊"
+        "Spaces → + → Create group chat"
     );
     let space_item = spaces_view["spaces"]
         .as_array()
@@ -945,11 +949,11 @@ async fn list_space_views_expose_space_lead_nickname() {
         .expect("小B in space overview");
     assert_eq!(listed_b["is_lead"], true);
 
-    let err = require_workspace_supervisor(&pool, a, "create groups")
+    let err = require_workspace_supervisor(&pool, a, ("create groups", "创建群组"))
         .await
         .unwrap_err();
     assert_eq!(err.code, "forbidden");
-    assert!(err.message.contains("协作空间 → ＋"), "{}", err.message);
+    assert!(err.message.contains("Spaces → +"), "{}", err.message);
 }
 
 #[tokio::test]
@@ -1093,10 +1097,15 @@ async fn member_memory_crosses_groups_but_private_chat_never_reaches_a_group() {
     .unwrap();
 
     // Acceptance: asked in group 2 what it did in group 1.
-    let context = persona_prompt_text_for_turn(&pool, b_in_group2, Some("你在群1做了什么？"))
-        .await
-        .unwrap()
-        .unwrap();
+    let context = persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        b_in_group2,
+        Some("你在群1做了什么？"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(context.contains("[成员记忆]"));
     assert!(
         context.contains("把登录接口的分页 bug 修好了。还补了两条回归测试。"),
@@ -1116,18 +1125,28 @@ async fn member_memory_crosses_groups_but_private_chat_never_reaches_a_group() {
         !context.contains("page_size"),
         "group-1 thread fact stays in group 1"
     );
-    let pnpm = persona_prompt_text_for_turn(&pool, b_in_group2, Some("用 pnpm 还是 npm"))
-        .await
-        .unwrap()
-        .unwrap();
+    let pnpm = persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        b_in_group2,
+        Some("用 pnpm 还是 npm"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(
         pnpm.contains("项目统一使用 pnpm"),
         "global fact is retrieved by relevance"
     );
-    let in_group1 = persona_prompt_text_for_turn(&pool, b, Some("分页参数 page_size"))
-        .await
-        .unwrap()
-        .unwrap();
+    let in_group1 = persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        b,
+        Some("分页参数 page_size"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(in_group1.contains("page_size"));
     assert!(!in_group1.contains("工资单") && !in_group1.contains("生日"));
     // Tools are scoped the same way.
@@ -1137,10 +1156,15 @@ async fn member_memory_crosses_groups_but_private_chat_never_reaches_a_group() {
     assert_eq!(found["facts"].as_array().unwrap().len(), 0);
     assert_eq!(found["activity"].as_array().unwrap().len(), 0);
     // In the private chat itself everything is available.
-    let private = persona_prompt_text_for_turn(&pool, private_conv, Some("生日"))
-        .await
-        .unwrap()
-        .unwrap();
+    let private = persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        private_conv,
+        Some("生日"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(private.contains("工资单") && private.contains("生日") && private.contains("分页 bug"));
     // Host view lists everything; group view filters.
     assert_eq!(
@@ -1619,8 +1643,18 @@ async fn direct_chat_identity_context_and_defensive_list_messages() {
     assert_eq!(avatar.as_deref(), Some("bot-1"));
     assert_eq!(color.as_deref(), Some("#ff5500"));
 
+    let english = persona_prompt_text(&pool, dm_conv).await.unwrap().unwrap();
+    assert!(english.contains("[Collaboration space direct chat identity]"));
+    assert!(english.contains("This is a private chat"));
+    assert!(english.contains("ask_user_question"));
+    assert!(!english.contains("[协作空间私聊身份]"));
+
     // Direct chat context injects [协作空间私聊身份] and uses implicit speak
-    let dm_context = persona_prompt_text(&pool, dm_conv).await.unwrap().unwrap();
+    let dm_context =
+        persona_prompt_text_for_turn(utils::ui_locale::UiLocale::ZhCn, &pool, dm_conv, None)
+            .await
+            .unwrap()
+            .unwrap();
     assert!(dm_context.contains("[协作空间私聊身份]"), "{dm_context}");
     assert!(dm_context.contains("私聊助手"), "{dm_context}");
     assert!(dm_context.contains("一对一私聊"), "{dm_context}");
@@ -1640,7 +1674,7 @@ async fn direct_chat_identity_context_and_defensive_list_messages() {
     );
     assert!(!dm_context.contains("[协作空间成员身份]"), "{dm_context}");
 
-    let prefixed = prefix_persona_prompt(&dm_context, "你好");
+    let prefixed = prefix_persona_prompt(utils::ui_locale::UiLocale::ZhCn, &dm_context, "你好");
     assert!(!prefixed.starts_with("人设\n[协作空间私聊身份]"));
 
     // Defensive check: calling list_space_messages on unassigned or direct returns friendly error
@@ -1651,13 +1685,18 @@ async fn direct_chat_identity_context_and_defensive_list_messages() {
             .await
             .unwrap_err();
         assert_eq!(err.code, "invalid_space_for_direct_chat");
-        assert!(err.message.contains("一对一私聊"), "{}", err.message);
+        assert!(err.message.contains("private chat"), "{}", err.message);
         assert!(
-            err.message.contains("read_space_messages") || err.message.contains("普通文本"),
+            err.message.contains("read_space_messages") || err.message.contains("plain text"),
             "{}",
             err.message
         );
-        assert!(!err.message.contains("以 `@User ` 开头"), "{}", err.message);
+        assert!(!err.message.contains("@User"));
+        let zh =
+            crate::collaboration::delivery::direct_chat_history_error(crate::UiLocale::ZhCn, sid);
+        assert!(zh.message.contains("一对一私聊"));
+        assert!(zh.message.contains("回复请直接输出普通文本"));
+        assert!(!zh.message.contains("以 `@User ` 开头"), "{}", zh.message);
     }
 
     // User adds a note to the direct assistant's collection (direct:<member_id>)
@@ -1981,9 +2020,14 @@ async fn ordinary_session_creates_space_and_adds_member_without_self_contaminati
     );
 
     // 2. persona_prompt_text_for_turn on orchestrator must NOT contain [协作空间成员身份]
-    let prompt = persona_prompt_text_for_turn(&pool, orchestrator, Some("你好"))
-        .await
-        .unwrap();
+    let prompt = persona_prompt_text_for_turn(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        orchestrator,
+        Some("你好"),
+    )
+    .await
+    .unwrap();
     assert!(
         prompt
             .as_deref()
@@ -2487,12 +2531,12 @@ async fn supervisor_lifecycle_and_permission_gating() {
         .await
         .unwrap()
         .unwrap();
-    assert!(master_prompt.contains("主管（总管）"), "{master_prompt}");
+    assert!(master_prompt.contains("**supervisor**"), "{master_prompt}");
     let worker_prompt = persona_prompt_text(&pool, worker_conv)
         .await
         .unwrap()
         .unwrap();
-    assert!(worker_prompt.contains("普通成员"), "{worker_prompt}");
+    assert!(worker_prompt.contains("regular member"), "{worker_prompt}");
 
     // 4. Non-supervisor bot cannot create or delete bots or delete group spaces
     let create_denied = create_space_member(

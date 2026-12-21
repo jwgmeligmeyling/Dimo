@@ -28,7 +28,9 @@ export function isResendColdStartNotice(
 ): boolean {
   return (
     rowId === AGENT_BINDING_REBIND_NOTICE_ROW_ID &&
-    notice.message === RESEND_COLD_START_NOTICE_MESSAGE
+    (notice.message === RESEND_COLD_START_NOTICE_MESSAGE ||
+      notice.message ===
+        'Visible history remains, but the agent’s hidden context is lost. New messages will start a fresh session.')
   );
 }
 

@@ -105,8 +105,14 @@ pub(crate) async fn write_member_session_config(
     .fetch_optional(pool)
     .await
     .map_err(db)?;
-    let (member_name, member_role_id) =
-        member_row.unwrap_or_else(|| ("成员".to_string(), None));
+    let (member_name, member_role_id) = member_row.unwrap_or_else(|| {
+        (
+            utils::ui_locale::UiLocale::current()
+                .pick("Member", "成员")
+                .to_string(),
+            None,
+        )
+    });
     let prompt_trimmed = non_empty(&config.persona_prompt);
 
     let direct_tid = identity::direct_thread_id(member_id);
@@ -868,7 +874,7 @@ pub(crate) async fn require_caller_thread(
     }
     Err(CollaborationError::new(
         "invalid_origin_space",
-        "请使用当前会话的 space_id，通过 to 联系其他助手或群；不要把 space_id 换成目标会话。",
+        utils::ui_locale::UiLocale::current().pick("Use the current session’s space_id and specify other assistants or groups in to. Do not substitute the target session’s space_id.", "请使用当前会话的 space_id，通过 to 联系其他助手或群；不要把 space_id 换成目标会话。"),
     ))
 }
 

@@ -247,6 +247,7 @@ impl HostCompanionFeatures {
                     "description": reason,
                 })
             };
+            let locale = conversations::UiLocale::current();
             self.runtime
                 .emit_external(
                     AgentConnectionId::from(connection_id),
@@ -267,19 +268,19 @@ impl HostCompanionFeatures {
                             options: vec![
                                 AgentPermissionOption {
                                     id: "allow_once".to_string(),
-                                    label: "允许一次".to_string(),
+                                    label: locale.pick("Allow once", "允许一次").to_string(),
                                     kind: AgentPermissionOptionKind::AllowOnce,
                                     description: None,
                                 },
                                 AgentPermissionOption {
                                     id: "allow_always".to_string(),
-                                    label: "始终允许".to_string(),
+                                    label: locale.pick("Always allow", "始终允许").to_string(),
                                     kind: AgentPermissionOptionKind::AllowAlways,
                                     description: None,
                                 },
                                 AgentPermissionOption {
                                     id: "deny".to_string(),
-                                    label: "拒绝".to_string(),
+                                    label: locale.pick("Deny", "拒绝").to_string(),
                                     kind: AgentPermissionOptionKind::RejectOnce,
                                     description: None,
                                 },
@@ -386,7 +387,7 @@ fn missing_arg(name: &str) -> collaboration::CollaborationError {
 async fn require_supervisor_if_space_session(
     pool: &SqlitePool,
     caller_id: Uuid,
-    action_label: &str,
+    action_label: (&str, &str),
 ) -> Result<(), collaboration::CollaborationError> {
     if collaboration::conversation_is_space_session(pool, caller_id)
         .await

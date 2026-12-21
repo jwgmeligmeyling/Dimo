@@ -27,6 +27,33 @@ impl MemoryReviewModel for MockReviewModel {
 }
 
 #[test]
+fn review_strips_both_languages_from_stored_deliveries() {
+    for (opening, missed) in [
+        (
+            "Persona\nReviewer\n\n[Space identity and collaboration rules]\nRules\n\n[Member memory]\nFact",
+            "[本轮新增群内消息]",
+        ),
+        (
+            "人设\nReviewer\n\n[Space 身份与协作规则]\nRules\n\n[成员记忆]\nFact",
+            "[New group messages this round]",
+        ),
+        (
+            "[Collaboration space direct chat identity]\nAda",
+            "[Group messages since your last reply]",
+        ),
+        ("[协作空间成员身份]\nAda", "[上次发言后的群内新消息]"),
+    ] {
+        for header in ["", "[Group chat · from Person]\n", "[Message from User]\n"] {
+            let text = format!("{opening}\n\n{header}Keep me\n\n{missed}\nIgnore me");
+            assert_eq!(
+                super::review::extract_last_user_delivery_body(&text),
+                "Keep me"
+            );
+        }
+    }
+}
+
+#[test]
 fn secret_guard_catches_api_keys_passwords_and_long_digits_without_false_positives() {
     assert_eq!(
         contains_secret_or_credential("项目统一使用 pnpm 管理依赖"),
@@ -160,6 +187,37 @@ async fn unified_space_memory_syncs_markdown_topics_journal_and_natural_language
         .await
         .unwrap();
     assert!(qa.reply.contains("Billing 标签"));
+
+    let updated = ask_space_memory(
+        &pool,
+        &space_id,
+        Some(&member_id),
+        &format!("Change #{fact_id} to Archive invoices"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        updated.reply,
+        format!("Updated memory #{fact_id}: Archive invoices")
+    );
+
+    // Without a number the words around " to " could match the wrong fact.
+    let ambiguous = ask_space_memory(
+        &pool,
+        &space_id,
+        Some(&member_id),
+        "Change Archive to Send reports to Bob",
+    )
+    .await
+    .unwrap();
+    assert!(ambiguous.changes.is_empty());
+    assert!(
+        ambiguous
+            .view
+            .facts
+            .iter()
+            .any(|f| f.content == "Archive invoices")
+    );
 }
 
 #[tokio::test]
@@ -1020,9 +1078,15 @@ async fn private_chat_facts_and_topics_never_leak_into_group_space() {
         "private topic must never appear in group SpaceMemoryView"
     );
 
-    let group_ctx = memory_context_text(&pool, group_conv, None, 10)
-        .await
-        .unwrap();
+    let group_ctx = memory_context_text(
+        utils::ui_locale::UiLocale::ZhCn,
+        &pool,
+        group_conv,
+        None,
+        10,
+    )
+    .await
+    .unwrap();
     if let Some(ctx_text) = group_ctx {
         assert!(!ctx_text.contains("个人晋升述职材料"));
         assert!(!ctx_text.contains("personal-notes"));

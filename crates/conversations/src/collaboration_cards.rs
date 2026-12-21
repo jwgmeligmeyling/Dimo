@@ -235,11 +235,13 @@ pub async fn post_card(
     let to = vec!["User".to_string()];
     let content = render_card(&id, input.kind, &input.payload);
     let summary = match input.kind {
-        CardKind::Ask => format!(
+        CardKind::Ask => utils::ui_text!(
+            "Question for you: {}",
             "问你：{}",
             input.payload["question"].as_str().unwrap_or("").trim()
         ),
-        CardKind::Approval => format!(
+        CardKind::Approval => utils::ui_text!(
+            "Approval requested: {}",
             "请求审批：{}",
             input.payload["action"].as_str().unwrap_or("").trim()
         ),
@@ -679,26 +681,37 @@ fn card_reply_text(card: &Card, resolution: &Value) -> Option<String> {
     match card.kind {
         CardKind::Ask => {
             let answer = resolution.get("answer").and_then(Value::as_str)?;
-            Some(format!("[回复问题 {}] {answer}", card.id))
+            Some(utils::ui_text!(
+                "[Answer to question {}] {answer}",
+                "[回复问题 {}] {answer}",
+                card.id
+            ))
         }
         CardKind::Approval => {
             let decision = resolution.get("decision").and_then(Value::as_str)?;
+            let locale = crate::UiLocale::current();
             let label = match decision {
-                "allow_once" => "允许一次",
+                "allow_once" => locale.pick("Allow once", "允许一次"),
                 // The grant is recorded on this card's thread only; there is
                 // no per-member grant, so a direct chat says "this chat".
-                "allow_always" if card.space_id.starts_with("direct:") => "此私聊始终允许",
-                "allow_always" => "本群始终允许",
-                _ => "拒绝",
+                "allow_always" if card.space_id.starts_with("direct:") => {
+                    locale.pick("Always allow in this chat", "此私聊始终允许")
+                }
+                "allow_always" => locale.pick("Always allow in this group", "本群始终允许"),
+                _ => locale.pick("Deny", "拒绝"),
             };
-            let mut text = format!("[审批 {}] {label}（{decision}）", card.id);
+            let mut text = match locale {
+                crate::UiLocale::En => format!("[Approval {}] {label} ({decision})", card.id),
+                crate::UiLocale::ZhCn => format!("[审批 {}] {label}（{decision}）", card.id),
+            };
             if let Some(note) = resolution
                 .get("note")
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|n| !n.is_empty())
             {
-                text.push_str(&format!("：{note}"));
+                text.push_str(locale.pick(": ", "："));
+                text.push_str(note);
             }
             Some(text)
         }

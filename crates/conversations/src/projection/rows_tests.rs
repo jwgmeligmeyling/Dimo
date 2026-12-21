@@ -519,7 +519,7 @@ async fn unknown_event_renders_placeholder_row_and_timeline_still_loads() {
         .iter()
         .filter_map(|row| match &row.row {
             ConversationTimelineRow::SessionNotice { notice }
-                if notice.title == "部分会话记录无法显示" =>
+                if notice.title == "Some conversation history cannot be displayed" =>
             {
                 Some(notice)
             }
@@ -529,7 +529,7 @@ async fn unknown_event_renders_placeholder_row_and_timeline_still_loads() {
     assert_eq!(placeholders.len(), 1, "exactly one placeholder row");
     assert_eq!(
         placeholders[0].message.as_deref(),
-        Some("Dimo 无法读取其中一条历史记录，其余会话内容不受影响。")
+        Some("Dimo couldn’t read one record. The rest of the conversation is unaffected.")
     );
 
     // The normal assistant text still folded through, proving the unknown event
@@ -1469,7 +1469,7 @@ async fn model_consistency_mismatch_raw_diagnostic_does_not_leak_session_notice(
             !timeline.rows.iter().any(|row| matches!(
                 &row.row,
                 ConversationTimelineRow::SessionNotice { notice }
-                    if notice.title.contains("未识别的会话更新") || notice.title.contains("model_consistency_mismatch")
+                    if notice.title.contains("Unrecognized session update") || notice.title.contains("model_consistency_mismatch")
             )),
             "legacy model_consistency_mismatch diagnostic must not surface raw notice"
         );
@@ -1576,7 +1576,7 @@ async fn agent_handoff_diagnostic_projects_inline_host_note_and_model_consistenc
     )
     .await;
 
-    // 1. `model_consistency_mismatch` raw diagnostic must NOT leak as "未识别的会话更新"
+    // 1. `model_consistency_mismatch` raw diagnostic must NOT leak as "Unrecognized session update"
     append_event(
         &pool,
         conversation_id,
@@ -1623,7 +1623,7 @@ async fn agent_handoff_diagnostic_projects_inline_host_note_and_model_consistenc
         !rows.iter().any(|row| matches!(
             &row.row,
             ConversationTimelineRow::SessionNotice { notice }
-                if notice.title.contains("未识别的会话更新")
+                if notice.title.contains("Unrecognized session update")
         )),
         "model_consistency_mismatch and agent_handoff must never leak as unrecognized session updates"
     );
@@ -1678,7 +1678,7 @@ async fn agent_handoff_diagnostic_projects_inline_host_note_and_model_consistenc
         "reverting to source agent before any new turn must delete the boundary handoff row"
     );
 
-    // 4. Same-agent fork handoff keeps the inline Fork交接 divider
+    // 4. Same-agent fork handoff keeps the inline Fork handoff divider
     append_event(
         &pool,
         conversation_id,
@@ -1707,7 +1707,7 @@ async fn agent_handoff_diagnostic_projects_inline_host_note_and_model_consistenc
         .expect("same-agent fork handoff notice must remain projected");
     match &fork_row.row {
         ConversationTimelineRow::SessionNotice { notice } => {
-            assert_eq!(notice.title, "Fork交接");
+            assert_eq!(notice.title, "Fork handoff");
             let parsed: serde_json::Value =
                 serde_json::from_str(notice.message.as_deref().unwrap_or("{}")).unwrap();
             assert_eq!(parsed["handoffKind"], "fork");

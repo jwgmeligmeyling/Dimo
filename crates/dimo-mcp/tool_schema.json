@@ -1389,7 +1389,7 @@
   },
   {
     "name": "post_space_message",
-    "description": "Post one message into a collaboration space and return immediately. For a regular reply in the current space, output ordinary assistant text; do not call this tool for that reply or for in-space progress. Call it only to deliver across spaces or to schedule a delayed post (delay_seconds). Keep space_id as this session. to is nicknames: a Bot name goes to that BotSpace; a Group name goes to that GroupSpace (body @BotName wakes those members; without @ the group log records it and no Bot is woken). \"User\" and \"Person\" both address the human. Never wait, poll, or resend. Rules (see dimo-bot SKILL.md): (1) When messaging User/Person, NEVER expose internal parameters (space_id, conversation_id, delayed_input_id, message_id, task_id, turn_id, seq, dimo:// URIs) in content; include such IDs only when messaging another agent member who needs them for cross-session tool calls. (2) Silent closure: do NOT call this tool to reply to pure acknowledgments ('收到', '已收到', '好的', '明白', '谢谢') or closed topics when no further reply is needed. (3) Do not restate facts, reasons, or relay chains another member already posted; only send incremental new information. (4) For disputes, layout/format decisions, or aggregated results, address the space lead first (list_spaces lead_nickname / lead_bot).",
+    "description": "Post one message into a collaboration space and return immediately. For a regular reply in the current space, output ordinary assistant text; do not call this tool for that reply or for in-space progress. Call it only to deliver across spaces or to schedule a delayed post (delay_seconds). Keep space_id as this session. to is nicknames: a Bot name goes to that BotSpace; a Group name goes to that GroupSpace (body @BotName wakes those members; without @ the group log records it and no Bot is woken). \"User\" and \"Person\" both address the human. Never wait, poll, or resend. Rules (see dimo-bot SKILL.md): (1) When messaging User/Person, NEVER expose internal parameters (space_id, conversation_id, delayed_input_id, message_id, task_id, turn_id, seq, dimo:// URIs) in content; include such IDs only when messaging another agent member who needs them for cross-session tool calls. (2) Silent closure: do NOT call this tool to reply to pure acknowledgments ('Got it', 'OK', 'Understood', 'Thanks') or closed topics when no further reply is needed. (3) Do not restate facts, reasons, or relay chains another member already posted; only send incremental new information. (4) For disputes, layout/format decisions, or aggregated results, address the space lead first (list_spaces lead_nickname / lead_bot).",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -1409,7 +1409,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Recipient nicknames. \"User\" and \"Person\" both address the human user. Broadcast requires \"所有人\" / @所有人."
+          "description": "Recipient nicknames. \"User\" and \"Person\" both address the human user. Broadcast requires \"everyone\" / @everyone."
         },
         "reply_to": {
           "type": "string",
@@ -1432,7 +1432,7 @@
   },
   {
     "name": "manage_bot",
-    "description": "Create, update, delete, interrupt a collaboration bot, or inspect available agent runtimes and options. Permission rules: action=list_agents is read-only and open to any bot; action=create, action=delete, and updating another bot or changing persona_prompt/mode_id/agent_id/model/thinking_level/config_values require the workspace supervisor (主管/总管) identity; ordinary bots can only call action=update to rename themselves. The supervisor bot itself cannot be deleted. action=list_agents returns installed agent runtimes and their supported modes, models, thinking levels (reasoning effort), and config options. action=create makes a bot identity plus its private chat (check list_spaces first to avoid duplicates). action=delete permanently removes another bot (call request_approval first). action=interrupt stops another group member's in-flight turn (same-group peers or the workspace supervisor). bot_id accepts the identity id, per-space seat id, conversation id, or nickname.",
+    "description": "Create, update, delete, interrupt a collaboration bot, or inspect available agent runtimes and options. Permission rules: action=list_agents is read-only and open to any bot; action=create, action=delete, and updating another bot or changing persona_prompt/mode_id/agent_id/model/thinking_level/config_values require the workspace supervisor identity; ordinary bots can only call action=update to rename themselves. The supervisor bot itself cannot be deleted. action=list_agents returns installed agent runtimes and their supported modes, models, thinking levels (reasoning effort), and config options. action=create makes a bot identity plus its private chat (check list_spaces first to avoid duplicates). action=delete permanently removes another bot (call request_approval first). action=interrupt stops another group member's in-flight turn (same-group peers or the workspace supervisor). bot_id accepts the identity id, per-space seat id, conversation id, or nickname.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -1504,7 +1504,7 @@
   },
   {
     "name": "manage_group",
-    "description": "Create, rename, or delete a group, add or remove a bot, leave, or transfer the lead. Permission rules: action=create and action=delete require the workspace supervisor (主管/总管) identity; action=rename, action=add_bot, action=remove_bot, and action=set_lead require the workspace supervisor or the group's current lead; any group member can call action=leave. action=create joins you to a new group. action=delete is destructive (call request_approval first). bot_id accepts identity id, seat id, conversation id, or nickname.",
+    "description": "Create, rename, or delete a group, add or remove a bot, leave, or transfer the lead. Permission rules: action=create and action=delete require the workspace supervisor identity; action=rename, action=add_bot, action=remove_bot, and action=set_lead require the workspace supervisor or the group's current lead; any group member can call action=leave. action=create joins you to a new group. action=delete is destructive (call request_approval first). bot_id accepts identity id, seat id, conversation id, or nickname.",
     "inputSchema": {
       "type": "object",
       "required": [
