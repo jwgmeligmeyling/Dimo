@@ -33,7 +33,7 @@ export function getSessionUiErrorMessage(
   }
   const cleanLowered = cleanMessage.toLowerCase();
   if (
-    cleanLowered.startsWith('current branch') &&
+    /^(?:the )?current branch\b/.test(cleanLowered) &&
     cleanLowered.includes('uncommitted changes')
   ) {
     return isZhUi

@@ -593,6 +593,7 @@ export const OFFICIAL_GLYPHS: Record<
   workflowCreator: PluginArtworkWorkflowCreator,
   sessionEnhance: PluginArtworkSessionEnhance,
   pluginDevelopment: PluginArtworkDevTools,
+  tauriUiDebugger: PluginArtworkDevTools,
   science: PluginArtworkScience,
   computerUse: PluginArtworkComputerUse,
   codeCompletion: PluginArtworkCodeCompletion,

@@ -39,6 +39,7 @@ import {
   dispatchAutomationAgentRequest,
   ensureRightSessionSidebarOpen,
   extractPulseErrorMessage,
+  workflowStarterDefinition,
   type CanonicalWorkflowStarter,
 } from './automation/automationAgentBridge';
 import {
@@ -347,11 +348,12 @@ export function PulseDeckView({
     setApplyingStarterId(starter.id);
     setActionError('');
     try {
-      const studio = toStudioWorkflowDefinition(starter.definition);
+      const definition = workflowStarterDefinition(starter, language);
+      const studio = toStudioWorkflowDefinition(definition);
       let createdDefId = `wf-${starter.id}`;
       let createdVersion = 1;
       if (typeof workflowsApi?.publish === 'function') {
-        const published = await workflowsApi.publish(starter.definition);
+        const published = await workflowsApi.publish(definition);
         if (published?.definitionId) {
           createdDefId = published.definitionId;
         }
@@ -375,7 +377,7 @@ export function PulseDeckView({
       await loadAuxiliaryCatalog();
       toast.success(
         t('pulseDeck.workbench.agent.starterAppliedToast', {
-          name: starter.definition.name,
+          name: definition.name,
         })
       );
     } catch (err) {

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import i18n from '@/i18n';
+import debuggerManifest from '../../../../plugins/tauri-ui-debugger/.dimo-plugin/plugin.json';
+import voiceManifest from '../../../../plugins/voice-input/.dimo-plugin/plugin.json';
+import developmentContent from '../../../../plugins/plugin-development/.dimo-plugin/content.index.json';
+import { localizedContentTitle } from './officialPluginContentCatalog';
 
 import {
   isOpenSourcePluginOrigin,
   officialConfigFieldCopy,
+  officialContributionLabel,
   officialPluginName,
+  officialPluginReadme,
   officialPluginSummary,
   pluginCanUninstall,
   pluginInstallSource,
@@ -16,6 +22,69 @@ const t = i18n.getFixedT('zh-CN', 'settings');
 const en = i18n.getFixedT('en', 'settings');
 
 describe('official plugin presentation', () => {
+  it('translates debugger settings while preserving manifest enum values', () => {
+    const { id, name, description, config } = debuggerManifest;
+    expect(officialPluginName(id, name, en)).toBe('UI Debugger');
+    expect(officialPluginName(id, name, t)).toBe(name);
+    expect(officialPluginReadme(id, '', en)).toContain('# UI Debugger');
+    expect(officialPluginReadme(id, '', t)).toContain('# UI 调试器');
+    expect(officialPluginSummary(id, description, en)).not.toMatch(/[一-鿿]/);
+    expect(officialPluginSummary(id, description, t)).toBe(description);
+    for (const [field, schema] of Object.entries(config.schema.properties)) {
+      const english = officialConfigFieldCopy(id, field, schema, en);
+      const chinese = officialConfigFieldCopy(id, field, schema, t);
+      expect(chinese.title).toBe(schema.title);
+      expect(chinese.description).toBe(schema.description);
+      expect(english.title + english.description).not.toMatch(/[一-鿿]/);
+      if ('enum' in schema)
+        for (const value of schema.enum) {
+          expect(chinese.enumLabel(value)).toBe(value);
+          expect(english.enumLabel(value)).not.toMatch(/[一-鿿]/);
+        }
+    }
+  });
+
+  it('localizes official command and status titles in the palette and content browser', () => {
+    for (const manifest of [debuggerManifest, voiceManifest]) {
+      for (const item of manifest.integrations) {
+        const title =
+          'label' in item
+            ? item.label
+            : 'title' in item
+              ? item.title
+              : undefined;
+        if (!title) continue;
+        const english = officialContributionLabel(
+          manifest.id,
+          item.id,
+          title,
+          en
+        );
+        expect(english).not.toMatch(/[一-鿿]/);
+        expect(officialContributionLabel(manifest.id, item.id, title, t)).toBe(
+          title
+        );
+        expect(
+          officialContributionLabel('third.party', item.id, title, en)
+        ).toBe(title);
+        const path = `app/${item.kind === 'app.status' ? 'status' : 'commands'}/${item.id}.md`;
+        expect(localizedContentTitle({ path, title }, en, manifest.id)).toBe(
+          english
+        );
+      }
+    }
+  });
+
+  it('localizes plugin development references without replacing custom titles', () => {
+    for (const doc of developmentContent.items) {
+      expect(localizedContentTitle(doc, en)).not.toMatch(/[一-鿿]/);
+      expect(localizedContentTitle(doc, t)).toBe(doc.title);
+      expect(localizedContentTitle({ ...doc, title: 'Custom' }, en)).toBe(
+        'Custom'
+      );
+    }
+  });
+
   it('localizes official plugin names in the active locale', () => {
     expect(officialPluginName('dimo.office', 'fallback', t)).toBe('办公套件');
     expect(officialPluginName('dimo.workflow-creator', 'fallback', t)).toBe(

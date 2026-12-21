@@ -19,13 +19,15 @@ import {
   type PluginCategoryKey,
 } from './officialPlugins';
 
-const OFFICIAL_PLUGIN_TELEMETRY: Record<
-  OfficialPluginI18nKey,
-  {
-    installs: number;
-    repo: string;
-    trend: number[];
-  }
+const OFFICIAL_PLUGIN_TELEMETRY: Partial<
+  Record<
+    OfficialPluginI18nKey,
+    {
+      installs: number;
+      repo: string;
+      trend: number[];
+    }
+  >
 > = {
   computerUse: {
     installs: 283,

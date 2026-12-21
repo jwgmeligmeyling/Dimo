@@ -58,7 +58,7 @@ export const SessionCanvasGroupNode = memo(
       previewGroupResize,
       resizeGroup,
     } = useSessionCanvasView();
-    const [editing, setEditing] = useState(false);
+    const [initialName, setInitialName] = useState<string | null>(null);
     const [draft, setDraft] = useState(displayName);
     const collapsed = data.collapsed;
     const { openContextMenu, contextMenuElement } = useCanvasNodeContextMenu({
@@ -108,15 +108,16 @@ export const SessionCanvasGroupNode = memo(
             onContextMenu={openContextMenu}
           >
             <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            {editing ? (
+            {initialName !== null ? (
               <input
                 value={draft}
                 className="canvas-group-name-input nodrag nopan min-w-0 flex-1 rounded-md bg-[var(--surface-control)] px-1.5 py-0.5 text-[14px] font-semibold text-[var(--text-strong)] outline-none ring-0"
                 autoFocus
                 onChange={(event) => setDraft(event.target.value)}
                 onBlur={() => {
-                  renameGroup(data.instanceId, draft);
-                  setEditing(false);
+                  if (draft !== initialName)
+                    renameGroup(data.instanceId, draft);
+                  setInitialName(null);
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
@@ -124,7 +125,7 @@ export const SessionCanvasGroupNode = memo(
                   }
                   if (event.key === 'Escape') {
                     setDraft(displayName);
-                    setEditing(false);
+                    setInitialName(null);
                   }
                 }}
               />
@@ -135,7 +136,7 @@ export const SessionCanvasGroupNode = memo(
                 onDoubleClick={(event) => {
                   event.stopPropagation();
                   setDraft(displayName);
-                  setEditing(true);
+                  setInitialName(displayName);
                 }}
               >
                 {displayName}

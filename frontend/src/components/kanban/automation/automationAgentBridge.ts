@@ -19,6 +19,7 @@ import {
 } from '@/lib/requestCreateSession';
 import { useLayoutStore } from '@/stores/useLayoutStore';
 
+import englishStarters from './workflowStarters.en.json';
 import dailyRepoDigestJson from '../../../../../examples/workflows/daily-repo-digest.dimo-workflow.json';
 import feishuMentionTriageJson from '../../../../../examples/workflows/feishu-mention-triage.dimo-workflow.json';
 import githubCiAutofixJson from '../../../../../examples/workflows/github-ci-autofix.dimo-workflow.json';
@@ -36,7 +37,7 @@ export interface CanonicalWorkflowStarter {
   summaryKey: string;
   promptZh: string;
   promptEn: string;
-  definition: WorkflowDefinition;
+  definitionZh: WorkflowDefinition;
 }
 
 export const CANONICAL_WORKFLOW_STARTERS: readonly CanonicalWorkflowStarter[] =
@@ -51,7 +52,7 @@ export const CANONICAL_WORKFLOW_STARTERS: readonly CanonicalWorkflowStarter[] =
         '参考 examples/workflows/github-ci-autofix.dimo-workflow.json 创建一个自动化工作流：当 GitHub Actions CI 失败时，拉起隔离分支编码会话排查并提交最小修复补丁，随后在原 PR 下回复结论。',
       promptEn:
         'Create an automation workflow modeled on examples/workflows/github-ci-autofix.dimo-workflow.json: when GitHub Actions CI fails, launch an isolated coding session to diagnose and propose a minimal fix, then comment the summary on the PR.',
-      definition: githubCiAutofixJson as unknown as WorkflowDefinition,
+      definitionZh: githubCiAutofixJson as unknown as WorkflowDefinition,
     },
     {
       id: 'feishu-mention-triage',
@@ -64,7 +65,7 @@ export const CANONICAL_WORKFLOW_STARTERS: readonly CanonicalWorkflowStarter[] =
         '参考 examples/workflows/feishu-mention-triage.dimo-workflow.json 创建一个自动化工作流：当飞书群消息 @提及我时，先由值班 Bot 分诊，再核查代码库并在原飞书话题下回复结论。',
       promptEn:
         'Create an automation workflow modeled on examples/workflows/feishu-mention-triage.dimo-workflow.json: when a Feishu group message @mentions us, triage with our duty Bot, inspect the codebase, and reply in the original Feishu thread.',
-      definition: feishuMentionTriageJson as unknown as WorkflowDefinition,
+      definitionZh: feishuMentionTriageJson as unknown as WorkflowDefinition,
     },
     {
       id: 'daily-repo-digest',
@@ -76,7 +77,7 @@ export const CANONICAL_WORKFLOW_STARTERS: readonly CanonicalWorkflowStarter[] =
         '参考 examples/workflows/daily-repo-digest.dimo-workflow.json 创建一个自动化工作流：每个工作日早上 09:30 自动汇总过去 24 小时的代码提交与潜在风险，推送通知给我。',
       promptEn:
         'Create an automation workflow modeled on examples/workflows/daily-repo-digest.dimo-workflow.json: every weekday at 09:30, summarize the past 24h commits and risks and send me a desktop notification.',
-      definition: dailyRepoDigestJson as unknown as WorkflowDefinition,
+      definitionZh: dailyRepoDigestJson as unknown as WorkflowDefinition,
     },
     {
       id: 'pr-review-gate',
@@ -88,9 +89,18 @@ export const CANONICAL_WORKFLOW_STARTERS: readonly CanonicalWorkflowStarter[] =
         '参考 examples/workflows/pr-review-gate.dimo-workflow.json 创建一个自动化工作流：收到新的 GitHub PR 时，先由审查 Bot 检查风险并运行测试验证，等待我人工批准后再向 PR 发送放行评论。',
       promptEn:
         'Create an automation workflow modeled on examples/workflows/pr-review-gate.dimo-workflow.json: when a GitHub PR opens or updates, run Bot review and isolated verification, pause for my approval, then post the sign-off comment.',
-      definition: prReviewGateJson as unknown as WorkflowDefinition,
+      definitionZh: prReviewGateJson as unknown as WorkflowDefinition,
     },
   ];
+
+export function workflowStarterDefinition(
+  starter: CanonicalWorkflowStarter,
+  language: string
+): WorkflowDefinition {
+  return isZhUiLanguage(language)
+    ? starter.definitionZh
+    : (englishStarters[starter.id] as unknown as WorkflowDefinition);
+}
 
 export function buildWorkflowTriggerRuleSpec(input: {
   studio: StudioWorkflowDefinition;

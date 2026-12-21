@@ -123,7 +123,7 @@ function makeWorkflowSummaries(): WorkflowDefinitionSummary[] {
       name: 'CI Incident Multi-Step Triage',
       latestVersionId: 'wfv-1',
       latestVersion: 2n,
-      latestNormalizedJson: JSON.stringify(ciStarter.definition),
+      latestNormalizedJson: JSON.stringify(ciStarter.definitionZh),
       updatedAt: '2026-11-15T10:00:00Z',
     },
   ];

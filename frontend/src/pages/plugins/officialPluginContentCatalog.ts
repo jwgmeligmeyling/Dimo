@@ -6,6 +6,7 @@ import type {
 } from '@/lib/api/plugins';
 import {
   isOfficialPluginId,
+  officialContributionLabel,
   resolveOfficialPluginKey,
   type OfficialPluginI18nKey,
 } from './officialPlugins';
@@ -686,6 +687,26 @@ const OFFICIAL_COMPONENT_TITLE_KEYS: Record<
   string,
   { key: string; zh: string }
 > = {
+  'contents/skills/dimo-plugin-development/references/contract.md': {
+    key: 'packageContract',
+    zh: '产品包契约',
+  },
+  'contents/skills/dimo-plugin-development/references/templates.md': {
+    key: 'initTemplates',
+    zh: 'init 模板产物',
+  },
+  'contents/skills/dimo-plugin-development/references/runtime.md': {
+    key: 'workerAppRuntime',
+    zh: 'Worker 与 App 运行时',
+  },
+  'contents/skills/dimo-plugin-development/references/link.md': {
+    key: 'linkHost',
+    zh: '链接运行中的 Host',
+  },
+  'contents/skills/dimo-plugin-creator/SKILL.md': {
+    key: 'pluginCreator',
+    zh: 'Dimo 插件创建器 (v2.0)',
+  },
   'app/settings-pages/computer-use.md': { key: 'computerUse', zh: '电脑控制' },
   'contents/workflows/create-document/workflow.json': {
     key: 'createDocument',
@@ -724,8 +745,20 @@ const OFFICIAL_COMPONENT_TITLE_KEYS: Record<
 
 export function localizedContentTitle(
   document: Pick<PluginContentDocument, 'path' | 'title'>,
-  t: (key: string, options?: Record<string, unknown>) => string
+  t: (key: string, options?: Record<string, unknown>) => string,
+  pluginId?: string
 ): string {
+  const contribution =
+    /^app\/(?:commands|status|app\.command|app\.status)\/([^/]+)\.md$/.exec(
+      document.path
+    );
+  if (contribution)
+    return officialContributionLabel(
+      pluginId,
+      contribution[1],
+      document.title,
+      t
+    );
   const entry = OFFICIAL_COMPONENT_TITLE_KEYS[document.path];
   if (!entry || document.title !== entry.zh) return document.title;
   return t(`pluginsUi.componentTitle.${entry.key}`, {

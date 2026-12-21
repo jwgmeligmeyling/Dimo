@@ -299,9 +299,11 @@ export function uniqueGroupName(
     taken.add(node.name);
     taken.add(resolveDisplayGroupName(node.name, currentDefault));
   }
-  if (!taken.has(trimmed)) return trimmed;
+  const isTaken = (candidate: string) =>
+    taken.has(resolveDisplayGroupName(candidate, currentDefault));
+  if (!isTaken(trimmed)) return trimmed;
   let index = 1;
-  while (taken.has(`${trimmed}_${index}`)) index += 1;
+  while (isTaken(`${trimmed}_${index}`)) index += 1;
   return `${trimmed}_${index}`;
 }
 

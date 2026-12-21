@@ -15,6 +15,7 @@ export const FEATURED_OFFICIAL_PRIORITY_IDS = [
 ] as const;
 
 export const OFFICIAL_PLUGIN_I18N_KEY = {
+  'dimo.tauri-ui-debugger': 'tauriUiDebugger',
   'dimo.office': 'office',
   'dimo.workflow-creator': 'workflowCreator',
   'dimo.session-enhance': 'sessionEnhance',
@@ -56,6 +57,7 @@ const OFFICIAL_PLUGIN_CATEGORY_BY_KEY: Record<
   OfficialPluginI18nKey,
   PluginCategoryKey
 > = {
+  tauriUiDebugger: 'development',
   pluginDevelopment: 'development',
   codeCompletion: 'development',
   science: 'science',
@@ -67,6 +69,7 @@ const OFFICIAL_PLUGIN_CATEGORY_BY_KEY: Record<
 };
 
 const BARE_OFFICIAL_ID_TO_KEY: Record<string, OfficialPluginI18nKey> = {
+  'tauri-ui-debugger': 'tauriUiDebugger',
   office: 'office',
   'workflow-creator': 'workflowCreator',
   'session-enhance': 'sessionEnhance',
@@ -264,6 +267,20 @@ export function officialPluginReadme(
   t: TFunction<'settings'>
 ) {
   return officialPluginCopy(id, 'readme', fallback, t);
+}
+
+export function officialContributionLabel(
+  pluginId: string | undefined,
+  id: string,
+  fallback: string,
+  t: (key: string, options: { defaultValue: string }) => string
+): string {
+  const key = pluginId && officialPluginI18nKey(pluginId);
+  return key
+    ? t(`plugins.official.${key}.contributions.${id}`, {
+        defaultValue: fallback,
+      })
+    : fallback;
 }
 
 export function officialConfigFieldCopy(

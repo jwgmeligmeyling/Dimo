@@ -1,0 +1,333 @@
+{
+  "github-ci-autofix": {
+    "formatVersion": 1,
+    "name": "Diagnose and fix failed PR checks",
+    "description": "When a GitHub Actions check fails, start a coding agent on a separate branch to investigate and fix the issue, then comment on the original PR.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "policy": {
+      "maxConcurrentAgentSteps": 4,
+      "maxAgentCalls": 16,
+      "deadlineSeconds": 3600,
+      "maxOutputBytes": 65536
+    },
+    "steps": [
+      {
+        "id": "intake-trigger",
+        "dependsOn": [],
+        "phase": "[vibex-studio:v1]{\"hasOrchestratorPreset\":true,\"orchestratorPreset\":\"direct_reflex\",\"trigger\":{\"title\":\"When a GitHub Actions build fails\",\"triggerKind\":\"platform\",\"sourceKind\":\"github\",\"eventType\":\"github.workflow_run.completed\",\"evalMode\":\"auto\",\"hasTemporal\":true,\"temporal\":null,\"filter\":{\"sourceKinds\":[\"github\"],\"sourceInstanceIds\":[],\"eventTypes\":[\"github.workflow_run.completed\"],\"allowedActors\":[],\"conditions\":[{\"op\":\"not_bot_actor\"},{\"op\":\"eq\",\"pointer\":\"/workflow_run/conclusion\",\"value\":\"failure\"}]}},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "notify",
+        "title": "[pulse-trigger] When a GitHub Actions build fails"
+      },
+      {
+        "id": "diagnose-and-fix",
+        "dependsOn": ["intake-trigger"],
+        "phase": "[vibex-studio:v1]{\"hasSubscribeThread\":true,\"subscribeThread\":true,\"session\":{\"workspaceIsolation\":\"isolated_worktree\",\"executorProfileId\":null,\"modeOverride\":null,\"configOverrides\":{},\"outputLanguage\":\"en\",\"outputDescription\":\"Fetch the failed build logs, make the smallest possible fix on a separate branch, and run tests to verify it.\"},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "session",
+        "agentId": "claude-code",
+        "promptTemplate": "Fetch the failed build logs and identify the root cause ({{payload.workflow_run.name}} · {{payload.workflow_run.html_url}}). Commit a minimal fix in an isolated worktree and summarize the result briefly.",
+        "workspaceAccess": "write_isolated",
+        "modelOverride": null,
+        "subscribeThread": true,
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "id": "comment-pr",
+        "dependsOn": ["diagnose-and-fix"],
+        "phase": "[vibex-studio:v1]{\"outbox\":{\"actionKind\":\"github_comment\",\"title\":\"Report the cause and fix on the original PR\",\"payloadTemplate\":\"CI investigation complete: {{steps.diagnose-and-fix.output.summary}}\"},\"userPhase\":null}",
+        "inputBindings": {
+          "fixResult": {
+            "source": "step_output",
+            "step_id": "diagnose-and-fix",
+            "pointer": "/summary"
+          }
+        },
+        "kind": "outbox_action",
+        "actionKind": "reply_channel",
+        "targetTemplate": "{{threadKey}}",
+        "payloadTemplate": {
+          "channelHint": "github_comment",
+          "message": "CI investigation complete: {{steps.diagnose-and-fix.output.summary}}"
+        }
+      }
+    ]
+  },
+  "feishu-mention-triage": {
+    "formatVersion": 1,
+    "name": "Triage and reply to Feishu mentions",
+    "description": "When someone mentions the bot in a Feishu group, have the on-call bot triage the question using prior context, then ask a coding agent to investigate and reply in the original thread.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "policy": {
+      "maxConcurrentAgentSteps": 4,
+      "maxAgentCalls": 16,
+      "deadlineSeconds": 3600,
+      "maxOutputBytes": 65536
+    },
+    "steps": [
+      {
+        "id": "feishu-mention",
+        "dependsOn": [],
+        "phase": "[vibex-studio:v1]{\"hasOrchestratorPreset\":true,\"orchestratorPreset\":\"superagent_router\",\"trigger\":{\"title\":\"When I’m mentioned in a Feishu group\",\"triggerKind\":\"platform\",\"sourceKind\":\"feishu\",\"eventType\":\"feishu.im.mention\",\"evalMode\":\"auto\",\"hasTemporal\":true,\"temporal\":null,\"filter\":{\"sourceKinds\":[\"feishu\"],\"sourceInstanceIds\":[],\"eventTypes\":[\"feishu.im.mention\"],\"allowedActors\":[],\"conditions\":[{\"op\":\"not_bot_actor\"}]}},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "notify",
+        "title": "[pulse-trigger] When I’m mentioned in a Feishu group"
+      },
+      {
+        "id": "triage-bot",
+        "dependsOn": ["feishu-mention"],
+        "phase": "[vibex-studio:v1]{\"bot\":{\"hasOutputDescription\":true,\"outputDescription\":\"Use the team’s recent history to identify who owns the issue and break down the investigation.\",\"hasOutputSchema\":true},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "bot",
+        "memberId": "triage-bot",
+        "conversationScope": "fixed_primary",
+        "mailboxPolicy": "fifo_serial",
+        "promptTemplate": "Read the Feishu question ({{payload.text}}). Use recent on-call context to quickly assess severity and list what to investigate.",
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "id": "investigate-code",
+        "dependsOn": ["triage-bot"],
+        "phase": "[vibex-studio:v1]{\"session\":{\"workspaceIsolation\":\"scratch\",\"executorProfileId\":null,\"modeOverride\":null,\"configOverrides\":{},\"outputLanguage\":\"en\",\"outputDescription\":\"Search the repository to verify the root cause and draft a clear reply.\"},\"userPhase\":null}",
+        "inputBindings": {
+          "triage": {
+            "source": "step_output",
+            "step_id": "triage-bot",
+            "pointer": "/summary"
+          }
+        },
+        "kind": "session",
+        "agentId": "codex",
+        "promptTemplate": "Check the repository against these triage findings and give a precise answer: {{steps.triage-bot.output.summary}}",
+        "workspaceAccess": "read_only_shared",
+        "modelOverride": null,
+        "subscribeThread": false,
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "id": "reply-feishu",
+        "dependsOn": ["investigate-code"],
+        "phase": "[vibex-studio:v1]{\"outbox\":{\"actionKind\":\"feishu_reply\",\"title\":\"Reply in the original Feishu thread\",\"payloadTemplate\":\"{{steps.investigate-code.output.summary}}\"},\"userPhase\":null}",
+        "inputBindings": {
+          "answer": {
+            "source": "step_output",
+            "step_id": "investigate-code",
+            "pointer": "/summary"
+          }
+        },
+        "kind": "outbox_action",
+        "actionKind": "reply_channel",
+        "targetTemplate": "feishu:{{threadKey}}",
+        "payloadTemplate": {
+          "channelHint": "feishu_reply",
+          "message": "{{steps.investigate-code.output.summary}}"
+        }
+      }
+    ]
+  },
+  "daily-repo-digest": {
+    "formatVersion": 1,
+    "name": "Daily repository progress and risk report",
+    "description": "Every weekday at 09:30, send a desktop notification summarizing yesterday’s commits, open PRs, and potential blockers.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "policy": {
+      "maxConcurrentAgentSteps": 2,
+      "maxAgentCalls": 8,
+      "deadlineSeconds": 1800,
+      "maxOutputBytes": 65536
+    },
+    "steps": [
+      {
+        "id": "morning-schedule",
+        "dependsOn": [],
+        "phase": "[vibex-studio:v1]{\"hasOrchestratorPreset\":true,\"orchestratorPreset\":\"window_aggregator\",\"trigger\":{\"title\":\"Every weekday at 09:30\",\"triggerKind\":\"temporal\",\"sourceKind\":\"time_cron\",\"eventType\":\"pulse.timer.fired\",\"evalMode\":\"auto\",\"hasTemporal\":true,\"temporal\":{\"kind\":\"cron\",\"expression\":\"30 9 * * 1-5\",\"timezone\":\"Asia/Shanghai\",\"weekdaysOnly\":true},\"filter\":{\"sourceKinds\":[\"time_cron\"],\"sourceInstanceIds\":[],\"eventTypes\":[],\"allowedActors\":[],\"conditions\":[]}},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "notify",
+        "title": "[pulse-trigger] Every weekday at 09:30"
+      },
+      {
+        "id": "digest-bot",
+        "dependsOn": ["morning-schedule"],
+        "phase": "[vibex-studio:v1]{\"bot\":{\"hasOutputDescription\":true,\"outputDescription\":\"Summarize key commits, PRs awaiting review, and risks from the past 24 hours.\",\"hasOutputSchema\":true},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "bot",
+        "memberId": "release-bot",
+        "conversationScope": "fixed_primary",
+        "mailboxPolicy": "coalesce_batch",
+        "promptTemplate": "Write a concise morning report covering repository commits over the past 24 hours, the status of active branches, and risks that need attention.",
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "id": "notify-owner",
+        "dependsOn": ["digest-bot"],
+        "phase": "[vibex-studio:v1]{\"userGate\":{\"hasSeverity\":true,\"severity\":\"info\"},\"userPhase\":null}",
+        "inputBindings": {
+          "digest": {
+            "source": "step_output",
+            "step_id": "digest-bot",
+            "pointer": "/summary"
+          }
+        },
+        "kind": "user_gate",
+        "interactionKind": "notify",
+        "titleTemplate": "Send me today’s repository progress report",
+        "bodyTemplate": "{{steps.digest-bot.output.summary}}"
+      }
+    ]
+  },
+  "pr-review-gate": {
+    "formatVersion": 1,
+    "name": "Review PRs and wait for approval",
+    "description": "When a pull request arrives, have the review bot assess risks and a coding agent verify the changes. Wait for my approval before posting the sign-off on the PR.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "policy": {
+      "maxConcurrentAgentSteps": 4,
+      "maxAgentCalls": 24,
+      "deadlineSeconds": 3600,
+      "maxOutputBytes": 65536
+    },
+    "steps": [
+      {
+        "id": "pr-opened",
+        "dependsOn": [],
+        "phase": "[vibex-studio:v1]{\"hasOrchestratorPreset\":true,\"orchestratorPreset\":\"hybrid_pipeline\",\"trigger\":{\"title\":\"When a GitHub PR is opened or updated\",\"triggerKind\":\"platform\",\"sourceKind\":\"github\",\"eventType\":\"github.pull_request.opened\",\"evalMode\":\"auto\",\"hasTemporal\":true,\"temporal\":null,\"filter\":{\"sourceKinds\":[\"github\"],\"sourceInstanceIds\":[],\"eventTypes\":[\"github.pull_request.opened\",\"github.pull_request.synchronize\"],\"allowedActors\":[],\"conditions\":[{\"op\":\"not_bot_actor\"}]}},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "notify",
+        "title": "[pulse-trigger] When a GitHub PR is opened or updated"
+      },
+      {
+        "id": "review-bot",
+        "dependsOn": ["pr-opened"],
+        "phase": "[vibex-studio:v1]{\"bot\":{\"hasOutputDescription\":true,\"outputDescription\":\"Check the scope of the changes and potential regressions against the architecture guidelines.\",\"hasOutputSchema\":true},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "bot",
+        "memberId": "reviewer-bot",
+        "conversationScope": "per_thread_topic",
+        "mailboxPolicy": "fifo_serial",
+        "promptTemplate": "Review the changes in this PR and their architectural impact. List the key risks and recommend verification steps.",
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "id": "verify-session",
+        "dependsOn": ["review-bot"],
+        "phase": "[vibex-studio:v1]{\"session\":{\"workspaceIsolation\":\"isolated_worktree\",\"executorProfileId\":null,\"modeOverride\":null,\"configOverrides\":{},\"outputLanguage\":\"en\",\"outputDescription\":\"Run type checks and relevant unit tests in an isolated worktree.\"},\"userPhase\":null}",
+        "inputBindings": {
+          "review": {
+            "source": "step_output",
+            "step_id": "review-bot",
+            "pointer": "/summary"
+          }
+        },
+        "kind": "session",
+        "agentId": "claude-code",
+        "promptTemplate": "Follow the review recommendations to run type checks and key unit tests on an isolated branch. Summarize the results. Review recommendations: {{steps.review-bot.output.summary}}",
+        "workspaceAccess": "write_isolated",
+        "modelOverride": null,
+        "subscribeThread": false,
+        "completion": "automatic",
+        "outputSchema": {
+          "type": "object",
+          "required": ["summary", "approved"],
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "approved": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "id": "human-signoff",
+        "dependsOn": ["verify-session"],
+        "phase": "[vibex-studio:v1]{\"userGate\":{\"hasSeverity\":true,\"severity\":\"warning\",\"hasApproverScope\":true,\"approverScope\":\"workflow.approve\"},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "user_gate",
+        "interactionKind": "approval",
+        "titleTemplate": "Wait for my approval before posting the review decision",
+        "bodyTemplate": "{{steps.verify-session.output.summary}}",
+        "approvalOptions": [
+          {
+            "id": "approve",
+            "label": "Approve",
+            "destructive": false,
+            "requireNote": false
+          },
+          {
+            "id": "reject",
+            "label": "Request changes",
+            "destructive": true,
+            "requireNote": true
+          }
+        ]
+      },
+      {
+        "id": "publish-review",
+        "dependsOn": ["human-signoff"],
+        "phase": "[vibex-studio:v1]{\"outbox\":{\"actionKind\":\"github_comment\",\"title\":\"Post the final review on the PR\",\"payloadTemplate\":\"Review and verification approved: {{steps.verify-session.output.summary}}\"},\"userPhase\":null}",
+        "inputBindings": {},
+        "kind": "outbox_action",
+        "actionKind": "reply_channel",
+        "targetTemplate": "{{threadKey}}",
+        "payloadTemplate": {
+          "channelHint": "github_comment",
+          "message": "Review and verification approved: {{steps.verify-session.output.summary}}"
+        }
+      }
+    ]
+  }
+}

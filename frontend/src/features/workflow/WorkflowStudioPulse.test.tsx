@@ -18,7 +18,10 @@ import type {
 } from 'shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CANONICAL_WORKFLOW_STARTERS } from '@/components/kanban/automation/automationAgentBridge';
+import {
+  CANONICAL_WORKFLOW_STARTERS,
+  workflowStarterDefinition,
+} from '@/components/kanban/automation/automationAgentBridge';
 import i18n from '@/i18n';
 import { panelComponents } from '@/components/layout/panels/PanelRegistry';
 import { WorkspaceTabAddMenu } from '@/components/layout/panels/WorkspaceTabAddMenu';
@@ -345,13 +348,55 @@ describe('Semantic WorkflowStudio Canvas & Simple 2-Tab Node Side Card', () => {
   });
 
   it('validates all 4 canonical example workflows and preset templates cleanly, and reports multiple violations in a single pass', () => {
+    // Compare every non-copy field, including nested Studio phase settings,
+    // and retain template references even inside localized strings.
+    function normalizeCopy(key: string, value: unknown): unknown {
+      if (typeof value !== 'string') return value;
+      const prefix = '[vibex-studio:v1]';
+      if (key === 'phase' && value.startsWith(prefix)) {
+        return JSON.parse(value.slice(prefix.length), normalizeCopy);
+      }
+      if (key === 'outputLanguage') return 'locale';
+      if (
+        [
+          'name',
+          'description',
+          'title',
+          'titleTemplate',
+          'promptTemplate',
+          'message',
+          'label',
+          'outputDescription',
+          'payloadTemplate',
+        ].includes(key)
+      ) {
+        expect(value.trim()).not.toBe('');
+        return value.match(/{{[^}]+}}/g) ?? [];
+      }
+      return value;
+    }
     for (const starter of CANONICAL_WORKFLOW_STARTERS) {
-      const studio = toStudioWorkflowDefinition(starter.definition);
-      expect(validateStudioWorkflowExhaustively(studio)).toEqual([]);
-      const roundTripped = toStudioWorkflowDefinition(
-        toBackendWorkflowDefinition(studio)
+      const english = workflowStarterDefinition(starter, 'en');
+      const chinese = workflowStarterDefinition(starter, 'zh-CN');
+      expect(chinese).toBe(starter.definitionZh);
+      expect(JSON.stringify(english)).not.toMatch(/[一-鿿]/);
+      expect(JSON.parse(JSON.stringify(english), normalizeCopy)).toEqual(
+        JSON.parse(JSON.stringify(chinese), normalizeCopy)
       );
-      expect(validateStudioWorkflowExhaustively(roundTripped)).toEqual([]);
+      for (const definition of [english, chinese]) {
+        const studio = toStudioWorkflowDefinition(definition);
+        for (const step of studio.steps) {
+          if (step.kind === 'session')
+            expect(step.outputLanguage).toBe(
+              definition === english ? 'en' : 'zh-CN'
+            );
+        }
+        expect(validateStudioWorkflowExhaustively(studio)).toEqual([]);
+        const roundTripped = toStudioWorkflowDefinition(
+          toBackendWorkflowDefinition(studio)
+        );
+        expect(validateStudioWorkflowExhaustively(roundTripped)).toEqual([]);
+      }
     }
 
     for (const preset of WORKFLOW_PRESET_TEMPLATES) {

@@ -2,7 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { resolveDisplayGroupName } from './canvasGrouping';
+import {
+  resolveDisplayGroupName,
+  importSessionsAsGroup,
+  uniqueGroupName,
+} from './canvasGrouping';
 import { SessionCanvasGroupNode } from './SessionCanvasGroupNode';
 
 vi.mock('@xyflow/react', () => ({
@@ -11,9 +15,10 @@ vi.mock('@xyflow/react', () => ({
   NodeResizer: () => null,
 }));
 
+const renameGroup = vi.fn();
 vi.mock('./CanvasViewContext', () => ({
   useSessionCanvasView: () => ({
-    renameGroup: vi.fn(),
+    renameGroup,
     toggleGroupShowAll: vi.fn(),
     previewGroupResize: vi.fn(),
     beginGroupResize: vi.fn(),
@@ -167,6 +172,14 @@ describe('SessionCanvasGroupNode', () => {
           positionAbsoluteY={0}
         />
       );
+      const existing = importSessionsAsGroup([], ['a'], 'Group', {
+        x: 0,
+        y: 0,
+      });
+      expect(uniqueGroupName('分组', existing)).toBe('分组_1');
+      fireEvent.doubleClick(screen.getByRole('button', { name: 'Group' }));
+      fireEvent.blur(screen.getByRole('textbox'));
+      expect(renameGroup).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Group' })).toBeInTheDocument();
 
       await act(async () => {

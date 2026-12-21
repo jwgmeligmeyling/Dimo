@@ -7,6 +7,7 @@ import {
   KanbanSquare,
   MessagesSquare,
 } from 'lucide-react';
+import { officialContributionLabel } from '@/pages/plugins/officialPlugins';
 import { useSearchStore } from '@/stores/useSearchStore';
 import { useProject } from '@/contexts/ProjectContext';
 import { projectsApi } from '@/lib/api';
@@ -407,6 +408,7 @@ export function SearchPalette() {
     movePaletteSelection,
   } = useSearchStore();
 
+  const { t: tSettings } = useTranslation('settings');
   const { t } = useTranslation(['panels', 'common']);
   const { openSurfaceMenu } = useAppContextMenu();
   const { openFilePreview } = usePanelActionsContext();
@@ -526,7 +528,15 @@ export function SearchPalette() {
           category: t('searchPalette.automationCategory'),
         };
       }
-      return { title: cmd.title, category: cmd.category };
+      return {
+        title: officialContributionLabel(
+          cmd.pluginId,
+          cmd.id,
+          cmd.title,
+          tSettings
+        ),
+        category: cmd.category,
+      };
     };
     const sdkCommandResults: PaletteResult[] = sdkCommands
       .filter((cmd) => {
@@ -556,21 +566,31 @@ export function SearchPalette() {
         };
       });
     const catalogCommands: PaletteResult[] = pluginCommands
-      .filter((item) => {
+      .map((item) => ({
+        item,
+        title: officialContributionLabel(
+          item.pluginId,
+          item.id,
+          String(contributionMetadata(item).title ?? item.label),
+          tSettings
+        ),
+      }))
+      .filter(({ item, title }) => {
         const key = `cmd:${item.pluginId}:${item.id}`;
         if (seenCommandIds.has(key)) return false;
         if (!needle) return true;
         return (
+          title.toLocaleLowerCase().includes(needle) ||
           item.label.toLocaleLowerCase().includes(needle) ||
           item.id.toLocaleLowerCase().includes(needle)
         );
       })
-      .map((item) => {
+      .map(({ item, title }) => {
         const metadata = contributionMetadata(item);
         return {
           id: `cmd:${item.pluginId}:${item.id}`,
           kind: 'command' as const,
-          title: String(metadata.title ?? item.label),
+          title,
           subtitle:
             typeof metadata.subtitle === 'string'
               ? metadata.subtitle
@@ -594,6 +614,7 @@ export function SearchPalette() {
     sdkCommands,
     paletteQuery,
     t,
+    tSettings,
   ]);
 
   const handleSelect = useCallback(

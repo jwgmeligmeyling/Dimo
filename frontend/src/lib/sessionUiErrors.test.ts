@@ -14,6 +14,15 @@ describe('getSessionUiErrorMessage', () => {
     );
   });
 
+  it('recognizes the English checkout error in Chinese', () => {
+    const message = i18n.t('app:sessionErrors.uncommittedChangesCannotSwitch', {
+      lng: 'en',
+    });
+    expect(
+      getSessionUiErrorMessage(`Bad request: ${message}`, 'fallback')
+    ).toBe('当前分支存在未提交更改，无法切换分支，请先提交或放弃更改。');
+  });
+
   it('maps invalid references to a branch-refresh hint', () => {
     expect(
       getSessionUiErrorMessage(

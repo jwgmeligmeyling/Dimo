@@ -328,14 +328,13 @@ export default function WorkspaceBotsDockPanel() {
     }
     syncedMasterPersonaKeyRef.current = syncKey;
 
-    let cancelled = false;
     void syncDefaultMasterBotPersona(
       transport,
       existingMaster.id,
       currentLanguage
     )
       .then((migrated) => {
-        if (cancelled || !migrated) return;
+        if (!migrated) return;
         void queryClient.invalidateQueries({
           queryKey: botHomeFilesKeys.file(existingMaster.id, 'SOUL.md'),
         });
@@ -348,9 +347,6 @@ export default function WorkspaceBotsDockPanel() {
           syncedMasterPersonaKeyRef.current = null;
         }
       });
-    return () => {
-      cancelled = true;
-    };
   }, [
     bots,
     currentLanguage,

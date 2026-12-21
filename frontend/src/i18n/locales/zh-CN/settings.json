@@ -1268,6 +1268,9 @@
             "title": "采样温度（Temperature）",
             "description": "代码补全生成的采样温度。"
           }
+        },
+        "contributions": {
+          "code-completion-status": "AI代码补全"
         }
       },
       "voiceInput": {
@@ -1421,7 +1424,58 @@
             "title": "显示实时字幕悬浮胶囊",
             "description": "在录音、润色、预览或报错时展示可拖拽毛玻璃声波胶囊与交互预览卡片。"
           }
+        },
+        "contributions": {
+          "voice-input-status": "语音输入",
+          "voice-input-toggle": "开始/停止 AI 语音输入",
+          "voice-input-transcribe": "执行语音转写与智能润色",
+          "voice-input-cleanup": "润色语音听写文本",
+          "voice-input-configure": "配置 AI 语音输入"
         }
+      },
+      "tauriUiDebugger": {
+        "name": "UI 调试器",
+        "summary": "开发模式下点选界面元素，把源码位置、组件链和关键样式作为 token 插入会话输入框。",
+        "config": {
+          "showBall": {
+            "title": "显示悬浮球",
+            "description": "关闭后仍可用快捷键进入选择模式。仅在带源码标注的开发构建中出现。"
+          },
+          "ballPosition": {
+            "title": "悬浮球位置",
+            "description": "拖动悬浮球后会记住最近一次吸附的位置。",
+            "enum": {
+              "左下角": "左下角",
+              "右下角": "右下角"
+            }
+          },
+          "shortcut": {
+            "title": "快捷键",
+            "description": "进入/退出选择模式的快捷键；选「关闭」则只能通过悬浮球进入。",
+            "enum": {
+              "Alt+Shift+C": "Alt+Shift+C",
+              "Ctrl+Shift+X": "Ctrl+Shift+X",
+              "关闭": "关闭"
+            }
+          },
+          "insertContent": {
+            "title": "插入内容",
+            "description": "写入输入框 token 的信息量；源码位置始终包含。",
+            "enum": {
+              "源码位置": "源码位置",
+              "源码位置 + 组件链": "源码位置 + 组件链",
+              "源码位置 + 组件链 + 关键样式": "源码位置 + 组件链 + 关键样式"
+            }
+          },
+          "keepSelecting": {
+            "title": "选中后保持选择模式",
+            "description": "开启后插入一个元素仍停留在选择模式，按 Esc 退出。"
+          }
+        },
+        "contributions": {
+          "select-element": "UI 调试器：选择界面元素"
+        },
+        "readme": "# UI 调试器\n\n开发模式下（页面存在 `data-vx-source` 标注时）在窗口左下角显示悬浮球。点击或按快捷键进入选择模式，\n点选界面元素后，把源码位置 / 组件链 / 关键样式作为 element token 插入最近聚焦的会话输入框。\n\n- `Esc` 退出，`Alt` 选父级，`Shift`+点击多选（`Enter` 插入），按住 `Ctrl`（macOS `⌘`）点击可穿透到页面。\n- 配置在「插件详情 → 配置」。\n- 源码标注由 `frontend/vite.config.ts` 中仅 dev 生效的 babel 插件注入。\n"
       }
     },
     "contentTab": "内容",
@@ -4069,7 +4123,12 @@
       "generateSpreadsheet": "生成表格",
       "sessionEnhance": "会话增强",
       "sessionMcp": "会话 MCP",
-      "pluginDevelopment": "Dimo 插件开发"
+      "pluginDevelopment": "Dimo 插件开发",
+      "packageContract": "产品包契约",
+      "initTemplates": "init 模板产物",
+      "workerAppRuntime": "Worker 与 App 运行时",
+      "linkHost": "链接运行中的 Host",
+      "pluginCreator": "Dimo 插件创建器 (v2.0)"
     }
   },
   "kanbanUi": {

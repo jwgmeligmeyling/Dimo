@@ -3,6 +3,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { officialContributionLabel } from '@/pages/plugins/officialPlugins';
 import { CodeCompletionStatusPopover } from '@/components/plugins/CodeCompletionStatusPopover';
 import { contributionIconComponent } from '@/components/plugins/contributionIcon';
 import { PluginRemoteView } from '@/components/plugins/PluginRemoteView';
@@ -73,6 +74,7 @@ export function PluginStatusItems({
   /** `after-mcp` renders icon buttons immediately right of the MCP status icon. */
   placement?: 'main' | 'after-mcp';
 }) {
+  const { t: tSettings } = useTranslation('settings');
   const { t } = useTranslation('common');
   const contributions = usePluginHostContributions('status');
   const slotName =
@@ -95,7 +97,14 @@ export function PluginStatusItems({
       const key = `${pluginId}:${slotItem.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const text = live[key]?.text ?? slotItem.label ?? slotItem.id;
+      const text =
+        live[key]?.text ??
+        officialContributionLabel(
+          pluginId,
+          slotItem.id,
+          slotItem.label ?? slotItem.id,
+          tSettings
+        );
       result.push({
         key,
         item: {
@@ -138,7 +147,12 @@ export function PluginStatusItems({
         icon: contributionIconComponent(metadata.icon),
         text:
           live[key]?.text ??
-          (typeof metadata.text === 'string' ? metadata.text : item.label),
+          officialContributionLabel(
+            item.pluginId,
+            item.id,
+            typeof metadata.text === 'string' ? metadata.text : item.label,
+            tSettings
+          ),
         tooltip:
           live[key]?.tooltip ??
           (typeof metadata.tooltip === 'string' ? metadata.tooltip : undefined),
@@ -150,7 +164,7 @@ export function PluginStatusItems({
     }
 
     return result;
-  }, [contributions, live, placement, registeredViews, slotItems]);
+  }, [contributions, live, placement, registeredViews, slotItems, tSettings]);
 
   const refreshTargets = useMemo(
     () =>

@@ -28,13 +28,14 @@ const ALLOWED_EN_LANGUAGE_NAMES = new Set(['简体中文', '繁體中文', '中�
  * state why the Chinese literal is required.
  */
 const HAN_LITERAL_ALLOWLIST: Readonly<Record<string, string>> = {
-  // Owned by another slice (excluded from this slice; tighten at integration)
-  'features/conversation/sessionNoticeCopy.ts': 'owned by another slice',
-  'pages/settings/AgentOperationProgress.tsx': 'owned by another slice',
-  'pages/settings/useAgentProviderInstances.ts': 'owned by another slice',
-  'pages/settings/agentPreflightSnapshot.ts': 'owned by another slice',
-  'pages/settings/agentSettingsPreflightHelpers.ts': 'owned by another slice',
-  'lib/gitHostUiErrors.ts': 'owned by another slice',
+  'features/conversation/sessionNoticeCopy.ts':
+    'legacy backend notice title and message matchers',
+  'pages/settings/AgentOperationProgress.tsx':
+    'backend progress messages mapped to translation keys',
+  'pages/settings/agentPreflightSnapshot.ts':
+    'legacy runtime label matchers and normalized entry label',
+  'pages/settings/agentSettingsPreflightHelpers.ts':
+    'default runtime labels localized by AgentPreflightCheckItem',
 
   // Genuine language names and CJK font/formatting data
   'lib/uiLanguage.ts': 'native language name (简体中文) in language selector',
@@ -686,13 +687,9 @@ describe('i18n resources', () => {
     expect(tsViolations).toEqual([]);
 
     // Keep the allow-list tight: fail if a reviewed entry no longer needs an exemption
-    // (entries marked 'owned by another slice' stay reserved until integration).
-    const staleAllowlistEntries = Object.entries(HAN_LITERAL_ALLOWLIST)
-      .filter(
-        ([rel, reason]) =>
-          reason !== 'owned by another slice' && !seenAllowlisted.has(rel)
-      )
-      .map(([rel]) => rel);
+    const staleAllowlistEntries = Object.keys(HAN_LITERAL_ALLOWLIST).filter(
+      (rel) => !seenAllowlisted.has(rel)
+    );
     expect(staleAllowlistEntries).toEqual([]);
 
     const cssViolations: string[] = [];

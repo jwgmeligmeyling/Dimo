@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import i18n from '@/i18n';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -490,7 +491,20 @@ describe('PluginConfigForm', () => {
       </MemoryRouter>
     );
 
-    await user.click(screen.getByTestId('code-completion-status-trigger'));
+    const trigger = screen.getByTestId('code-completion-status-trigger');
+    expect(trigger).toHaveAccessibleName('AI代码补全');
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+      expect(trigger).toHaveAccessibleName('AI Code Completion');
+      expect(trigger).toHaveAttribute('title', 'AI Code Completion');
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('zh-CN');
+      });
+    }
+    await user.click(trigger);
 
     const switchEl = await screen.findByRole('switch');
     await user.click(switchEl);

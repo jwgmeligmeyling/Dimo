@@ -2527,6 +2527,26 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     }
   });
 
+  it('skips a stale Master migration when the language changes during a read', async () => {
+    let finishRead!: (file: { content: string }) => void;
+    const pendingRead = new Promise<{ content: string }>((resolve) => {
+      finishRead = resolve;
+    });
+    const call = vi
+      .fn()
+      .mockReturnValueOnce(pendingRead)
+      .mockResolvedValue({ content: DEFAULT_MASTER_BOT_PERSONA_PROMPT });
+    const first = syncDefaultMasterBotPersona({ call }, 'master', 'en');
+    await waitFor(() => expect(call).toHaveBeenCalledOnce());
+    const latest = syncDefaultMasterBotPersona({ call }, 'master', 'zh-CN');
+    finishRead({ content: DEFAULT_MASTER_BOT_PERSONA_PROMPT });
+    expect(await Promise.all([first, latest])).toEqual([false, false]);
+    expect(call).not.toHaveBeenCalledWith(
+      'bot_v2.home_write_file',
+      expect.anything()
+    );
+  });
+
   it('migrates an existing unedited default Master persona to the active UI language without touching edited personas', async () => {
     expect(
       resolveMigratedMasterPersona(DEFAULT_MASTER_BOT_PERSONA_PROMPT, 'en')

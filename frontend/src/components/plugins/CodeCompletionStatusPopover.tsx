@@ -291,8 +291,8 @@ export function CodeCompletionStatusPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={label}
-          aria-label={label}
+          title={titleText}
+          aria-label={titleText}
           data-testid="code-completion-status-trigger"
           className={cn(
             'flex h-4 w-4 items-center justify-center rounded-sm text-secondary-foreground hover:bg-accent/70',

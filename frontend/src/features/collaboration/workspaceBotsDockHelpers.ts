@@ -85,16 +85,45 @@ export function resolveMigratedMasterPersona(
   return storedContent === otherDefault ? target : null;
 }
 
+// Serialize SOUL.md reads and writes across remounts. A newer request can
+// supersede a pending read, but must wait for an in-flight write to finish.
+const personaSyncs = new Map<string, Promise<boolean>>();
+
 export async function syncDefaultMasterBotPersona(
   transport: Pick<BackendTransport, 'call'>,
   botId: string,
   language?: string
 ): Promise<boolean> {
+  const previous = personaSyncs.get(botId);
+  const pending: Promise<boolean> = Promise.resolve(previous)
+    .catch(() => false)
+    .then(() =>
+      migrateMasterPersona(
+        transport,
+        botId,
+        language,
+        () => personaSyncs.get(botId) === pending
+      )
+    );
+  personaSyncs.set(botId, pending);
+  try {
+    return await pending;
+  } finally {
+    if (personaSyncs.get(botId) === pending) personaSyncs.delete(botId);
+  }
+}
+
+async function migrateMasterPersona(
+  transport: Pick<BackendTransport, 'call'>,
+  botId: string,
+  language: string | undefined,
+  isCurrent: () => boolean
+): Promise<boolean> {
   const file = (await transport.call('bot_v2.home_read_file', {
     botId,
     relativePath: 'SOUL.md',
   })) as { content?: unknown } | null;
-  if (typeof file?.content !== 'string') {
+  if (!isCurrent() || typeof file?.content !== 'string') {
     return false;
   }
   const nextPersona = resolveMigratedMasterPersona(file.content, language);

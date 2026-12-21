@@ -206,7 +206,14 @@ export function PluginContentsView({
               <ul id={listId} className="dsh-component-list">
                 {group.items.map((item) => {
                   const titleText =
-                    localizedContentTitle(item, t) ||
+                    localizedContentTitle(
+                      item,
+                      t,
+                      plugin?.id ??
+                        pluginId ??
+                        listing?.offlinePluginId ??
+                        undefined
+                    ) ||
                     item.path.split('/').filter(Boolean).at(-1) ||
                     item.path;
                   return (
