@@ -535,13 +535,21 @@ fn host_listen_page(path: &str) -> Response {
     if !path.is_empty() && path != "index.html" {
         return StatusCode::NOT_FOUND.into_response();
     }
-    const HTML: &str = r#"<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dimo Host</title><style>html,body{margin:0;min-height:100%;background:#eef1f5;color:#46505b;font:16px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}main{box-sizing:border-box;max-width:22.5rem;margin:18vh auto 0;padding:28px 24px;border:1px solid #0b16280f;border-radius:14px;background:#fafbfc}h1{margin:0 0 8px;color:#1d2530;font-size:1.125rem;font-weight:600}p{margin:0;color:#727b85}</style><body><main><h1>Dimo Host</h1><p>远程协议已在运行。请在本机控制台出示配对邀请，不要扫描这个地址。</p></main></body></html>"#;
+    let locale = utils::ui_locale::UiLocale::current();
+    let lang = locale.pick("en", "zh-CN");
+    let message = locale.pick(
+        "The remote protocol is running. Present a pairing invitation from the local console; do not scan this address.",
+        "远程协议已在运行。请在本机控制台出示配对邀请，不要扫描这个地址。",
+    );
+    let html = format!(
+        r#"<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dimo Host</title><style>html,body{{margin:0;min-height:100%;background:#eef1f5;color:#46505b;font:16px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}}main{{box-sizing:border-box;max-width:22.5rem;margin:18vh auto 0;padding:28px 24px;border:1px solid #0b16280f;border-radius:14px;background:#fafbfc}}h1{{margin:0 0 8px;color:#1d2530;font-size:1.125rem;font-weight:600}}p{{margin:0;color:#727b85}}</style><body><main><h1>Dimo Host</h1><p>{message}</p></main></body></html>"#
+    );
     (
         [(
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/html; charset=utf-8"),
         )],
-        HTML,
+        html,
     )
         .into_response()
 }

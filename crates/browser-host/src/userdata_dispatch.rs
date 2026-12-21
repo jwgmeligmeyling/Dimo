@@ -221,7 +221,11 @@ async fn handle_import_run(
         if !dir.is_dir() {
             return Err(BrowserHostError::new(
                 "browser_invalid",
-                format!("指定的浏览器配置目录不存在: {}", dir.display()),
+                utils::ui_text!(
+                    "The specified browser profile directory does not exist: {}",
+                    "指定的浏览器配置目录不存在: {}",
+                    dir.display()
+                ),
             ));
         }
         let engine = match source_engine.as_deref() {
@@ -250,7 +254,10 @@ async fn handle_import_run(
     {
         let parsed = parse_netscape_bookmarks_html(&html);
         if parsed.is_empty() {
-            warnings.push("书签 HTML 中未解析到有效的 http(s) 书签条目".to_owned());
+            warnings.push(utils::ui_text!(
+                "No valid http(s) bookmarks were found in the bookmark HTML",
+                "书签 HTML 中未解析到有效的 http(s) 书签条目"
+            ));
         } else {
             bookmarks_to_import.extend(parsed);
         }
@@ -341,7 +348,10 @@ async fn handle_credential_fill(
     if !credential_matches_url(&cred, &live_url) {
         return Err(BrowserHostError::new(
             "browser_origin_mismatch",
-            "当前页面域名与所选保存的密码域名不匹配，已拒绝填充",
+            utils::ui_text!(
+                "The current page's origin does not match the selected saved credential; autofill was blocked",
+                "当前页面域名与所选保存的密码域名不匹配，已拒绝填充"
+            ),
         ));
     }
 

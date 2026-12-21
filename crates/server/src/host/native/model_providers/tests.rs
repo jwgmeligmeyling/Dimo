@@ -16,6 +16,47 @@ fn codex_catalog_cache(store_path: &Path) -> std::path::PathBuf {
 }
 
 #[test]
+fn generated_provider_names_follow_locale_without_changing_identity() {
+    use utils::ui_locale::UiLocale;
+
+    let mut provider = StoredProvider {
+        id: "api-example".into(),
+        name: "当前原生配置".into(),
+        agent_id: AgentId::parse("codex").unwrap(),
+        api_url: "https://api.example".into(),
+        api_key: String::new(),
+        model: String::new(),
+    };
+    for (locale, expected) in [
+        (UiLocale::En, "Current native configuration"),
+        (UiLocale::ZhCn, "当前原生配置"),
+    ] {
+        let displayed = provider_display_name(&provider, locale).to_owned();
+        assert_eq!(displayed, expected);
+        let draft = ImportDraft {
+            source_id: NATIVE_ENDPOINT_PROVIDER_ID.into(),
+            name: expected.into(),
+            api_url: provider.api_url.clone(),
+            api_key: String::new(),
+            model: String::new(),
+            skip_reason: None,
+        };
+        assert!(
+            annotate_duplicate(draft, &[displayed])
+                .skip_reason
+                .is_some()
+        );
+        provider.name = expected.into();
+    }
+    provider.id = "custom".into();
+    assert_eq!(
+        provider_display_name(&provider, UiLocale::En),
+        "当前原生配置"
+    );
+    assert_eq!(host_slug("invalid"), "原生端点");
+}
+
+#[test]
 fn provider_model_ids_reads_default_and_selected_models() {
     assert_eq!(
         provider_model_ids(r#"{"id":"primary","models":["primary","extra"]}"#),
@@ -1397,7 +1438,7 @@ async fn delete_rejects_the_in_use_provider_and_the_last_remaining_provider() {
     let in_use = delete(&store_path, &home, &environment, agent_id.clone(), "custom")
         .await
         .unwrap_err();
-    assert!(in_use.contains("无法删除正在使用的供应商"));
+    assert!(in_use.contains("Cannot delete a provider that is in use"));
 
     let view = delete(&store_path, &home, &environment, agent_id.clone(), &dimo_id)
         .await
@@ -1413,7 +1454,7 @@ async fn delete_rejects_the_in_use_provider_and_the_last_remaining_provider() {
     let last = delete(&store_path, &home, &environment, agent_id.clone(), "custom")
         .await
         .unwrap_err();
-    assert!(last.contains("至少需要保留一个供应商"));
+    assert!(last.contains("At least one provider must remain"));
 
     let config = read_toml_table(&codex_home.join("config.toml"))
         .await

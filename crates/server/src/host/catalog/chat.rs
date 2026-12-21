@@ -173,7 +173,10 @@ fn config_str(config: &Value, key: &str) -> String {
 fn require_field(config: &Value, key: &str, label: &str) -> Result<String, ApplicationError> {
     let value = config_str(config, key);
     if value.is_empty() {
-        Err(ApplicationError::bad_request(format!("{label}不能为空")))
+        Err(ApplicationError::bad_request(utils::ui_text!(
+            "{label} is required",
+            "{label}不能为空"
+        )))
     } else {
         Ok(value)
     }
@@ -182,11 +185,15 @@ fn require_field(config: &Value, key: &str, label: &str) -> Result<String, Appli
 fn normalize_payload(payload: ChatChannelPayload) -> Result<ChatChannelPayload, ApplicationError> {
     let name = payload.name.trim().to_string();
     if name.is_empty() {
-        return Err(ApplicationError::bad_request("渠道名称不能为空"));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Channel name cannot be empty",
+            "渠道名称不能为空"
+        )));
     }
     let kind = payload.kind.trim().to_string();
     if !SUPPORTED_KINDS.contains(&kind.as_str()) {
-        return Err(ApplicationError::bad_request(format!(
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Unsupported channel type: {kind}",
             "不支持的渠道类型：{kind}"
         )));
     }
@@ -200,28 +207,51 @@ fn normalize_payload(payload: ChatChannelPayload) -> Result<ChatChannelPayload, 
             require_field(&config, "chat_id", "Telegram chat_id")?;
         }
         "feishu" => {
-            require_field(&config, "app_id", "飞书 App ID")?;
-            require_field(&config, "chat_id", "飞书 chat_id")?;
+            require_field(
+                &config,
+                "app_id",
+                &utils::ui_text!("Feishu App ID", "飞书 App ID"),
+            )?;
+            require_field(
+                &config,
+                "chat_id",
+                &utils::ui_text!("Feishu chat_id", "飞书 chat_id"),
+            )?;
         }
         "weixin" => match config_str(&config, "mode").as_str() {
             "" | "wecom" | "ilink" => {}
             other => {
-                return Err(ApplicationError::bad_request(format!(
+                return Err(ApplicationError::bad_request(utils::ui_text!(
+                    "Unsupported WeChat mode: {other}",
                     "不支持的微信模式：{other}"
                 )));
             }
         },
         "qq" => {
-            let base_url = require_field(&config, "base_url", "OneBot 服务地址")?;
+            let base_url = require_field(
+                &config,
+                "base_url",
+                &utils::ui_text!("OneBot server URL", "OneBot 服务地址"),
+            )?;
             reqwest::Url::parse(&base_url).map_err(|error| {
-                ApplicationError::bad_request(format!("OneBot 服务地址无效：{error}"))
+                ApplicationError::bad_request(utils::ui_text!(
+                    "Invalid OneBot server URL: {error}",
+                    "OneBot 服务地址无效：{error}"
+                ))
             })?;
-            require_field(&config, "target_id", "QQ 群号/QQ 号")?;
+            require_field(
+                &config,
+                "target_id",
+                &utils::ui_text!("QQ group/user ID", "QQ 群号/QQ 号"),
+            )?;
         }
         "webhook" => {
             let url = require_field(&config, "webhook_url", "Webhook URL")?;
             reqwest::Url::parse(&url).map_err(|error| {
-                ApplicationError::bad_request(format!("Webhook URL 无效：{error}"))
+                ApplicationError::bad_request(utils::ui_text!(
+                    "Invalid webhook URL: {error}",
+                    "Webhook URL 无效：{error}"
+                ))
             })?;
         }
         _ => {}
@@ -427,9 +457,15 @@ pub(super) async fn test_channel(args: Value) -> Result<Value, ApplicationError>
             ApplicationError::not_found(format!("Chat channel not found: {}", args.channel_id))
         })?;
     let token = load_channel_token(&channel.id).await;
-    let msg = RichMessage::info("这是一条来自 Dimo 设置页的测试消息。")
-        .with_title("🔔 Dimo 测试通知")
-        .with_field("渠道", channel.name.clone());
+    let msg = RichMessage::info(utils::ui_text!(
+        "This is a test message from Dimo Settings.",
+        "这是一条来自 Dimo 设置页的测试消息。"
+    ))
+    .with_title(utils::ui_text!(
+        "🔔 Dimo test notification",
+        "🔔 Dimo 测试通知"
+    ))
+    .with_field(utils::ui_text!("Channel", "渠道"), channel.name.clone());
     match deliver_rich(
         &channel.id,
         &channel.kind,
@@ -442,7 +478,7 @@ pub(super) async fn test_channel(args: Value) -> Result<Value, ApplicationError>
         Ok(status) => serialize(ChatChannelTestResult {
             ok: true,
             status,
-            message: "测试消息已发送".to_string(),
+            message: utils::ui_text!("Test message sent", "测试消息已发送"),
         }),
         Err(error) => serialize(ChatChannelTestResult {
             ok: false,

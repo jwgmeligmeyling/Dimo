@@ -445,8 +445,9 @@ pub(super) async fn enhance_prompt(
     let config = domains.deployment.config().read().await.clone();
     validate_prompt_enhancement_request(&config, &payload)
         .map_err(|error| ApplicationError::bad_request(error.to_string()))?;
-    let prompt_text = build_prompt_enhancement_payload(&config, &payload)
-        .map_err(|error| ApplicationError::bad_request(error.to_string()))?;
+    let prompt_text =
+        build_prompt_enhancement_payload(&config, &payload, utils::ui_locale::UiLocale::current())
+            .map_err(|error| ApplicationError::bad_request(error.to_string()))?;
     let agent_id =
         validated_enabled_agent(selected_prompt_enhancement_agent(&config), &domains.pool).await?;
     let config_overrides = config

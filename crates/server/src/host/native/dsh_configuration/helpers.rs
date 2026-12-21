@@ -220,9 +220,17 @@ pub(super) fn apply_pi_provider(
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| "自定义 Provider 需要 API 协议".to_string())?;
+            .ok_or_else(|| {
+                utils::ui_text!(
+                    "Custom provider requires an API protocol",
+                    "自定义 Provider 需要 API 协议"
+                )
+            })?;
         if !CUSTOM_APIS.contains(&api) {
-            return Err("自定义 Provider 协议无效".to_string());
+            return Err(utils::ui_text!(
+                "Invalid custom provider protocol",
+                "自定义 Provider 协议无效"
+            ));
         }
         let base_url = request
             .base_url
@@ -230,7 +238,12 @@ pub(super) fn apply_pi_provider(
             .map(str::trim)
             .map(|value| value.trim_end_matches('/'))
             .filter(|value| !value.is_empty())
-            .ok_or_else(|| "自定义 Provider 需要 Base URL".to_string())?;
+            .ok_or_else(|| {
+                utils::ui_text!(
+                    "Custom provider requires a base URL",
+                    "自定义 Provider 需要 Base URL"
+                )
+            })?;
         validate_http_url(base_url)?;
         let effective_models: Vec<DshProviderModelView> = if request.models.is_empty() {
             request
@@ -315,10 +328,16 @@ pub(super) fn model_sequence(models: &[DshProviderModelView]) -> Result<Vec<Valu
     for model in models {
         let id = model.id.trim();
         if id.is_empty() {
-            return Err("模型 ID 不能为空".to_string());
+            return Err(utils::ui_text!(
+                "Model ID cannot be empty",
+                "模型 ID 不能为空"
+            ));
         }
         if !seen.insert(id.to_string()) {
-            return Err(format!("模型 ID `{id}` 重复"));
+            return Err(utils::ui_text!(
+                "Duplicate model ID `{id}`",
+                "模型 ID `{id}` 重复"
+            ));
         }
         let mut entry = serde_yaml::Mapping::new();
         entry.insert(Value::String("id".into()), Value::String(id.to_string()));
@@ -354,9 +373,16 @@ pub(super) fn extension_view(name: String, version: Option<String>, source: &str
     }
 }
 
-pub(super) fn parse_profile_plugins(bytes: &[u8], source: &str) -> Result<Vec<DshPluginView>, String> {
-    let document: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|error| format!("解析 profile package.json 失败：{error}"))?;
+pub(super) fn parse_profile_plugins(
+    bytes: &[u8],
+    source: &str,
+) -> Result<Vec<DshPluginView>, String> {
+    let document: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse profile package.json: {error}",
+            "解析 profile package.json 失败：{error}"
+        )
+    })?;
     let dependencies = document
         .get("dependencies")
         .and_then(serde_json::Value::as_object);
@@ -379,9 +405,16 @@ pub(super) fn parse_profile_plugins(bytes: &[u8], source: &str) -> Result<Vec<Ds
         .collect())
 }
 
-pub(super) fn parse_patch_plugins(bytes: &[u8], source: &str) -> Result<Vec<DshPluginView>, String> {
-    let value: Value = serde_yaml::from_slice(bytes)
-        .map_err(|error| format!("解析 cordis.patch.yml 失败：{error}"))?;
+pub(super) fn parse_patch_plugins(
+    bytes: &[u8],
+    source: &str,
+) -> Result<Vec<DshPluginView>, String> {
+    let value: Value = serde_yaml::from_slice(bytes).map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse cordis.patch.yml: {error}",
+            "解析 cordis.patch.yml 失败：{error}"
+        )
+    })?;
     let mut plugins = Vec::new();
     let Some(items) = value.as_sequence() else {
         return Ok(plugins);
@@ -413,17 +446,29 @@ pub(super) fn parse_patch_plugins(bytes: &[u8], source: &str) -> Result<Vec<DshP
 }
 
 pub(super) async fn run_dsh_plugin(paths: &DshPaths, args: &[&str]) -> Result<(), String> {
-    let _guard = PLUGIN_OPERATION
-        .try_lock()
-        .map_err(|_| "另一个 DeepSeek Harness 插件操作正在进行".to_string())?;
+    let _guard = PLUGIN_OPERATION.try_lock().map_err(|_| {
+        utils::ui_text!(
+            "Another DeepSeek Harness plugin operation is in progress",
+            "另一个 DeepSeek Harness 插件操作正在进行"
+        )
+    })?;
     tokio::fs::create_dir_all(&paths.profile_dir)
         .await
-        .map_err(|error| format!("创建 DSH profile 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to create DSH profile: {error}",
+                "创建 DSH profile 失败：{error}"
+            )
+        })?;
     let (program, prefix): (PathBuf, Vec<&str>) = if let Ok(dsh) = which::which("dsh") {
         (dsh, vec!["plugin", "--profile", DSH_PROFILE])
     } else {
-        let npx = which::which("npx")
-            .map_err(|_| "未找到 dsh 或 npx；安装 DeepSeek Harness 后才能管理插件".to_string())?;
+        let npx = which::which("npx").map_err(|_| {
+            utils::ui_text!(
+                "dsh and npx were not found; install DeepSeek Harness to manage plugins",
+                "未找到 dsh 或 npx；安装 DeepSeek Harness 后才能管理插件"
+            )
+        })?;
         (
             npx,
             vec!["--yes", DSH_CLI_PACKAGE, "plugin", "--profile", DSH_PROFILE],
@@ -439,13 +484,30 @@ pub(super) async fn run_dsh_plugin(paths: &DshPaths, args: &[&str]) -> Result<()
         .kill_on_drop(true);
     let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
         .await
-        .map_err(|_| "dsh plugin 超时并已终止".to_string())?
-        .map_err(|error| format!("启动 dsh plugin 失败：{error}"))?;
+        .map_err(|_| {
+            utils::ui_text!(
+                "dsh plugin timed out and was terminated",
+                "dsh plugin 超时并已终止"
+            )
+        })?
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to start dsh plugin: {error}",
+                "启动 dsh plugin 失败：{error}"
+            )
+        })?;
     if output.status.success() {
         return Ok(());
     }
-    Err(utils::process::command_output_detail(&output)
-        .unwrap_or_else(|| format!("dsh plugin 退出码为 {}", output.status)))
+    Err(
+        utils::process::command_output_detail(&output).unwrap_or_else(|| {
+            utils::ui_text!(
+                "dsh plugin exited with status {}",
+                "dsh plugin 退出码为 {}",
+                output.status
+            )
+        }),
+    )
 }
 
 pub(super) fn normalize_provider_id(id: &str) -> Result<String, String> {
@@ -459,10 +521,16 @@ pub(super) fn normalize_provider_id(id: &str) -> Result<String, String> {
             .chars()
             .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
     {
-        return Err("Provider ID 只能使用小写字母、数字和连字符，并以字母开头".to_string());
+        return Err(utils::ui_text!(
+            "Provider ID must start with a letter and contain only lowercase letters, digits, and hyphens",
+            "Provider ID 只能使用小写字母、数字和连字符，并以字母开头"
+        ));
     }
     if id.len() > 64 {
-        return Err("Provider ID 过长".to_string());
+        return Err(utils::ui_text!(
+            "Provider ID is too long",
+            "Provider ID 过长"
+        ));
     }
     Ok(id)
 }
@@ -589,21 +657,31 @@ pub(super) fn remove_credential_ref(credentials: &mut serde_yaml::Mapping, env_n
 
 pub(super) fn validate_secret(value: &str) -> Result<(), String> {
     if value.contains(['\n', '\r', '\0']) {
-        return Err("API Key 不能包含换行或空字符".to_string());
+        return Err(utils::ui_text!(
+            "API key cannot contain newlines or null characters",
+            "API Key 不能包含换行或空字符"
+        ));
     }
     if value.len() > 16 * 1024 {
-        return Err("API Key 过长".to_string());
+        return Err(utils::ui_text!("API key is too long", "API Key 过长"));
     }
     Ok(())
 }
 
 pub(super) fn validate_http_url(value: &str) -> Result<(), String> {
-    let parsed = url::Url::parse(value).map_err(|_| "Base URL 无效".to_string())?;
+    let parsed =
+        url::Url::parse(value).map_err(|_| utils::ui_text!("Invalid base URL", "Base URL 无效"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err("Base URL 必须是 http 或 https".to_string());
+        return Err(utils::ui_text!(
+            "Base URL must use http or https",
+            "Base URL 必须是 http 或 https"
+        ));
     }
     if parsed.host_str().is_none() {
-        return Err("Base URL 缺少主机名".to_string());
+        return Err(utils::ui_text!(
+            "Base URL is missing a hostname",
+            "Base URL 缺少主机名"
+        ));
     }
     Ok(())
 }
@@ -658,18 +736,27 @@ pub(super) fn normalize_models_urls(base_url: &str) -> Result<Vec<String>, Strin
 pub(super) fn validate_plugin_spec(spec: &str) -> Result<String, String> {
     let spec = spec.trim();
     if spec.is_empty() {
-        return Err("插件规格不能为空".to_string());
+        return Err(utils::ui_text!(
+            "Plugin spec cannot be empty",
+            "插件规格不能为空"
+        ));
     }
     if spec
         .chars()
         .any(|ch| ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '`' | '$' | '\n' | '\r'))
     {
-        return Err("插件规格包含非法字符".to_string());
+        return Err(utils::ui_text!(
+            "Plugin spec contains invalid characters",
+            "插件规格包含非法字符"
+        ));
     }
     if spec.starts_with("github:") {
         let rest = spec.trim_start_matches("github:");
         if rest.split('/').count() != 2 || rest.contains("..") {
-            return Err("GitHub 插件规格无效".to_string());
+            return Err(utils::ui_text!(
+                "Invalid GitHub plugin spec",
+                "GitHub 插件规格无效"
+            ));
         }
         return Ok(spec.to_string());
     }
@@ -683,7 +770,7 @@ pub(super) fn validate_plugin_name(name: &str) -> Result<String, String> {
         || package.contains("..")
         || (package.contains('/') && !package.starts_with('@'))
     {
-        return Err("插件名无效".to_string());
+        return Err(utils::ui_text!("Invalid plugin name", "插件名无效"));
     }
     let scoped = package.starts_with('@') && package.matches('/').count() == 1;
     let plain = !package.starts_with('@') && !package.contains('/');
@@ -692,7 +779,7 @@ pub(super) fn validate_plugin_name(name: &str) -> Result<String, String> {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '@' | '/' | '-' | '_' | '.'))
     {
-        return Err("插件名无效".to_string());
+        return Err(utils::ui_text!("Invalid plugin name", "插件名无效"));
     }
     Ok(name.to_string())
 }
@@ -730,18 +817,31 @@ pub(super) fn read_yaml_mapping(path: &Path) -> Result<serde_yaml::Mapping, Stri
 pub(super) fn read_yaml_state(path: &Path) -> Result<(serde_yaml::Mapping, Option<Vec<u8>>), String> {
     match std::fs::read(path) {
         Ok(bytes) => {
-            let value: Value = serde_yaml::from_slice(&bytes)
-                .map_err(|error| format!("解析 {} 失败：{error}", path.display()))?;
+            let value: Value = serde_yaml::from_slice(&bytes).map_err(|error| {
+                utils::ui_text!(
+                    "Failed to parse {}: {error}",
+                    "解析 {} 失败：{error}",
+                    path.display()
+                )
+            })?;
             match value {
                 Value::Mapping(mapping) => Ok((mapping, Some(bytes))),
                 Value::Null => Ok((serde_yaml::Mapping::new(), Some(bytes))),
-                _ => Err(format!("{} 顶层必须是 YAML 对象", path.display())),
+                _ => Err(utils::ui_text!(
+                    "{} must contain a YAML object at the top level",
+                    "{} 顶层必须是 YAML 对象",
+                    path.display()
+                )),
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok((serde_yaml::Mapping::new(), None))
         }
-        Err(error) => Err(format!("读取 {} 失败：{error}", path.display())),
+        Err(error) => Err(utils::ui_text!(
+            "Failed to read {}: {error}",
+            "读取 {} 失败：{error}",
+            path.display()
+        )),
     }
 }
 
@@ -775,7 +875,13 @@ pub(super) fn yaml_mutation(
         expected,
         replacement: Some(
             serde_yaml::to_string(&Value::Mapping(value.clone()))
-                .map_err(|error| format!("序列化 {} 失败：{error}", path.display()))?
+                .map_err(|error| {
+                    utils::ui_text!(
+                        "Failed to serialize {}: {error}",
+                        "序列化 {} 失败：{error}",
+                        path.display()
+                    )
+                })?
                 .into_bytes(),
         ),
         sensitive,

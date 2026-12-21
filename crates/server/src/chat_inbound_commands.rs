@@ -586,7 +586,7 @@ async fn dispatch_legacy_command_reply(
             ("Deny".into(), "cb:p:deny".into()),
         ]),
         "ping" => CommandReply::text(if store.message_language.starts_with("zh") {
-            "Dimo Host 在线"
+            utils::ui_locale::UiLocale::current().pick("Dimo Host is online", "Dimo Host 在线")
         } else {
             "Dimo Host online"
         }),

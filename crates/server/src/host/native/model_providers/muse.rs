@@ -41,7 +41,7 @@ pub(super) async fn native_muse_draft(muse_home: &Path) -> Result<Option<ImportD
     }
     Ok(Some(ImportDraft {
         source_id: "__native_live__".to_string(),
-        name: "当前原生配置".to_string(),
+        name: current_native_name(),
         api_url,
         api_key,
         model,
@@ -75,10 +75,12 @@ pub(super) async fn apply_muse(
     let mut mutations = vec![NativeFileMutation {
         path: settings_path,
         expected: original_settings,
-        replacement: Some(
-            serde_json::to_vec_pretty(&settings_doc)
-                .map_err(|error| format!("序列化 Muse Code settings.json 失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&settings_doc).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Muse Code settings.json: {error}",
+                "序列化 Muse Code settings.json 失败：{error}"
+            )
+        })?),
         sensitive: false,
     }];
 
@@ -98,10 +100,12 @@ pub(super) async fn apply_muse(
         mutations.push(NativeFileMutation {
             path: auth_path,
             expected: original_auth,
-            replacement: Some(
-                serde_json::to_vec_pretty(&auth_doc)
-                    .map_err(|error| format!("序列化 Muse Code auth.json 失败：{error}"))?,
-            ),
+            replacement: Some(serde_json::to_vec_pretty(&auth_doc).map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize Muse Code auth.json: {error}",
+                    "序列化 Muse Code auth.json 失败：{error}"
+                )
+            })?),
             sensitive: true,
         });
     }

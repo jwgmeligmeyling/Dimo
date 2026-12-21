@@ -12,6 +12,7 @@ use api_types::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use utils::ui_locale::UiLocale;
 
 use crate::host::native::{
     model_provider_import::ImportDraft, read_json_object_or_empty, write_bytes_document,
@@ -75,6 +76,31 @@ pub(super) fn supports_multi_enable(agent_id: &AgentId) -> bool {
     matches!(agent_id.as_str(), "omp" | "openclaw" | "pi")
 }
 
+const CURRENT_NATIVE_EN: &str = "Current native configuration";
+const CURRENT_NATIVE_ZH: &str = "当前原生配置";
+const ENDPOINT_EN: &str = "Native endpoint";
+const ENDPOINT_ZH: &str = "原生端点";
+
+pub(super) fn current_native_name() -> String {
+    UiLocale::current()
+        .pick(CURRENT_NATIVE_EN, CURRENT_NATIVE_ZH)
+        .to_owned()
+}
+
+// Only synthetic native IDs have translatable names. Imported and user-named
+// presets otherwise retain their original text, including for duplicate checks.
+pub(super) fn provider_display_name(provider: &StoredProvider, locale: UiLocale) -> &str {
+    match provider.name.as_str() {
+        CURRENT_NATIVE_EN | CURRENT_NATIVE_ZH if provider.id == host_slug(&provider.api_url) => {
+            locale.pick(CURRENT_NATIVE_EN, CURRENT_NATIVE_ZH)
+        }
+        ENDPOINT_EN | ENDPOINT_ZH if provider.id == NATIVE_ENDPOINT_PROVIDER_ID => {
+            locale.pick(ENDPOINT_EN, ENDPOINT_ZH)
+        }
+        name => name,
+    }
+}
+
 pub(super) fn project(store: &ProviderStore, agent_id: AgentId) -> AgentModelProvidersView {
     let bound_provider_id = store.bindings.get(agent_id.as_str()).cloned();
     let multi_enable = supports_multi_enable(&agent_id);
@@ -84,7 +110,7 @@ pub(super) fn project(store: &ProviderStore, agent_id: AgentId) -> AgentModelPro
         .filter(|provider| provider.agent_id == agent_id)
         .map(|provider| AgentModelProviderView {
             id: provider.id.clone(),
-            name: provider.name.clone(),
+            name: provider_display_name(provider, UiLocale::current()).to_owned(),
             agent_id: provider.agent_id.clone(),
             api_url: provider.api_url.clone(),
             model: provider.model.clone(),
@@ -189,7 +215,9 @@ pub(super) fn custom_endpoint_drafts(
         })
         .map(|draft| {
             let id = native_provider_id(&draft.source_id, &draft.api_url);
-            let name = if draft.name == "当前原生配置" || draft.name.trim().is_empty() {
+            let name = if matches!(draft.name.as_str(), CURRENT_NATIVE_ZH | CURRENT_NATIVE_EN)
+                || draft.name.trim().is_empty()
+            {
                 native_provider_name(&draft.api_url)
             } else {
                 draft.name
@@ -239,16 +267,25 @@ pub(super) fn native_provider_id(source_id: &str, url: &str) -> String {
     stripped.to_string()
 }
 
-pub(super) fn native_provider_name(url: &str) -> String {
+fn native_host(url: &str) -> Option<String> {
     url::Url::parse(url)
         .ok()
         .and_then(|parsed| parsed.host_str().map(str::to_string))
         .filter(|host| !host.is_empty())
-        .unwrap_or_else(|| "原生端点".to_string())
+}
+
+pub(super) fn native_provider_name(url: &str) -> String {
+    native_host(url).unwrap_or_else(|| {
+        UiLocale::current()
+            .pick(ENDPOINT_EN, ENDPOINT_ZH)
+            .to_owned()
+    })
 }
 
 pub(super) fn host_slug(url: &str) -> String {
-    native_provider_name(url)
+    // Retain the original fallback ID even when displaying an English label.
+    native_host(url)
+        .unwrap_or_else(|| ENDPOINT_ZH.to_owned())
         .chars()
         .map(|ch| if ch == '.' { '-' } else { ch })
         .collect()
@@ -316,10 +353,19 @@ pub(super) async fn read_store_file(
     path: &Path,
 ) -> Result<ProviderStore, crate::host::native::NativeError> {
     match tokio::fs::read(path).await {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|error| format!("Model Provider 存储文件无效：{error}").into()),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| {
+            utils::ui_text!(
+                "Invalid model provider store: {error}",
+                "Model Provider 存储文件无效：{error}"
+            )
+            .into()
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(ProviderStore::default()),
-        Err(error) => Err(format!("读取 Model Provider 失败：{error}").into()),
+        Err(error) => Err(utils::ui_text!(
+            "Failed to read model providers: {error}",
+            "读取 Model Provider 失败：{error}"
+        )
+        .into()),
     }
 }
 
@@ -351,8 +397,12 @@ pub(super) async fn write_store(
     path: &Path,
     store: &ProviderStore,
 ) -> Result<(), crate::host::native::NativeError> {
-    let bytes = serde_json::to_vec_pretty(store)
-        .map_err(|error| format!("序列化 Model Provider 失败：{error}"))?;
+    let bytes = serde_json::to_vec_pretty(store).map_err(|error| {
+        utils::ui_text!(
+            "Failed to serialize model providers: {error}",
+            "序列化 Model Provider 失败：{error}"
+        )
+    })?;
     write_bytes_document(path, &bytes, true).await
 }
 
@@ -362,12 +412,20 @@ pub(super) fn validate_agent(agent_id: &AgentId) -> Result<(), crate::host::nati
     if agents::AgentKind::Antigravity.matches_id(agent_id.as_str())
         && agent_id.as_str() != "antigravity"
     {
-        return Err("旧标识不支持可复用 Model Provider，请使用 antigravity 管理供应商".into());
+        return Err(utils::ui_text!(
+            "This legacy ID does not support reusable model providers. Use antigravity to manage providers",
+            "旧标识不支持可复用 Model Provider，请使用 antigravity 管理供应商"
+        )
+        .into());
     }
     if BuiltInProfileCatalog::bundled().supports_reusable_model_providers(agent_id) {
         Ok(())
     } else {
-        Err("此 Agent 不支持可复用 Model Provider".into())
+        Err(utils::ui_text!(
+            "This agent does not support reusable model providers",
+            "此 Agent 不支持可复用 Model Provider"
+        )
+        .into())
     }
 }
 
@@ -376,23 +434,43 @@ pub(super) fn validate_request(
 ) -> Result<(), crate::host::native::NativeError> {
     validate_agent(&request.agent_id)?;
     if request.name.trim().is_empty() {
-        return Err("Model Provider 名称不能为空".into());
+        return Err(utils::ui_text!(
+            "Model provider name cannot be empty",
+            "Model Provider 名称不能为空"
+        )
+        .into());
     }
     if request.api_url.trim().is_empty() {
-        return Err("Model Provider API URL 不能为空".into());
+        return Err(utils::ui_text!(
+            "Model provider API URL cannot be empty",
+            "Model Provider API URL 不能为空"
+        )
+        .into());
     }
-    let url = url::Url::parse(request.api_url.trim())
-        .map_err(|error| format!("Model Provider API URL 无效：{error}"))?;
+    let url = url::Url::parse(request.api_url.trim()).map_err(|error| {
+        utils::ui_text!(
+            "Invalid model provider API URL: {error}",
+            "Model Provider API URL 无效：{error}"
+        )
+    })?;
     if request.agent_id.as_str() == "antigravity"
         && (url.query().is_some() || url.fragment().is_some())
     {
-        return Err("Antigravity Gateway URL 不能包含查询参数或片段".into());
+        return Err(utils::ui_text!(
+            "Antigravity Gateway URL cannot contain query parameters or fragments",
+            "Antigravity Gateway URL 不能包含查询参数或片段"
+        )
+        .into());
     }
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
         || url.password().is_some()
     {
-        return Err("Model Provider API URL 必须是无内嵌凭据的 http(s) 地址".into());
+        return Err(utils::ui_text!(
+            "Model provider API URL must be an http(s) URL without embedded credentials",
+            "Model Provider API URL 必须是无内嵌凭据的 http(s) 地址"
+        )
+        .into());
     }
     Ok(())
 }
@@ -418,7 +496,13 @@ pub(super) async fn capture_json_env(
     let document = read_json_object_or_empty(path).await?;
     let env = match document.get("env") {
         Some(Value::Object(env)) => Some(env),
-        Some(_) => return Err("原生配置字段 `env` 必须是对象".into()),
+        Some(_) => {
+            return Err(utils::ui_text!(
+                "Native configuration field `env` must be an object",
+                "原生配置字段 `env` 必须是对象"
+            )
+            .into());
+        }
         None => None,
     };
     for key in keys {
@@ -438,7 +522,14 @@ pub(super) async fn capture_text_file(
     let value = match tokio::fs::read_to_string(path).await {
         Ok(value) => Some(value),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(format!("读取 {} 失败：{error}", path.display()).into()),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read {}: {error}",
+                "读取 {} 失败：{error}",
+                path.display()
+            )
+            .into());
+        }
     };
     backup.file_values.insert(key.to_string(), value);
     Ok(())
@@ -502,12 +593,21 @@ pub(super) async fn read_toml_table(
     let text = match tokio::fs::read_to_string(path).await {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("读取 {} 失败：{error}", path.display()).into()),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read {}: {error}",
+                "读取 {} 失败：{error}",
+                path.display()
+            )
+            .into());
+        }
     };
     if text.trim().is_empty() {
         Ok(toml::Table::new())
     } else {
-        toml::from_str(&text).map_err(|error| format!("{} 无效：{error}", path.display()).into())
+        toml::from_str(&text).map_err(|error| {
+            utils::ui_text!("Invalid {}: {error}", "{} 无效：{error}", path.display()).into()
+        })
     }
 }
 
@@ -518,7 +618,13 @@ pub(super) async fn write_toml_table(
 ) -> Result<(), crate::host::native::NativeError> {
     let bytes = toml::to_string_pretty(table)
         .map(String::into_bytes)
-        .map_err(|error| format!("序列化 {} 失败：{error}", path.display()))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize {}: {error}",
+                "序列化 {} 失败：{error}",
+                path.display()
+            )
+        })?;
     write_bytes_document(path, &bytes, false).await
 }
 
@@ -540,10 +646,12 @@ pub(super) async fn apply_generic_json_env_provider(
     apply_projection_mutations(&[NativeFileMutation {
         path: path.to_path_buf(),
         expected: original,
-        replacement: Some(
-            serde_json::to_vec_pretty(&document)
-                .map_err(|error| format!("序列化原生配置失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize native configuration: {error}",
+                "序列化原生配置失败：{error}"
+            )
+        })?),
         sensitive: true,
     }])
     .await
@@ -561,7 +669,7 @@ pub(super) fn toml_table_entry<'a>(
     }
     entry
         .as_table_mut()
-        .ok_or_else(|| format!("{key} 必须是表").into())
+        .ok_or_else(|| utils::ui_text!("{key} must be a table", "{key} 必须是表").into())
 }
 
 pub(super) async fn write_toml_mutation(
@@ -576,7 +684,13 @@ pub(super) async fn write_toml_mutation(
         replacement: Some(
             toml::to_string_pretty(table)
                 .map(String::into_bytes)
-                .map_err(|error| format!("序列化 {} 失败：{error}", path.display()))?,
+                .map_err(|error| {
+                    utils::ui_text!(
+                        "Failed to serialize {}: {error}",
+                        "序列化 {} 失败：{error}",
+                        path.display()
+                    )
+                })?,
         ),
         sensitive,
     }])
@@ -590,12 +704,18 @@ pub(super) fn parse_json_object_bytes(
     let Some(bytes) = bytes else {
         return Ok(Value::Object(Map::new()));
     };
-    let value: Value = serde_json::from_slice(bytes)
-        .map_err(|error| format!("{} 无效：{error}", path.display()))?;
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        utils::ui_text!("Invalid {}: {error}", "{} 无效：{error}", path.display())
+    })?;
     if value.is_object() {
         Ok(value)
     } else {
-        Err(format!("{} 顶层必须是对象", path.display()).into())
+        Err(utils::ui_text!(
+            "{} must contain an object at the top level",
+            "{} 顶层必须是对象",
+            path.display()
+        )
+        .into())
     }
 }
 
@@ -606,12 +726,20 @@ pub(super) fn parse_toml_table_bytes(
     let text = bytes
         .map(std::str::from_utf8)
         .transpose()
-        .map_err(|error| format!("{} 不是 UTF-8：{error}", path.display()))?
+        .map_err(|error| {
+            utils::ui_text!(
+                "{} is not UTF-8: {error}",
+                "{} 不是 UTF-8：{error}",
+                path.display()
+            )
+        })?
         .unwrap_or_default();
     if text.trim().is_empty() {
         Ok(toml::Table::new())
     } else {
-        toml::from_str(text).map_err(|error| format!("{} 无效：{error}", path.display()).into())
+        toml::from_str(text).map_err(|error| {
+            utils::ui_text!("Invalid {}: {error}", "{} 无效：{error}", path.display()).into()
+        })
     }
 }
 
@@ -631,9 +759,13 @@ pub(super) fn object_entry<'a>(
     let value = object
         .entry(key.to_string())
         .or_insert_with(|| Value::Object(Map::new()));
-    value
-        .as_object_mut()
-        .ok_or_else(|| format!("原生配置字段 `{key}` 必须是对象").into())
+    value.as_object_mut().ok_or_else(|| {
+        utils::ui_text!(
+            "Native configuration field `{key}` must be an object",
+            "原生配置字段 `{key}` 必须是对象"
+        )
+        .into()
+    })
 }
 
 pub(super) fn insert_string(object: &mut Map<String, Value>, key: &str, value: &str) {
@@ -702,7 +834,11 @@ pub(super) async fn write_json(
     document: &Value,
     sensitive: bool,
 ) -> Result<(), crate::host::native::NativeError> {
-    let bytes = serde_json::to_vec_pretty(document)
-        .map_err(|error| format!("序列化原生配置失败：{error}"))?;
+    let bytes = serde_json::to_vec_pretty(document).map_err(|error| {
+        utils::ui_text!(
+            "Failed to serialize native configuration: {error}",
+            "序列化原生配置失败：{error}"
+        )
+    })?;
     write_bytes_document(path, &bytes, sensitive).await
 }

@@ -191,8 +191,12 @@ pub(super) async fn cancel_host_agent_operation(
             .map_err(internal_error)?,
     };
     let (operation_id, kind, status) = if let Some(operation) = operation {
-        let kind = parse_operation_kind(&operation.kind)
-            .ok_or_else(|| ApplicationError::conflict("持久化管理操作类型无效"))?;
+        let kind = parse_operation_kind(&operation.kind).ok_or_else(|| {
+            ApplicationError::conflict(utils::ui_text!(
+                "Invalid persisted management operation type",
+                "持久化管理操作类型无效"
+            ))
+        })?;
         let status = if matches!(operation.status.as_str(), "queued" | "running") {
             abort_active_operation_handle(operation.id);
             store
@@ -223,13 +227,15 @@ pub(super) async fn cancel_host_agent_operation(
             .await
             .map_err(internal_error)?;
         let Some(stale) = stale else {
-            return Err(ApplicationError::not_found(format!(
+            return Err(ApplicationError::not_found(utils::ui_text!(
+                "Agent `{}` has no management operation to cancel",
                 "Agent `{}` 没有可取消的管理操作",
                 args.agent_id
             )));
         };
         let Some(active_kind) = stale.active_operation else {
-            return Err(ApplicationError::not_found(format!(
+            return Err(ApplicationError::not_found(utils::ui_text!(
+                "Agent `{}` has no management operation to cancel",
                 "Agent `{}` 没有可取消的管理操作",
                 args.agent_id
             )));
@@ -266,7 +272,8 @@ pub(super) async fn cancel_host_agent_operation(
         kind,
         status,
         None,
-        (status == AgentOperationStatus::Canceled).then(|| "操作已取消".to_string()),
+        (status == AgentOperationStatus::Canceled)
+            .then(|| utils::ui_text!("Operation canceled", "操作已取消")),
     );
     events.emit(
         "agent-management-snapshot-invalidated",

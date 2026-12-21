@@ -51,16 +51,18 @@ pub(super) async fn start_antigravity_login(
             account_flow::take_account_flow(&agent_id);
             let _ = tokio::fs::remove_file(&pending.result_path).await;
         } else {
-            return Err(ApplicationError::conflict(
-                "登录正在进行，请先在浏览器中完成",
-            ));
+            return Err(ApplicationError::conflict(utils::ui_text!(
+                "Sign-in is already in progress; complete it in the browser first",
+                "登录正在进行，请先在浏览器中完成"
+            )));
         }
     }
     let environment = read_agent_environment(pool, &agent_id).await?;
     let program = resolve_management_action_program(pool, &agent_id, action, &environment)
         .await
         .ok_or_else(|| {
-            ApplicationError::bad_request(format!(
+            ApplicationError::bad_request(utils::ui_text!(
+                "{} was not found; reinstall or repair this agent",
                 "未找到 {}；请重新安装或修复此 Agent。",
                 management_program_names(action)
             ))
@@ -317,7 +319,10 @@ pub(super) async fn activate_antigravity_login(
     if super::diagnostics_and_env::environment_revision(&env) != original_revision
         || current.bound_provider_id != original_provider
     {
-        return Err(ApplicationError::conflict("登录期间鉴权设置已更改，请重新登录"));
+        return Err(ApplicationError::conflict(utils::ui_text!(
+            "Authentication settings changed during sign-in; sign in again",
+            "登录期间鉴权设置已更改，请重新登录"
+        )));
     }
     let home = dirs::home_dir().ok_or_else(|| ApplicationError::internal("home directory missing"))?;
     env.insert("AGY_AUTH_METHOD".to_string(), method.to_owned());
@@ -394,7 +399,7 @@ pub(super) async fn finalize_antigravity_login_success(
             agent_runtime,
             agent_id,
             instance_id,
-            "Agent 账号已变更",
+            utils::ui_locale::UiLocale::current().pick("Agent account changed", "Agent 账号已变更"),
             ExplicitCatalogSyncAction::InvalidateAndRefreshIfReady,
         )
         .await;
@@ -406,7 +411,7 @@ pub(super) async fn finalize_antigravity_login_success(
         agent_runtime,
         agent_id,
         instance_id,
-        "Agent 账号已变更",
+        utils::ui_locale::UiLocale::current().pick("Agent account changed", "Agent 账号已变更"),
     )
     .await;
     conversations::emit_capability_catalog_invalidated(agent_id, instance_id, true);
@@ -458,7 +463,8 @@ pub(super) async fn after_account_flow_succeeded(
                 agent_runtime,
                 agent_id,
                 instance_id,
-                "Agent 账号已退出",
+                utils::ui_locale::UiLocale::current()
+                    .pick("Agent account signed out", "Agent 账号已退出"),
                 ExplicitCatalogSyncAction::InvalidateOnly,
             )
             .await;
@@ -475,7 +481,8 @@ pub(super) async fn after_account_flow_succeeded(
                 agent_runtime,
                 agent_id,
                 instance_id,
-                "Agent 账号已变更",
+                utils::ui_locale::UiLocale::current()
+                    .pick("Agent account changed", "Agent 账号已变更"),
                 ExplicitCatalogSyncAction::InvalidateAndRefreshIfReady,
             )
             .await;

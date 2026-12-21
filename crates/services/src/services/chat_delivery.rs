@@ -47,7 +47,10 @@ fn config_str(config: &Value, key: &str) -> String {
 fn require_field(config: &Value, key: &str, label: &str) -> Result<String, NotificationError> {
     let value = config_str(config, key);
     if value.is_empty() {
-        Err(NotificationError::BadRequest(format!("{label}不能为空")))
+        Err(NotificationError::BadRequest(utils::ui_text!(
+            "{label} is required",
+            "{label}不能为空"
+        )))
     } else {
         Ok(value)
     }
@@ -291,7 +294,12 @@ pub async fn telegram_post(
         .json(&body)
         .send()
         .await
-        .map_err(|e| NotificationError::Internal(format!("Telegram 发送失败：{e}")))?;
+        .map_err(|e| {
+            NotificationError::Internal(utils::ui_text!(
+                "Failed to send Telegram message: {e}",
+                "Telegram 发送失败：{e}"
+            ))
+        })?;
     let status = response.status().as_u16();
     let payload: Value = response.json().await.unwrap_or_else(|_| json!({}));
     if payload.get("ok").and_then(Value::as_bool) == Some(true) {
@@ -300,8 +308,9 @@ pub async fn telegram_post(
         let detail = payload
             .get("description")
             .and_then(Value::as_str)
-            .unwrap_or("Telegram 返回错误");
-        Err(NotificationError::BadRequest(detail.to_string()))
+            .map(ToString::to_string)
+            .unwrap_or_else(|| utils::ui_text!("Telegram returned an error", "Telegram 返回错误"));
+        Err(NotificationError::BadRequest(detail))
     }
 }
 
@@ -361,9 +370,12 @@ async fn telegram_send_rich(
     token: Option<&str>,
     msg: &RichMessage,
 ) -> Result<Option<u16>, NotificationError> {
-    let bot_token = token
-        .filter(|t| !t.trim().is_empty())
-        .ok_or_else(|| NotificationError::BadRequest("Telegram 渠道缺少 Bot Token".to_string()))?;
+    let bot_token = token.filter(|t| !t.trim().is_empty()).ok_or_else(|| {
+        NotificationError::BadRequest(utils::ui_text!(
+            "Telegram channel is missing its bot token",
+            "Telegram 渠道缺少 Bot Token"
+        ))
+    })?;
     let chat_id = require_field(config, "chat_id", "Telegram chat_id")?;
     match telegram_post(
         bot_token,
@@ -396,19 +408,30 @@ pub async fn telegram_create_forum_topic(
         .json(&json!({ "chat_id": chat_id, "name": name }))
         .send()
         .await
-        .map_err(|e| NotificationError::Internal(format!("Telegram 创建主题失败：{e}")))?;
+        .map_err(|e| {
+            NotificationError::Internal(utils::ui_text!(
+                "Failed to create Telegram topic: {e}",
+                "Telegram 创建主题失败：{e}"
+            ))
+        })?;
     let payload: Value = response.json().await.unwrap_or_else(|_| json!({}));
     if payload.get("ok").and_then(Value::as_bool) != Some(true) {
         let detail = payload
             .get("description")
             .and_then(Value::as_str)
-            .unwrap_or("Telegram 返回错误");
-        return Err(NotificationError::BadRequest(detail.to_string()));
+            .map(ToString::to_string)
+            .unwrap_or_else(|| utils::ui_text!("Telegram returned an error", "Telegram 返回错误"));
+        return Err(NotificationError::BadRequest(detail));
     }
     payload
         .pointer("/result/message_thread_id")
         .and_then(Value::as_i64)
-        .ok_or_else(|| NotificationError::Internal("Telegram 未返回 message_thread_id".into()))
+        .ok_or_else(|| {
+            NotificationError::Internal(utils::ui_text!(
+                "Telegram did not return message_thread_id",
+                "Telegram 未返回 message_thread_id"
+            ))
+        })
 }
 
 // ── Feishu (Lark) app mode ──
@@ -422,17 +445,25 @@ pub async fn feishu_tenant_token(
         .json(&json!({ "app_id": app_id, "app_secret": app_secret }))
         .send()
         .await
-        .map_err(|e| NotificationError::Internal(format!("飞书鉴权失败：{e}")))?;
-    let payload: Value = response
-        .json()
-        .await
-        .map_err(|e| NotificationError::Internal(format!("飞书鉴权响应解析失败：{e}")))?;
+        .map_err(|e| {
+            NotificationError::Internal(utils::ui_text!(
+                "Feishu authentication failed: {e}",
+                "飞书鉴权失败：{e}"
+            ))
+        })?;
+    let payload: Value = response.json().await.map_err(|e| {
+        NotificationError::Internal(utils::ui_text!(
+            "Failed to parse Feishu authentication response: {e}",
+            "飞书鉴权响应解析失败：{e}"
+        ))
+    })?;
     if payload.get("code").and_then(Value::as_i64) != Some(0) {
-        let msg = payload
-            .get("msg")
-            .and_then(Value::as_str)
-            .unwrap_or("飞书鉴权失败");
-        return Err(NotificationError::BadRequest(format!(
+        let msg = payload.get("msg").and_then(Value::as_str).map_or_else(
+            || utils::ui_text!("Feishu authentication failed", "飞书鉴权失败"),
+            ToString::to_string,
+        );
+        return Err(NotificationError::BadRequest(utils::ui_text!(
+            "Feishu authentication failed: {msg}",
             "飞书鉴权失败：{msg}"
         )));
     }
@@ -440,7 +471,12 @@ pub async fn feishu_tenant_token(
         .get("tenant_access_token")
         .and_then(Value::as_str)
         .map(ToString::to_string)
-        .ok_or_else(|| NotificationError::Internal("飞书未返回 tenant_access_token".to_string()))
+        .ok_or_else(|| {
+            NotificationError::Internal(utils::ui_text!(
+                "Feishu did not return tenant_access_token",
+                "飞书未返回 tenant_access_token"
+            ))
+        })
 }
 
 fn feishu_card(msg: &RichMessage) -> String {
@@ -478,11 +514,22 @@ async fn feishu_send_rich(
     token: Option<&str>,
     msg: &RichMessage,
 ) -> Result<Option<u16>, NotificationError> {
-    let app_id = require_field(config, "app_id", "飞书 App ID")?;
-    let chat_id = require_field(config, "chat_id", "飞书 chat_id")?;
-    let app_secret = token
-        .filter(|t| !t.trim().is_empty())
-        .ok_or_else(|| NotificationError::BadRequest("飞书渠道缺少 App Secret".to_string()))?;
+    let app_id = require_field(
+        config,
+        "app_id",
+        &utils::ui_text!("Feishu App ID", "飞书 App ID"),
+    )?;
+    let chat_id = require_field(
+        config,
+        "chat_id",
+        &utils::ui_text!("Feishu chat_id", "飞书 chat_id"),
+    )?;
+    let app_secret = token.filter(|t| !t.trim().is_empty()).ok_or_else(|| {
+        NotificationError::BadRequest(utils::ui_text!(
+            "Feishu channel is missing its app secret",
+            "飞书渠道缺少 App Secret"
+        ))
+    })?;
 
     let tenant_token = feishu_tenant_token(&app_id, app_secret).await?;
     let response = http_client()
@@ -495,7 +542,12 @@ async fn feishu_send_rich(
         }))
         .send()
         .await
-        .map_err(|e| NotificationError::Internal(format!("飞书发送失败：{e}")))?;
+        .map_err(|e| {
+            NotificationError::Internal(utils::ui_text!(
+                "Failed to send Feishu message: {e}",
+                "飞书发送失败：{e}"
+            ))
+        })?;
     let status = response.status().as_u16();
     let payload: Value = response.json().await.unwrap_or_else(|_| json!({}));
     if payload.get("code").and_then(Value::as_i64) == Some(0) {
@@ -504,8 +556,9 @@ async fn feishu_send_rich(
         let msg = payload
             .get("msg")
             .and_then(Value::as_str)
-            .unwrap_or("飞书返回错误");
-        Err(NotificationError::BadRequest(msg.to_string()))
+            .map(ToString::to_string)
+            .unwrap_or_else(|| utils::ui_text!("Feishu returned an error", "飞书返回错误"));
+        Err(NotificationError::BadRequest(msg))
     }
 }
 
@@ -621,7 +674,12 @@ pub async fn ilink_send_text(
         .json(&body)
         .send()
         .await
-        .map_err(|e| NotificationError::Internal(format!("微信 iLink 发送失败：{e}")))?;
+        .map_err(|e| {
+            NotificationError::Internal(utils::ui_text!(
+                "Failed to send WeChat iLink message: {e}",
+                "微信 iLink 发送失败：{e}"
+            ))
+        })?;
     let status = response.status().as_u16();
     let payload: Value = response.json().await.unwrap_or_else(|_| json!({}));
     let ret = payload.get("ret").and_then(Value::as_i64).unwrap_or(0);
@@ -632,8 +690,10 @@ pub async fn ilink_send_text(
         let detail = payload
             .get("errmsg")
             .and_then(Value::as_str)
-            .unwrap_or("iLink 返回错误");
-        Err(NotificationError::BadRequest(format!(
+            .map(ToString::to_string)
+            .unwrap_or_else(|| utils::ui_text!("iLink returned an error", "iLink 返回错误"));
+        Err(NotificationError::BadRequest(utils::ui_text!(
+            "Failed to send WeChat iLink message: {detail}",
             "微信 iLink 发送失败：{detail}"
         )))
     }
@@ -648,23 +708,28 @@ async fn weixin_send_rich(
     match weixin_mode(config) {
         WeixinMode::Ilink => {
             let Some(mut context) = ilink_context(channel_id) else {
-                return Err(NotificationError::BadRequest(
-                    "微信 iLink 还没有可回复的会话，请先在微信里给机器人发一条消息".to_string(),
-                ));
+                return Err(NotificationError::BadRequest(utils::ui_text!(
+                    "WeChat iLink has no conversation to reply to. Send the bot a message in WeChat first.",
+                    "微信 iLink 还没有可回复的会话，请先在微信里给机器人发一条消息"
+                )));
             };
             if let Some(bot_token) = token.filter(|value| !value.trim().is_empty()) {
                 context.bot_token = bot_token.to_string();
             }
             if context.bot_token.trim().is_empty() {
-                return Err(NotificationError::BadRequest(
-                    "微信 iLink 渠道缺少 Bot Token".to_string(),
-                ));
+                return Err(NotificationError::BadRequest(utils::ui_text!(
+                    "WeChat iLink channel is missing its bot token",
+                    "微信 iLink 渠道缺少 Bot Token"
+                )));
             }
             ilink_send_text(&context, &msg.to_plain()).await
         }
         WeixinMode::Wecom => {
             let key = token.filter(|t| !t.trim().is_empty()).ok_or_else(|| {
-                NotificationError::BadRequest("企业微信渠道缺少 Webhook Key".to_string())
+                NotificationError::BadRequest(utils::ui_text!(
+                    "WeCom channel is missing its webhook key",
+                    "企业微信渠道缺少 Webhook Key"
+                ))
             })?;
             let response = http_client()
                 .post(format!(
@@ -676,7 +741,12 @@ async fn weixin_send_rich(
                 }))
                 .send()
                 .await
-                .map_err(|e| NotificationError::Internal(format!("企业微信发送失败：{e}")))?;
+                .map_err(|e| {
+                    NotificationError::Internal(utils::ui_text!(
+                        "Failed to send WeCom message: {e}",
+                        "企业微信发送失败：{e}"
+                    ))
+                })?;
             let status = response.status().as_u16();
             let payload: Value = response.json().await.unwrap_or_else(|_| json!({}));
             if payload.get("errcode").and_then(Value::as_i64) == Some(0) {
@@ -685,8 +755,11 @@ async fn weixin_send_rich(
                 let msg = payload
                     .get("errmsg")
                     .and_then(Value::as_str)
-                    .unwrap_or("企业微信返回错误");
-                Err(NotificationError::BadRequest(msg.to_string()))
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| {
+                        utils::ui_text!("WeCom returned an error", "企业微信返回错误")
+                    });
+                Err(NotificationError::BadRequest(msg))
             }
         }
     }
@@ -699,11 +772,22 @@ async fn qq_send_text(
     token: Option<&str>,
     text: &str,
 ) -> Result<Option<u16>, NotificationError> {
-    let base_url = require_field(config, "base_url", "OneBot 服务地址")?;
-    let target_raw = require_field(config, "target_id", "QQ 群号/QQ 号")?;
-    let target_id: i64 = target_raw
-        .parse()
-        .map_err(|_| NotificationError::BadRequest("QQ 群号/QQ 号必须是数字".to_string()))?;
+    let base_url = require_field(
+        config,
+        "base_url",
+        &utils::ui_text!("OneBot server URL", "OneBot 服务地址"),
+    )?;
+    let target_raw = require_field(
+        config,
+        "target_id",
+        &utils::ui_text!("QQ group/user ID", "QQ 群号/QQ 号"),
+    )?;
+    let target_id: i64 = target_raw.parse().map_err(|_| {
+        NotificationError::BadRequest(utils::ui_text!(
+            "QQ group/user ID must be numeric",
+            "QQ 群号/QQ 号必须是数字"
+        ))
+    })?;
     let is_private = config_str(config, "message_type") == "private";
 
     let endpoint = if is_private {
@@ -722,10 +806,12 @@ async fn qq_send_text(
     if let Some(access_token) = token.filter(|t| !t.trim().is_empty()) {
         request = request.bearer_auth(access_token);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| NotificationError::Internal(format!("QQ 发送失败：{e}")))?;
+    let response = request.send().await.map_err(|e| {
+        NotificationError::Internal(utils::ui_text!(
+            "Failed to send QQ message: {e}",
+            "QQ 发送失败：{e}"
+        ))
+    })?;
     let status = response.status();
     let parsed: Value = response.json().await.unwrap_or_else(|_| json!({}));
     let retcode = parsed.get("retcode").and_then(Value::as_i64);
@@ -737,8 +823,9 @@ async fn qq_send_text(
             .get("message")
             .or_else(|| parsed.get("wording"))
             .and_then(Value::as_str)
-            .unwrap_or("OneBot 返回错误");
-        Err(NotificationError::BadRequest(msg.to_string()))
+            .map(ToString::to_string)
+            .unwrap_or_else(|| utils::ui_text!("OneBot returned an error", "OneBot 返回错误"));
+        Err(NotificationError::BadRequest(msg))
     }
 }
 
@@ -772,10 +859,12 @@ async fn webhook_send_rich(
     if let Some(token) = token.filter(|value| !value.trim().is_empty()) {
         request = request.bearer_auth(token);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| NotificationError::Internal(format!("Webhook 发送失败：{e}")))?;
+    let response = request.send().await.map_err(|e| {
+        NotificationError::Internal(utils::ui_text!(
+            "Failed to send webhook: {e}",
+            "Webhook 发送失败：{e}"
+        ))
+    })?;
     let status = response.status();
     if status.is_success() {
         drain_response_body(response).await;
@@ -783,7 +872,7 @@ async fn webhook_send_rich(
     } else {
         let detail = response.text().await.unwrap_or_default();
         Err(NotificationError::BadRequest(if detail.is_empty() {
-            format!("Webhook 返回 {status}")
+            utils::ui_text!("Webhook returned {status}", "Webhook 返回 {status}")
         } else {
             detail
         }))

@@ -146,17 +146,26 @@ pub async fn save_credentials(
     let provider = request.provider.trim();
     let model = request.model.trim();
     if provider.is_empty() || model.is_empty() {
-        return Err("Pi Provider 与模型不能为空".to_string());
+        return Err(utils::ui_text!(
+            "Pi provider and model are required",
+            "Pi Provider 与模型不能为空"
+        ));
     }
     if provider.chars().any(char::is_whitespace) {
-        return Err("Pi Provider ID 不能包含空格".to_string());
+        return Err(utils::ui_text!(
+            "Pi provider ID cannot contain whitespace",
+            "Pi Provider ID 不能包含空格"
+        ));
     }
     if request
         .api_key
         .as_deref()
         .is_some_and(|key| key.contains(['\n', '\r']))
     {
-        return Err("Pi API Key 不能包含换行符".to_string());
+        return Err(utils::ui_text!(
+            "Pi API key cannot contain newlines",
+            "Pi API Key 不能包含换行符"
+        ));
     }
     let thinking_level = request
         .thinking_level
@@ -164,7 +173,10 @@ pub async fn save_credentials(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     if thinking_level.is_some_and(|value| !THINKING_LEVELS.contains(&value)) {
-        return Err("Pi 推理强度无效".to_string());
+        return Err(utils::ui_text!(
+            "Invalid Pi reasoning level",
+            "Pi 推理强度无效"
+        ));
     }
     let custom_base_url = request
         .custom_base_url
@@ -177,16 +189,25 @@ pub async fn save_credentials(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     if custom_base_url.is_some() != custom_api.is_some() {
-        return Err("自定义 Pi Provider 需要同时填写 API URL 与协议".to_string());
+        return Err(utils::ui_text!(
+            "A custom Pi provider requires both an API URL and protocol",
+            "自定义 Pi Provider 需要同时填写 API URL 与协议"
+        ));
     }
     if custom_base_url.is_some() && BUILT_IN_PROVIDERS.contains(&provider) {
-        return Err("自定义 Pi Provider ID 不能与内置 Provider 重名".to_string());
+        return Err(utils::ui_text!(
+            "A custom Pi provider ID cannot match a built-in provider",
+            "自定义 Pi Provider ID 不能与内置 Provider 重名"
+        ));
     }
     if let Some(base_url) = custom_base_url {
         validate_http_url(base_url)?;
     }
     if custom_api.is_some_and(|api| !CUSTOM_PROTOCOLS.contains(&api)) {
-        return Err("Pi 自定义 Provider 协议无效".to_string());
+        return Err(utils::ui_text!(
+            "Invalid custom Pi provider protocol",
+            "Pi 自定义 Provider 协议无效"
+        ));
     }
 
     let env = read_pi_env(pool).await?;
@@ -232,16 +253,24 @@ pub async fn save_credentials(
         let entry = providers
             .entry(provider.to_string())
             .or_insert_with(|| Value::Object(Map::new()));
-        let entry = entry
-            .as_object_mut()
-            .ok_or_else(|| format!("Pi Provider `{provider}` 配置必须是对象"))?;
+        let entry = entry.as_object_mut().ok_or_else(|| {
+            utils::ui_text!(
+                "Pi provider `{provider}` configuration must be an object",
+                "Pi Provider `{provider}` 配置必须是对象"
+            )
+        })?;
         entry.insert("baseUrl".to_string(), Value::String(base_url.to_string()));
         entry.insert("api".to_string(), Value::String(api.to_string()));
         let models = entry
             .entry("models".to_string())
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
-            .ok_or_else(|| format!("Pi Provider `{provider}` 的 models 必须是数组"))?;
+            .ok_or_else(|| {
+                utils::ui_text!(
+                    "Pi provider `{provider}` models must be an array",
+                    "Pi Provider `{provider}` 的 models 必须是数组"
+                )
+            })?;
         apply_custom_model(models, model, request.model_reasoning.as_ref())?;
     }
 
@@ -267,16 +296,25 @@ pub async fn save_credentials(
 
 pub async fn save_runtime(pool: &db::DbPool, request: PiRuntimeSaveRequest) -> Result<(), String> {
     if !matches!(request.mode.as_str(), "default" | "custom") {
-        return Err("Pi Runtime 模式无效".to_string());
+        return Err(utils::ui_text!(
+            "Invalid Pi Runtime mode",
+            "Pi Runtime 模式无效"
+        ));
     }
     let mut env = read_pi_env(pool).await?;
     if request.mode == "custom" {
         let command = request.command.trim();
         if command.is_empty() {
-            return Err("自定义 Pi Runtime 需要可执行文件".to_string());
+            return Err(utils::ui_text!(
+                "Custom Pi Runtime requires an executable",
+                "自定义 Pi Runtime 需要可执行文件"
+            ));
         }
         if !validate_command(command).await.found {
-            return Err("找不到可执行的 Pi Runtime".to_string());
+            return Err(utils::ui_text!(
+                "No executable Pi Runtime was found",
+                "找不到可执行的 Pi Runtime"
+            ));
         }
         env.insert(PI_COMMAND_ENV.to_string(), command.to_string());
         set_or_remove(&mut env, PI_CONFIG_DIR_ENV, &request.config_dir);
@@ -287,14 +325,26 @@ pub async fn save_runtime(pool: &db::DbPool, request: PiRuntimeSaveRequest) -> R
         env.remove(PI_SESSION_DIR_ENV);
     }
     env.remove(PI_TRUST_WORKSPACE_ENV);
-    let env_json = serde_json::to_string(&env)
-        .map_err(|error| format!("序列化 Pi Runtime 设置失败：{error}"))?;
+    let env_json = serde_json::to_string(&env).map_err(|error| {
+        utils::ui_text!(
+            "Failed to serialize Pi Runtime settings: {error}",
+            "序列化 Pi Runtime 设置失败：{error}"
+        )
+    })?;
     let rows_affected =
         db::models::agent_host_store::update_agent_env_json_with_timestamp(pool, "pi", &env_json)
             .await
-            .map_err(|error| format!("保存 Pi Runtime 设置失败：{error}"))?;
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to save Pi Runtime settings: {error}",
+                    "保存 Pi Runtime 设置失败：{error}"
+                )
+            })?;
     if rows_affected == 0 {
-        return Err("Pi Agent 设置不存在".to_string());
+        return Err(utils::ui_text!(
+            "Pi agent settings do not exist",
+            "Pi Agent 设置不存在"
+        ));
     }
     Ok(())
 }
@@ -363,12 +413,22 @@ pub fn resolve_command(command: &str) -> Option<PathBuf> {
 pub async fn read_pi_env(pool: &db::DbPool) -> Result<HashMap<String, String>, String> {
     let raw = db::models::agent_host_store::find_agent_env_json(pool, "pi")
         .await
-        .map_err(|error| format!("读取 Pi Runtime 设置失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to read Pi Runtime settings: {error}",
+                "读取 Pi Runtime 设置失败：{error}"
+            )
+        })?;
     raw.as_deref()
         .filter(|value| !value.trim().is_empty())
         .map(serde_json::from_str)
         .transpose()
-        .map_err(|error| format!("Pi Runtime 设置无效：{error}"))
+        .map_err(|error| {
+            utils::ui_text!(
+                "Invalid Pi Runtime settings: {error}",
+                "Pi Runtime 设置无效：{error}"
+            )
+        })
         .map(Option::unwrap_or_default)
 }
 
@@ -401,12 +461,17 @@ fn set_or_remove(env: &mut HashMap<String, String>, key: &str, value: &str) {
 }
 
 fn validate_http_url(raw: &str) -> Result<(), String> {
-    let url = url::Url::parse(raw).map_err(|error| format!("Pi API URL 无效：{error}"))?;
+    let url = url::Url::parse(raw).map_err(|error| {
+        utils::ui_text!("Invalid Pi API URL: {error}", "Pi API URL 无效：{error}")
+    })?;
     if !matches!(url.scheme(), "http" | "https")
         || !url.username().is_empty()
         || url.password().is_some()
     {
-        return Err("Pi API URL 必须是无内嵌凭据的 http(s) 地址".to_string());
+        return Err(utils::ui_text!(
+            "Pi API URL must be an http(s) URL without embedded credentials",
+            "Pi API URL 必须是无内嵌凭据的 http(s) 地址"
+        ));
     }
     Ok(())
 }
@@ -453,7 +518,12 @@ fn apply_custom_model(
         .find(|entry| entry.get("id").and_then(Value::as_str) == Some(model_id));
     let model_obj = match existing {
         Some(Value::Object(obj)) => obj,
-        Some(_) => return Err(format!("Pi model `{model_id}` 必须是对象")),
+        Some(_) => {
+            return Err(utils::ui_text!(
+                "Pi model `{model_id}` must be an object",
+                "Pi model `{model_id}` 必须是对象"
+            ));
+        }
         None => {
             models.push(serde_json::json!({ "id": model_id, "name": model_id }));
             models
@@ -495,7 +565,12 @@ fn object_entry<'a>(
         .entry(key.to_string())
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
-        .ok_or_else(|| format!("Pi 配置字段 `{key}` 必须是对象"))
+        .ok_or_else(|| {
+            utils::ui_text!(
+                "Pi configuration field `{key}` must be an object",
+                "Pi 配置字段 `{key}` 必须是对象"
+            )
+        })
 }
 
 #[cfg(test)]

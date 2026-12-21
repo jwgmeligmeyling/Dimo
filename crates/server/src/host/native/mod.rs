@@ -111,7 +111,12 @@ pub async fn read_json_object_state(path: &Path) -> Result<(Value, Option<Vec<u8
     };
     let value: Value = serde_json::from_slice(source).map_err(|error| error.to_string())?;
     if !value.is_object() {
-        return Err(format!("{} 顶层必须是 JSON 对象", path.display()).into());
+        return Err(utils::ui_text!(
+            "{} must contain a JSON object at the top level",
+            "{} 顶层必须是 JSON 对象",
+            path.display()
+        )
+        .into());
     }
     Ok((value, bytes))
 }

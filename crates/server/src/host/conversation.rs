@@ -910,7 +910,7 @@ async fn export_title_and_timeline(
         .map_err(internal_error)?
         .and_then(|summary| summary.title)
         .filter(|title| !title.trim().is_empty())
-        .unwrap_or_else(|| "会话".to_string());
+        .unwrap_or_else(|| utils::ui_text!("Conversation", "会话"));
     let _ = ensure_legacy_jsonl_migrated_on_pool(store.pool(), conversation_id).await;
     let timeline = ConversationProjector::project(store.pool(), conversation_id)
         .await

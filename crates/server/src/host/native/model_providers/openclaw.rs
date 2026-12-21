@@ -252,10 +252,12 @@ pub(super) async fn apply_openclaw(
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,
-        replacement: Some(
-            serde_json::to_vec_pretty(&document)
-                .map_err(|error| format!("序列化 OpenClaw 配置失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize OpenClaw configuration: {error}",
+                "序列化 OpenClaw 配置失败：{error}"
+            )
+        })?),
         sensitive: true,
     }])
     .await
@@ -350,10 +352,12 @@ pub(super) async fn remove_native_openclaw_provider(
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,
-        replacement: Some(
-            serde_json::to_vec_pretty(&document)
-                .map_err(|error| format!("序列化 OpenClaw 配置失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize OpenClaw configuration: {error}",
+                "序列化 OpenClaw 配置失败：{error}"
+            )
+        })?),
         sensitive: true,
     }])
     .await

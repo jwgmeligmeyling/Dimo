@@ -277,7 +277,7 @@ impl CompanionSessionPort for CompanionSessionAdapter {
             &self.context.deployment.db().pool,
             question_id,
             if answer_text.trim().is_empty() {
-                "已跳过"
+                utils::ui_locale::UiLocale::current().pick("Skipped", "已跳过")
             } else {
                 answer_text.as_str()
             },

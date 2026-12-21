@@ -43,7 +43,7 @@ pub(super) async fn native_kimi_draft(kimi_home: &Path) -> Result<Option<ImportD
         .to_string();
     Ok(Some(ImportDraft {
         source_id: "__native_live__".to_string(),
-        name: "当前原生配置".to_string(),
+        name: current_native_name(),
         api_url,
         api_key,
         model,
@@ -169,13 +169,27 @@ pub async fn prepare_kimi_dimo_configuration_cleanup(
     let config_path = kimi_home.join("config.toml");
     let config_original = filesystem.read(&config_path).await?;
     if let Some(source) = config_original.as_deref() {
-        let text = std::str::from_utf8(source)
-            .map_err(|error| format!("{} 不是 UTF-8：{error}", config_path.display()))?;
-        let mut document: toml::Value = toml::from_str(text)
-            .map_err(|error| format!("{} 无效：{error}", config_path.display()))?;
-        let root = document
-            .as_table_mut()
-            .ok_or_else(|| format!("{} 顶层必须是表", config_path.display()))?;
+        let text = std::str::from_utf8(source).map_err(|error| {
+            utils::ui_text!(
+                "{} is not UTF-8: {error}",
+                "{} 不是 UTF-8：{error}",
+                config_path.display()
+            )
+        })?;
+        let mut document: toml::Value = toml::from_str(text).map_err(|error| {
+            utils::ui_text!(
+                "Invalid {}: {error}",
+                "{} 无效：{error}",
+                config_path.display()
+            )
+        })?;
+        let root = document.as_table_mut().ok_or_else(|| {
+            utils::ui_text!(
+                "{} must contain a table at the top level",
+                "{} 顶层必须是表",
+                config_path.display()
+            )
+        })?;
         // A round trip through `toml::Value` drops comments and reflows the
         // file, so a config that never mentioned the gate is left byte-exact.
         let mut changed = root.get("default_model").and_then(toml::Value::as_str) == Some("dimo");
@@ -192,8 +206,13 @@ pub async fn prepare_kimi_dimo_configuration_cleanup(
             changed |= models.remove("dimo").is_some();
         }
         if changed {
-            let serialized = toml::to_string_pretty(&document)
-                .map_err(|error| format!("序列化 {} 失败：{error}", config_path.display()))?;
+            let serialized = toml::to_string_pretty(&document).map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize {}: {error}",
+                    "序列化 {} 失败：{error}",
+                    config_path.display()
+                )
+            })?;
             mutations.push(NativeFileMutation {
                 path: config_path,
                 expected: config_original,
@@ -206,8 +225,13 @@ pub async fn prepare_kimi_dimo_configuration_cleanup(
     let credential_path = kimi_home.join("credentials/kimi-code.json");
     let credential_original = filesystem.read(&credential_path).await?;
     if let Some(source) = credential_original.as_deref() {
-        let value: Value = serde_json::from_slice(source)
-            .map_err(|error| format!("{} 无效：{error}", credential_path.display()))?;
+        let value: Value = serde_json::from_slice(source).map_err(|error| {
+            utils::ui_text!(
+                "Invalid {}: {error}",
+                "{} 无效：{error}",
+                credential_path.display()
+            )
+        })?;
         if kimi_credential_is_synthetic(&value) {
             mutations.push(NativeFileMutation {
                 path: credential_path,
@@ -231,9 +255,12 @@ pub(super) async fn seed_kimi_gate_credential(
     path: &Path,
 ) -> Result<(), crate::host::native::NativeError> {
     if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|error| format!("创建 Kimi credentials 失败：{error}"))?;
+        tokio::fs::create_dir_all(parent).await.map_err(|error| {
+            utils::ui_text!(
+                "Failed to create Kimi credentials: {error}",
+                "创建 Kimi credentials 失败：{error}"
+            )
+        })?;
     }
     let filesystem = TokioNativeFileSystem;
     let original = filesystem.read(path).await?;
@@ -255,7 +282,12 @@ pub(super) async fn seed_kimi_gate_credential(
                 "access_token": "dimo-local-gate",
                 "_dimo_synthetic": true
             }))
-            .map_err(|error| format!("序列化 Kimi credential 失败：{error}"))?,
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize Kimi credential: {error}",
+                    "序列化 Kimi credential 失败：{error}"
+                )
+            })?,
         ),
         sensitive: true,
     }])

@@ -278,7 +278,11 @@ pub async fn save(
     if let Some(index) = existing
         && store.providers[index].agent_id != request.agent_id
     {
-        return Err("Model Provider 的 Agent 类型不能更改".into());
+        return Err(utils::ui_text!(
+            "A model provider's agent type cannot be changed",
+            "Model Provider 的 Agent 类型不能更改"
+        )
+        .into());
     }
     if request.agent_id.as_str() == "antigravity"
         && let Some(index) = existing
@@ -290,7 +294,11 @@ pub async fn save(
             .is_none_or(|key| key.trim().is_empty())
         && !store.providers[index].api_key.is_empty()
     {
-        return Err("修改 Gateway 地址后请重新填写 API Key".into());
+        return Err(utils::ui_text!(
+            "Enter the API key again after changing the Gateway URL",
+            "修改 Gateway 地址后请重新填写 API Key"
+        )
+        .into());
     }
     let prior_key = existing
         .map(|index| store.providers[index].api_key.clone())
@@ -302,7 +310,11 @@ pub async fn save(
         .map(str::to_string)
         .unwrap_or(prior_key);
     if request.agent_id.as_str() == "antigravity" && api_key.is_empty() {
-        return Err("请填写 Antigravity Gateway API Key".into());
+        return Err(utils::ui_text!(
+            "Enter the Antigravity Gateway API key",
+            "请填写 Antigravity Gateway API Key"
+        )
+        .into());
     }
     let provider = StoredProvider {
         id: id.clone(),
@@ -394,7 +406,12 @@ pub async fn bind_with_mode(
             .iter()
             .find(|provider| provider.id == provider_id && provider.agent_id == agent_id)
             .cloned()
-            .ok_or_else(|| super::NativeError::from("找不到可绑定的 Model Provider"))?;
+            .ok_or_else(|| {
+                super::NativeError::from(utils::ui_text!(
+                    "No model provider available to bind",
+                    "找不到可绑定的 Model Provider"
+                ))
+            })?;
         if supports_multi_enable(&agent_id) && enabled == Some(false) {
             let allow_url_fallback = unique_provider_url(&store, &agent_id, &provider.api_url);
             let disable_result = match agent_id.as_str() {
@@ -582,7 +599,11 @@ pub async fn delete(
         .filter(|provider| provider.agent_id == agent_id)
         .count();
     if remaining <= 1 {
-        return Err("至少需要保留一个供应商".into());
+        return Err(utils::ui_text!(
+            "At least one provider must remain",
+            "至少需要保留一个供应商"
+        )
+        .into());
     }
     if provider_is_in_use(
         &store,
@@ -594,14 +615,22 @@ pub async fn delete(
         native_openclaw.as_ref(),
         native_omp.as_ref(),
     ) {
-        return Err("无法删除正在使用的供应商".into());
+        return Err(utils::ui_text!(
+            "Cannot delete a provider that is in use",
+            "无法删除正在使用的供应商"
+        )
+        .into());
     }
     let Some(index) = store
         .providers
         .iter()
         .position(|provider| provider.id == provider_id && provider.agent_id == agent_id)
     else {
-        return Err("找不到要删除的 Model Provider".into());
+        return Err(utils::ui_text!(
+            "Model provider to delete was not found",
+            "找不到要删除的 Model Provider"
+        )
+        .into());
     };
     let removed = store.providers.remove(index);
     match agent_id.as_str() {
@@ -805,7 +834,12 @@ async fn native_import_drafts(
                         source_id: "agy-gateway".into(),
                         name: native_provider_name(&api_url),
                         api_url,
-                        skip_reason: api_key.is_empty().then(|| "Gateway 未配置 API Key".into()),
+                        skip_reason: api_key.is_empty().then(|| {
+                            utils::ui_text!(
+                                "Gateway API key is not configured",
+                                "Gateway 未配置 API Key"
+                            )
+                        }),
                         api_key,
                         model: String::new(),
                     });
@@ -839,7 +873,7 @@ async fn native_import_drafts(
         .into_iter()
         .map(|mut draft| {
             if draft.skip_reason.is_none() && draft.api_url.is_empty() {
-                draft.skip_reason = Some("缺少端点".to_string());
+                draft.skip_reason = Some(utils::ui_text!("Missing endpoint", "缺少端点"));
             }
             annotate_duplicate(draft, existing_names)
         })

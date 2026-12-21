@@ -128,6 +128,10 @@ fn helper_command(helper: &PathBuf) -> Command {
     let mut cmd = Command::new(helper);
     #[cfg(target_os = "windows")]
     {
+        cmd.env(
+            utils::ui_locale::SYSTEM_LOCALE_ENV,
+            utils::ui_locale::UiLocale::current().pick("en", "zh-CN"),
+        );
         // CREATE_NO_WINDOW (0x08000000) prevents flashing a console window on Windows Desktop
         cmd.creation_flags(0x0800_0000);
     }

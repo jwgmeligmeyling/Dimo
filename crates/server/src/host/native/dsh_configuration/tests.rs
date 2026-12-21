@@ -144,7 +144,7 @@ fn rejects_deleting_official_provider() {
         profile_dir: dir.path().join("profiles").join("default"),
     };
     let error = delete_provider(&paths, "deepseek-official", &HashMap::new()).unwrap_err();
-    assert!(error.contains("官方"));
+    assert!(error.contains("official DeepSeek provider"));
 }
 
 fn test_paths(root: &std::path::Path) -> DshPaths {

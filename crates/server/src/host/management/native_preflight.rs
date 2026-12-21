@@ -1,20 +1,81 @@
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
-use agents::AgentId;
+use agents::{AgentId, ProfileComponent};
 use api_types::{
     AgentEnvironmentDiagnosticCheckView, AgentEnvironmentDiagnosticLevel, AgentPreflightItemView,
 };
+use utils::ui_locale::UiLocale;
 
-use super::diagnostics_and_env::check;
+use super::diagnostics_and_env::{
+    InstalledComponent, check, resolve_management_program_from_components,
+};
 
-pub(super) const LEGACY_SHIM_REPAIR_DETAIL: &str = "已升级至原生驱动引擎，请安装官方 CLI 运行时";
+pub(super) fn legacy_shim_repair_detail(locale: UiLocale) -> &'static str {
+    locale.pick(
+        "Upgraded to the native engine. Install the official CLI runtime",
+        "已升级至原生驱动引擎，请安装官方 CLI 运行时",
+    )
+}
+
+pub(super) async fn resolve_required_agent_runtime(
+    agent_id: &AgentId,
+    profile: &agents::BuiltInProfile,
+    components: &[InstalledComponent],
+    discovered_acp_path: Option<&Path>,
+    env: &HashMap<String, String>,
+) -> Option<PathBuf> {
+    if let Some(component) = components
+        .iter()
+        .find(|component| component.kind == "agent_runtime" && component.exists)
+    {
+        return Some(component.path.clone());
+    }
+    if agent_id.as_str() == "pi" {
+        let command = env
+            .get("PI_ACP_PI_COMMAND")
+            .map(String::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("pi");
+        if let Some(path) = agents::pi_trust::resolve_pi_command_in_env(command, env) {
+            return Some(path);
+        }
+    }
+    let mut component_paths = components
+        .iter()
+        .map(|component| component.path.display().to_string())
+        .collect::<Vec<_>>();
+    if let Some(path) = discovered_acp_path {
+        component_paths.push(path.display().to_string());
+    }
+    for candidate in profile
+        .external_candidates
+        .iter()
+        .filter(|candidate| candidate.component == ProfileComponent::AgentRuntime)
+    {
+        if let Some(path) = resolve_management_program_from_components(
+            agent_id,
+            candidate.executable,
+            env,
+            &component_paths,
+        )
+        .await
+        {
+            return Some(path);
+        }
+    }
+    None
+}
 
 pub(super) fn is_native_engine_profile(agent_id: &AgentId) -> bool {
     crate::agent_install::is_native_engine_profile(agent_id)
 }
 
-pub(super) fn runtime_preflight_item_label(_native_engine: bool) -> &'static str {
-    "运行入口"
+fn runtime_preflight_item_label(locale: UiLocale) -> &'static str {
+    locale.pick("Runtime entry", "运行入口")
 }
 
 pub(super) struct PrimaryRuntimePreflightInput<'a> {
@@ -37,30 +98,45 @@ pub(super) fn build_primary_runtime_preflight_item(
 ) -> AgentPreflightItemView {
     let ok = !input.retired && input.acp_ok;
     let detail = if input.retired {
-        "此 Agent 仅保留历史记录。".to_string()
+        utils::ui_text!(
+            "This agent is retained for history only.",
+            "此 Agent 仅保留历史记录。"
+        )
     } else if input.acp_ok {
         String::new()
     } else if input.native_engine && input.legacy_shim_locked {
-        LEGACY_SHIM_REPAIR_DETAIL.to_string()
+        legacy_shim_repair_detail(UiLocale::current()).to_string()
     } else if let Some(error) = input.acp_error {
         error.to_string()
     } else if input.external_installer_url.is_some() {
-        "Kiro CLI 在当前系统通过官方安装器分发，请先安装 kiro-cli 后点击立即检查。".to_string()
+        utils::ui_text!(
+            "Kiro CLI is distributed through the official installer on this system. Install kiro-cli, then click Check now.",
+            "Kiro CLI 在当前系统通过官方安装器分发，请先安装 kiro-cli 后点击立即检查。"
+        )
     } else if input.native_engine {
         if input.has_recorded_component {
-            "已记录安装路径，但找不到原生引擎 CLI 可执行文件。".to_string()
+            utils::ui_text!(
+                "The install path is recorded, but the native engine CLI executable was not found.",
+                "已记录安装路径，但找不到原生引擎 CLI 可执行文件。"
+            )
         } else {
-            "未发现官方 CLI 运行时，请点击安装运行时或在终端安装后重试。".to_string()
+            utils::ui_text!(
+                "No official CLI runtime was found. Click Install runtime or install it in a terminal, then retry.",
+                "未发现官方 CLI 运行时，请点击安装运行时或在终端安装后重试。"
+            )
         }
     } else if !input.has_recorded_component {
         acp_missing_preflight_detail(input.adapter_relation, input.vendor_cli_path)
     } else {
-        "已记录安装路径，但找不到 ACP 可执行文件。".to_string()
+        utils::ui_text!(
+            "The install path is recorded, but the ACP executable was not found.",
+            "已记录安装路径，但找不到 ACP 可执行文件。"
+        )
     };
 
     AgentPreflightItemView {
         id: "acp".to_string(),
-        label: runtime_preflight_item_label(input.native_engine).to_string(),
+        label: runtime_preflight_item_label(UiLocale::current()).to_string(),
         status: if ok { "pass" } else { "fail" }.to_string(),
         detail,
         version: nonempty_preflight_text(input.version),
@@ -85,17 +161,23 @@ pub(super) fn acp_missing_preflight_detail(
     vendor_cli_path: Option<&Path>,
 ) -> String {
     match (relation, vendor_cli_path) {
-        (Some(relation), Some(path)) => format!(
+        (Some(relation), Some(path)) => utils::ui_text!(
+            "Detected {} ({}), but no ACP adapter was found. The adapter and CLI share the {} login state.",
             "已检测到 {} ({})，但未发现 ACP 适配器；适配器与 CLI 共用 {} 登录态。",
             relation.native_label,
             path.display(),
             relation.shared_config_dir
         ),
-        (Some(relation), None) => format!(
+        (Some(relation), None) => utils::ui_text!(
+            "No ACP installation component was found. The adapter shares the {1} login state with {0}.",
             "未发现 ACP 安装组件（适配器与 {} 共用 {} 登录态）。",
-            relation.native_label, relation.shared_config_dir
+            relation.native_label,
+            relation.shared_config_dir
         ),
-        (None, _) => "未发现 ACP 安装组件。".to_string(),
+        (None, _) => utils::ui_text!(
+            "No ACP installation component was found.",
+            "未发现 ACP 安装组件。"
+        ),
     }
 }
 
@@ -105,21 +187,25 @@ pub(super) fn vendor_cli_diagnostic_check(
     vendor_cli_path: Option<&Path>,
 ) -> AgentEnvironmentDiagnosticCheckView {
     let value = match vendor_cli_path {
-        Some(path) if !acp_present => format!(
+        Some(path) if !acp_present => utils::ui_text!(
+            "{} ({}) · Shares the {} login state (ACP adapter still required)",
             "{} ({}) · 共享 {} 登录态（仍需安装 ACP 适配器）",
             relation.native_label,
             path.display(),
             relation.shared_config_dir
         ),
-        Some(path) => format!(
+        Some(path) => utils::ui_text!(
+            "{} ({}) · Shares {}",
             "{} ({}) · 共享 {}",
             relation.native_label,
             path.display(),
             relation.shared_config_dir
         ),
-        None => format!(
+        None => utils::ui_text!(
+            "NOT RESOLVED ({}) · Shares {}",
             "NOT RESOLVED ({}) · 共享 {}",
-            relation.native_cmd, relation.shared_config_dir
+            relation.native_cmd,
+            relation.shared_config_dir
         ),
     };
     let level = match (acp_present, vendor_cli_path.is_some()) {
@@ -176,7 +262,7 @@ mod tests {
         });
         assert_eq!(retired.status, "fail");
         assert!(!retired.repairable);
-        assert_eq!(retired.detail, "此 Agent 仅保留历史记录。");
+        assert_eq!(retired.detail, "This agent is retained for history only.");
     }
 
     #[test]
@@ -187,10 +273,10 @@ mod tests {
         let detail_with_cli = acp_missing_preflight_detail(Some(relation), Some(cli_path));
         assert!(detail_with_cli.contains("ZCode CLI"));
         assert!(detail_with_cli.contains("~/.zcode"));
-        assert!(detail_with_cli.contains("未发现 ACP 适配器"));
+        assert!(detail_with_cli.contains("no ACP adapter was found"));
 
         let detail_without_cli = acp_missing_preflight_detail(Some(relation), None);
-        assert!(detail_without_cli.contains("未发现 ACP 安装组件"));
+        assert!(detail_without_cli.contains("No ACP installation component was found"));
         assert!(detail_without_cli.contains("~/.zcode"));
 
         let check_missing_adapter_with_cli =
@@ -203,7 +289,7 @@ mod tests {
         assert!(
             check_missing_adapter_with_cli
                 .value
-                .contains("仍需安装 ACP 适配器")
+                .contains("ACP adapter still required")
         );
 
         let check_both_missing = vendor_cli_diagnostic_check(relation, false, None);
@@ -212,6 +298,27 @@ mod tests {
             AgentEnvironmentDiagnosticLevel::Info
         );
         assert!(check_both_missing.value.contains("NOT RESOLVED (zcode)"));
+    }
+
+    #[test]
+    fn runtime_label_and_legacy_repair_detail_keep_both_language_variants() {
+        let english = runtime_preflight_item_label(UiLocale::En);
+        assert_eq!(english, "Runtime entry");
+        assert!(
+            !english
+                .chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        );
+        assert!(
+            !legacy_shim_repair_detail(UiLocale::En)
+                .chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        );
+        assert_eq!(runtime_preflight_item_label(UiLocale::ZhCn), "运行入口");
+        assert_eq!(
+            legacy_shim_repair_detail(UiLocale::ZhCn),
+            "已升级至原生驱动引擎，请安装官方 CLI 运行时"
+        );
     }
 
     #[test]
@@ -238,7 +345,7 @@ mod tests {
             repairable: true,
         });
         assert_eq!(ready_item.id, "acp");
-        assert_eq!(ready_item.label, "运行入口");
+        assert_eq!(ready_item.label, "Runtime entry");
         assert_eq!(ready_item.status, "pass");
         assert!(ready_item.detail.is_empty());
 
@@ -256,7 +363,7 @@ mod tests {
             path: Some("/usr/local/bin/pi-acp".to_string()),
             repairable: true,
         });
-        assert_eq!(acp_item.label, "运行入口");
+        assert_eq!(acp_item.label, "Runtime entry");
 
         let missing_item = build_primary_runtime_preflight_item(PrimaryRuntimePreflightInput {
             retired: false,
@@ -272,7 +379,7 @@ mod tests {
             path: None,
             repairable: true,
         });
-        assert_eq!(missing_item.label, "运行入口");
+        assert_eq!(missing_item.label, "Runtime entry");
         assert_eq!(missing_item.status, "fail");
         assert!(!missing_item.detail.contains("ACP"));
 
@@ -290,8 +397,11 @@ mod tests {
             path: None,
             repairable: true,
         });
-        assert_eq!(legacy_shim_item.label, "运行入口");
+        assert_eq!(legacy_shim_item.label, "Runtime entry");
         assert_eq!(legacy_shim_item.status, "fail");
-        assert_eq!(legacy_shim_item.detail, LEGACY_SHIM_REPAIR_DETAIL);
+        assert_eq!(
+            legacy_shim_item.detail,
+            legacy_shim_repair_detail(UiLocale::En)
+        );
     }
 }

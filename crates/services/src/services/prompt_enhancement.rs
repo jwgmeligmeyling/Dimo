@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use utils::ui_locale::UiLocale;
 
 use crate::services::config::Config;
 
@@ -28,7 +29,7 @@ pub fn is_prompt_enhancement_cancelled_stop(stop_reason: Option<&str>) -> bool {
     )
 }
 const PROMPT_ENHANCE_CONTEXT_CHAR_LIMIT: usize = 32_000;
-const DEFAULT_PROMPT_ENHANCE_INSTRUCTION: &str = r#"You are PromptEnhance (PE).
+const DEFAULT_PROMPT_ENHANCE_INSTRUCTION_EN: &str = r#"You are PromptEnhance (PE).
 
 Your job is to rewrite the user's draft prompt into a clearer, tighter, more actionable prompt.
 
@@ -45,6 +46,25 @@ Rules:
 10. Do not return Markdown fences, commentary, or any extra fields.
 
 Output shape:
+{"EnhancedPrompt":"..."}"#;
+
+const DEFAULT_PROMPT_ENHANCE_INSTRUCTION_ZH: &str = r#"你是 PromptEnhance（PE）。
+
+你的任务是把用户的提示词草稿改写得更清晰、更简洁、更便于执行。
+
+规则：
+1. 保持高效：不要解释推理过程，只输出优化后的提示词。
+2. 保持准确：仅在最近会话上下文能切实改善提示词时使用它。
+3. 优化提示词本身，不要优化会话摘要。
+4. 除非缺少上下文会导致用户提示词明显歧义，否则不要复述或暴露会话上下文。
+5. 除非确有必要，不要添加“相关上下文”等部分。
+6. 遵循基本的提示词设计原则：清楚说明任务、目标、约束和有帮助的步骤拆分。
+7. 避免臃肿的提示词框架、不必要的仪式性内容和冗余措辞。
+8. 保持用户原意不变。
+9. 只输出 JSON，且顶层必须只有 EnhancedPrompt 一个字段。
+10. 不要返回 Markdown 代码围栏、说明文字或任何额外字段。
+
+输出结构：
 {"EnhancedPrompt":"..."}"#;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -72,8 +92,11 @@ pub struct PromptEnhancementResponse {
     pub model: String,
 }
 
-fn build_prompt_enhancement_instruction() -> &'static str {
-    DEFAULT_PROMPT_ENHANCE_INSTRUCTION
+fn build_prompt_enhancement_instruction(locale: UiLocale) -> &'static str {
+    locale.pick(
+        DEFAULT_PROMPT_ENHANCE_INSTRUCTION_EN,
+        DEFAULT_PROMPT_ENHANCE_INSTRUCTION_ZH,
+    )
 }
 
 /// Agent chosen for prompt enhancement only. Empty means the user has not
@@ -87,7 +110,7 @@ pub fn selected_prompt_enhancement_agent(config: &Config) -> Option<&str> {
     }
 }
 
-fn selected_prompt_enhancement_instruction(config: &Config) -> Cow<'_, str> {
+fn selected_prompt_enhancement_instruction(config: &Config, locale: UiLocale) -> Cow<'_, str> {
     let trimmed = config
         .prompt_enhancement_prompt
         .as_deref()
@@ -95,7 +118,7 @@ fn selected_prompt_enhancement_instruction(config: &Config) -> Cow<'_, str> {
         .unwrap_or_default();
 
     if trimmed.is_empty() {
-        Cow::Borrowed(build_prompt_enhancement_instruction())
+        Cow::Borrowed(build_prompt_enhancement_instruction(locale))
     } else {
         Cow::Owned(trimmed.to_string())
     }
@@ -159,6 +182,7 @@ fn trim_prompt_enhancement_context(
 pub fn build_prompt_enhancement_payload(
     config: &Config,
     payload: &PromptEnhancementRequest,
+    locale: UiLocale,
 ) -> Result<String, PromptEnhancementError> {
     let trimmed_context = if is_context_dependent_prompt(payload.draft_prompt.trim()) {
         trim_prompt_enhancement_context(
@@ -170,7 +194,7 @@ pub fn build_prompt_enhancement_payload(
     };
 
     let request_body = json!({
-        "task": "Optimize the user's draft prompt.",
+        "task": locale.pick("Optimize the user's draft prompt.", "优化用户的提示词草稿。"),
         "requirements": {
             "keepIntent": true,
             "beFast": true,
@@ -185,8 +209,9 @@ pub fn build_prompt_enhancement_payload(
     serde_json::to_string_pretty(&request_body)
         .map(|body| {
             format!(
-                "{}\n\nInput:\n{}",
-                selected_prompt_enhancement_instruction(config),
+                "{}\n\n{}\n{}",
+                selected_prompt_enhancement_instruction(config, locale),
+                locale.pick("Input:", "输入："),
                 body
             )
         })
@@ -309,10 +334,14 @@ pub fn extract_enhanced_prompt(raw: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use utils::ui_locale::UiLocale;
+
     use super::{
-        PromptEnhancementContextMessage, extract_enhanced_prompt,
+        PromptEnhancementContextMessage, PromptEnhancementRequest,
+        build_prompt_enhancement_payload, extract_enhanced_prompt,
         is_prompt_enhancement_cancelled_stop, trim_prompt_enhancement_context,
     };
+    use crate::services::config::Config;
 
     #[test]
     fn extracts_enhanced_prompt_from_plain_json() {
@@ -364,6 +393,35 @@ mod tests {
 
         assert_eq!(trimmed.len(), 1);
         assert_eq!(trimmed[0].role, "assistant");
+    }
+
+    #[test]
+    fn default_prompt_enhancement_payload_supports_both_ui_languages() {
+        let config = Config::default();
+        let request = PromptEnhancementRequest {
+            draft_prompt: "Improve the onboarding flow".to_string(),
+            session_id: None,
+            workspace_id: None,
+            context_messages: Vec::new(),
+        };
+
+        let english = build_prompt_enhancement_payload(&config, &request, UiLocale::En)
+            .expect("English payload");
+        let chinese = build_prompt_enhancement_payload(&config, &request, UiLocale::ZhCn)
+            .expect("Chinese payload");
+
+        assert!(
+            !english
+                .chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        );
+        assert!(english.starts_with("You are PromptEnhance (PE)."));
+        assert!(chinese.starts_with("你是 PromptEnhance（PE）。"));
+        assert!(chinese.contains("保持用户原意不变。"));
+        assert!(chinese.contains("输入："));
+        assert!(chinese.contains("优化用户的提示词草稿。"));
+        assert!(english.contains(r#""currentDraftPrompt": "Improve the onboarding flow""#));
+        assert!(chinese.contains(r#""currentDraftPrompt": "Improve the onboarding flow""#));
     }
 
     #[test]

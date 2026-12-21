@@ -197,7 +197,11 @@ async fn cleanup_kimi_local_auth(kimi_home: &Path) -> Result<(), String> {
             && let Err(error) = tokio::fs::remove_file(&credential_path).await
             && error.kind() != std::io::ErrorKind::NotFound
         {
-            return Err(format!("移除 {} 失败：{error}", credential_path.display()));
+            return Err(utils::ui_text!(
+                "Failed to remove {}: {error}",
+                "移除 {} 失败：{error}",
+                credential_path.display()
+            ));
         }
     }
 
@@ -246,11 +250,22 @@ async fn cleanup_kimi_local_auth(kimi_home: &Path) -> Result<(), String> {
         changed = true;
     }
     if changed {
-        let serialized = toml::to_string_pretty(&document)
-            .map_err(|error| format!("序列化 {} 失败：{error}", config_path.display()))?;
+        let serialized = toml::to_string_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize {}: {error}",
+                "序列化 {} 失败：{error}",
+                config_path.display()
+            )
+        })?;
         tokio::fs::write(&config_path, format!("{serialized}\n"))
             .await
-            .map_err(|error| format!("写入 {} 失败：{error}", config_path.display()))?;
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to write {}: {error}",
+                    "写入 {} 失败：{error}",
+                    config_path.display()
+                )
+            })?;
     }
     Ok(())
 }

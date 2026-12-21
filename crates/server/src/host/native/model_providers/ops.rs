@@ -562,7 +562,12 @@ pub async fn preview_import(
                 source,
                 None,
                 drafts,
-                empty.then(|| "当前原生配置没有可导入的端点".to_string()),
+                empty.then(|| {
+                    utils::ui_text!(
+                        "The current native configuration has no endpoints to import",
+                        "当前原生配置没有可导入的端点"
+                    )
+                }),
             ))
         }
         AgentModelProviderImportSource::CcSwitch => {
@@ -623,7 +628,7 @@ pub async fn apply_import(
         imported += 1;
     }
     if imported == 0 {
-        return Err("没有可导入的供应商".into());
+        return Err(utils::ui_text!("No providers to import", "没有可导入的供应商").into());
     }
     let homes = ProviderNativeHomes::resolve(home, environment);
     list_with_native(
@@ -705,7 +710,11 @@ pub async fn resolve_probe_target(
             && let Some(provider) = view.providers.iter().find(|item| item.id == provider_id)
         {
             if provider.api_url.is_empty() {
-                return Err("Provider 没有可测试的 API URL".into());
+                return Err(utils::ui_text!(
+                    "Provider has no API URL to test",
+                    "Provider 没有可测试的 API URL"
+                )
+                .into());
             }
             if provider.managed {
                 let key = resolve_probe_api_key_from(
@@ -762,7 +771,11 @@ pub async fn resolve_probe_target(
                     provider_id,
                 );
             let Some(url) = stored_url else {
-                return Err("Provider 没有可测试的 API URL".into());
+                return Err(utils::ui_text!(
+                    "Provider has no API URL to test",
+                    "Provider 没有可测试的 API URL"
+                )
+                .into());
             };
             let key = resolve_probe_api_key_from(
                 store_path,
@@ -775,7 +788,9 @@ pub async fn resolve_probe_target(
             .await?;
             return Ok((url, key));
         }
-        return Err("找不到要测试的 Provider".into());
+        return Err(
+            utils::ui_text!("Provider to test was not found", "找不到要测试的 Provider").into(),
+        );
     }
 
     if let Some(view) = &view
@@ -808,7 +823,11 @@ pub async fn resolve_probe_target(
         return Ok((url, key));
     }
 
-    Err("测试连接需要 Provider".into())
+    Err(utils::ui_text!(
+        "A provider is required to test the connection",
+        "测试连接需要 Provider"
+    )
+    .into())
 }
 
 async fn resolve_fallback_api_url(

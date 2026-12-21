@@ -229,7 +229,7 @@ pub async fn ensure_member_for_conversation_in(
     let name = non_empty(persona.as_ref().map(|p| p.0.clone()))
         .or_else(|| non_empty(fallback_name.map(str::to_string)))
         .or_else(|| non_empty(session.as_ref().and_then(|s| s.0.clone())))
-        .unwrap_or_else(|| "成员".to_string());
+        .unwrap_or_else(|| utils::ui_text!("Member", "成员"));
     let role_id = non_empty(persona.as_ref().and_then(|p| p.1.clone()));
     let agent = non_empty(persona.as_ref().map(|p| p.2.clone()))
         .or_else(|| non_empty(session.as_ref().and_then(|s| s.1.clone())));

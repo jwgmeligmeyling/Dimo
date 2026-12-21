@@ -10,13 +10,20 @@ pub(super) async fn native_hermes_draft(hermes_home: &Path) -> Result<Vec<Import
     let text = match tokio::fs::read_to_string(&path).await {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("读取 {} 失败：{error}", path.display())),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read {}: {error}",
+                "读取 {} 失败：{error}",
+                path.display()
+            ));
+        }
     };
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
-    let document: serde_yaml::Value =
-        serde_yaml::from_str(&text).map_err(|error| format!("{} 无效：{error}", path.display()))?;
+    let document: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|error| {
+        utils::ui_text!("Invalid {}: {error}", "{} 无效：{error}", path.display())
+    })?;
     let Some(model) = document.get("model") else {
         return Ok(Vec::new());
     };
@@ -42,7 +49,7 @@ pub(super) async fn native_hermes_draft(hermes_home: &Path) -> Result<Vec<Import
         .to_string();
     Ok(vec![ImportDraft {
         source_id: "__native_live__".to_string(),
-        name: "当前原生配置".to_string(),
+        name: current_native_name(),
         api_url,
         api_key,
         model: model_id,
@@ -58,12 +65,16 @@ pub(super) async fn apply_hermes(
     let filesystem = TokioNativeFileSystem;
     let original = filesystem.read(&path).await?;
     let mut document: serde_yaml::Value = match original.as_deref() {
-        Some(bytes) if !bytes.is_empty() => serde_yaml::from_slice(bytes)
-            .map_err(|error| format!("{} 无效：{error}", path.display()))?,
+        Some(bytes) if !bytes.is_empty() => serde_yaml::from_slice(bytes).map_err(|error| {
+            utils::ui_text!("Invalid {}: {error}", "{} 无效：{error}", path.display())
+        })?,
         _ => serde_yaml::Value::Mapping(serde_yaml::Mapping::new()),
     };
     let root = document.as_mapping_mut().ok_or_else(|| {
-        crate::host::native::NativeError::from("Hermes config.yaml 顶层必须是对象")
+        crate::host::native::NativeError::from(utils::ui_text!(
+            "Hermes config.yaml must contain an object at the top level",
+            "Hermes config.yaml 顶层必须是对象"
+        ))
     })?;
     let model_key = serde_yaml::Value::String("model".to_string());
     if !root
@@ -78,7 +89,12 @@ pub(super) async fn apply_hermes(
     let model = root
         .get_mut(&model_key)
         .and_then(serde_yaml::Value::as_mapping_mut)
-        .ok_or_else(|| crate::host::native::NativeError::from("Hermes model 必须是对象"))?;
+        .ok_or_else(|| {
+            crate::host::native::NativeError::from(utils::ui_text!(
+                "Hermes model must be an object",
+                "Hermes model 必须是对象"
+            ))
+        })?;
     model.insert(
         serde_yaml::Value::String("provider".to_string()),
         serde_yaml::Value::String("custom".to_string()),
@@ -105,7 +121,12 @@ pub(super) async fn apply_hermes(
         expected: original,
         replacement: Some(
             serde_yaml::to_string(&document)
-                .map_err(|error| format!("序列化 Hermes 配置失败：{error}"))?
+                .map_err(|error| {
+                    utils::ui_text!(
+                        "Failed to serialize Hermes configuration: {error}",
+                        "序列化 Hermes 配置失败：{error}"
+                    )
+                })?
                 .into_bytes(),
         ),
         sensitive: true,

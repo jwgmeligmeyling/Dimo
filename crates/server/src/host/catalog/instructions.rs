@@ -8,6 +8,7 @@ use services::services::config::{
     COMMIT_CHANGES_INSTRUCTION_CONTENT, COMMIT_CHANGES_INSTRUCTION_DESCRIPTION,
     COMMIT_CHANGES_INSTRUCTION_ID,
 };
+use utils::ui_locale::UiLocale;
 use uuid::Uuid;
 
 use crate::domains::{ServerApplicationDomains, internal_error, parse, serialize};
@@ -193,31 +194,64 @@ fn tag_to_instruction(tag: Tag, metadata: &InstructionMetadata) -> Instruction {
     }
 }
 
-fn official_instructions() -> Vec<OfficialInstruction> {
+fn official_instructions(locale: UiLocale) -> Vec<OfficialInstruction> {
     vec![
         OfficialInstruction {
             id: COMMIT_CHANGES_INSTRUCTION_ID,
             name: COMMIT_CHANGES_INSTRUCTION_ID,
-            description: COMMIT_CHANGES_INSTRUCTION_DESCRIPTION,
-            content: COMMIT_CHANGES_INSTRUCTION_CONTENT,
+            description: locale.pick(
+                "Review uncommitted changes and create a well-formed Git commit after verification.",
+                COMMIT_CHANGES_INSTRUCTION_DESCRIPTION,
+            ),
+            content: locale.pick(
+                COMMIT_CHANGES_INSTRUCTION_CONTENT,
+                r#"有尚未提交的更改。请用 `git diff` 和 `git diff --staged` 审查差异，然后暂存并提交这些更改。
+
+请按以下格式生成提交信息：
+- 第一行：使用 `<type>(<scope>): <subject>` 格式，标题少于 50 个字符
+  - 类型包括 feat（功能）、fix（修复）、docs（文档）、style（格式）、refactor（重构）、perf（性能）、test（测试）、chore（维护）、revert（回退）
+  - 用 scope 标明受影响的范围
+- 第二行：空行
+- 第三行起：详细总结更改，包括问题、解决方案和背景，每行在 72 个字符处换行
+
+请根据 diff 中实际的代码更改撰写提交信息。"#,
+            ),
         },
         OfficialInstruction {
             id: "review_changes",
             name: "review_changes",
-            description: "审查当前变更，优先指出风险、回归和缺失验证。",
-            content: "请审查当前变更，优先列出具体问题、风险和缺失验证。若没有发现问题，请明确说明剩余风险。",
+            description: locale.pick(
+                "Review the current changes, focusing on risks, regressions, and missing verification.",
+                "审查当前变更，优先指出风险、回归和缺失验证。",
+            ),
+            content: locale.pick(
+                "Review the current changes. List concrete issues, risks, and missing verification first. If you find no issues, clearly state the remaining risks.",
+                "请审查当前变更，优先列出具体问题、风险和缺失验证。若没有发现问题，请明确说明剩余风险。",
+            ),
         },
         OfficialInstruction {
             id: "write_tests",
             name: "write_tests",
-            description: "为当前改动补充聚焦的测试计划或测试用例。",
-            content: "请基于当前改动补充必要测试。优先覆盖用户可见行为、边界条件和回归路径，保持测试范围聚焦。",
+            description: locale.pick(
+                "Add a focused test plan or test cases for the current changes.",
+                "为当前改动补充聚焦的测试计划或测试用例。",
+            ),
+            content: locale.pick(
+                "Add the necessary tests for the current changes. Prioritize user-visible behavior, edge cases, and regression paths while keeping the scope focused.",
+                "请基于当前改动补充必要测试。优先覆盖用户可见行为、边界条件和回归路径，保持测试范围聚焦。",
+            ),
         },
         OfficialInstruction {
             id: "summarize_pr",
             name: "summarize_pr",
-            description: "生成适合 PR 的变更摘要和验证说明。",
-            content: "请根据当前 diff 生成 PR 描述，包含变更摘要、关键实现点和已完成验证。不要夸大未验证的内容。",
+            description: locale.pick(
+                "Write a PR-ready change summary and verification notes.",
+                "生成适合 PR 的变更摘要和验证说明。",
+            ),
+            content: locale.pick(
+                "Write a PR description from the current diff, including a change summary, key implementation details, and completed verification. Do not overstate unverified work.",
+                "请根据当前 diff 生成 PR 描述，包含变更摘要、关键实现点和已完成验证。不要夸大未验证的内容。",
+            ),
         },
     ]
 }
@@ -258,7 +292,7 @@ pub(super) async fn list_local(
 
 pub(super) fn list_official() -> Result<Value, ApplicationError> {
     serialize(
-        official_instructions()
+        official_instructions(UiLocale::current())
             .into_iter()
             .map(official_to_instruction)
             .collect::<Vec<_>>(),
@@ -351,7 +385,7 @@ pub(super) async fn install_official(
     args: Value,
 ) -> Result<Value, ApplicationError> {
     let args: InstallOfficialArgs = parse(args)?;
-    let official = official_instructions()
+    let official = official_instructions(UiLocale::current())
         .into_iter()
         .find(|item| item.id == args.official_id)
         .ok_or_else(|| {
@@ -369,4 +403,27 @@ pub(super) async fn install_official(
         },
     )
     .await
+}
+
+#[test]
+fn official_prompts_follow_the_ui_language() {
+    let english = official_instructions(UiLocale::En);
+    let chinese = official_instructions(UiLocale::ZhCn);
+    assert_eq!(english.len(), 4);
+    assert_eq!(english.len(), chinese.len());
+    for (en, zh) in english.iter().zip(&chinese) {
+        assert_eq!(en.id, zh.id);
+        assert!(en.description.is_ascii());
+        assert!(en.content.is_ascii());
+    }
+    assert_eq!(english[0].content, COMMIT_CHANGES_INSTRUCTION_CONTENT);
+    assert!(chinese[0].content.contains("`git diff --staged`"));
+    assert_eq!(
+        chinese[0].description,
+        COMMIT_CHANGES_INSTRUCTION_DESCRIPTION
+    );
+    assert_eq!(
+        chinese[1].content,
+        "请审查当前变更，优先列出具体问题、风险和缺失验证。若没有发现问题，请明确说明剩余风险。"
+    );
 }

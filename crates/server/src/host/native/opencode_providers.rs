@@ -13,7 +13,10 @@ pub fn apply_opencode_provider_connection(
 ) -> Result<(), String> {
     validate_opencode_provider_id(&request.provider_id)?;
     if !auth.is_object() || !config.is_object() {
-        return Err("OpenCode auth.json 与 opencode.json 顶层必须是对象".to_string());
+        return Err(utils::ui_text!(
+            "OpenCode auth.json and opencode.json must contain objects at the top level",
+            "OpenCode auth.json 与 opencode.json 顶层必须是对象"
+        ));
     }
     let submitted_api_key = request
         .api_key
@@ -30,7 +33,10 @@ pub fn apply_opencode_provider_connection(
         .as_deref()
         .is_some_and(|url| !url.trim().is_empty());
     if submitted_api_key.is_none() && !credential_present && !has_base_url {
-        return Err("新 Provider 必须提供 API Key".to_string());
+        return Err(utils::ui_text!(
+            "A new provider must supply an API key",
+            "新 Provider 必须提供 API Key"
+        ));
     }
     if let Some(api_key) = submitted_api_key {
         let auth_entry = auth
@@ -72,15 +78,22 @@ pub fn apply_opencode_provider_connection(
         .expect("object")
         .entry("provider")
         .or_insert_with(|| serde_json::json!({}));
-    let providers = providers
-        .as_object_mut()
-        .ok_or_else(|| "opencode.json 的 provider 必须是对象".to_string())?;
+    let providers = providers.as_object_mut().ok_or_else(|| {
+        utils::ui_text!(
+            "opencode.json provider must be an object",
+            "opencode.json 的 provider 必须是对象"
+        )
+    })?;
     let provider = providers
         .entry(request.provider_id.clone())
         .or_insert_with(|| serde_json::json!({}));
-    let provider = provider
-        .as_object_mut()
-        .ok_or_else(|| format!("Provider `{}` 的配置必须是对象", request.provider_id))?;
+    let provider = provider.as_object_mut().ok_or_else(|| {
+        utils::ui_text!(
+            "Configuration for provider `{}` must be an object",
+            "Provider `{}` 的配置必须是对象",
+            request.provider_id
+        )
+    })?;
     provider.insert(
         "name".to_string(),
         Value::String(if request.name.trim().is_empty() {
@@ -124,9 +137,13 @@ pub fn apply_opencode_provider_connection(
         let options = provider
             .entry("options".to_string())
             .or_insert_with(|| serde_json::json!({}));
-        let options = options
-            .as_object_mut()
-            .ok_or_else(|| format!("Provider `{}` 的 options 必须是对象", request.provider_id))?;
+        let options = options.as_object_mut().ok_or_else(|| {
+            utils::ui_text!(
+                "Options for provider `{}` must be an object",
+                "Provider `{}` 的 options 必须是对象",
+                request.provider_id
+            )
+        })?;
         match base_url {
             Some(base_url) => {
                 options.insert("baseURL".to_string(), serde_json::json!(base_url));
@@ -143,7 +160,8 @@ pub fn apply_opencode_provider_connection(
     let mut existing_models = match provider.remove("models") {
         Some(Value::Object(models)) => models,
         Some(_) => {
-            return Err(format!(
+            return Err(utils::ui_text!(
+                "Models for provider `{}` must be an object",
                 "Provider `{}` 的 models 必须是对象",
                 request.provider_id
             ));
@@ -208,10 +226,16 @@ fn normalize_opencode_provider_models(
     for model in models {
         let id = model.id.trim();
         if id.is_empty() {
-            return Err("模型 ID 不能为空".to_string());
+            return Err(utils::ui_text!(
+                "Model ID cannot be empty",
+                "模型 ID 不能为空"
+            ));
         }
         if !ids.insert(id.to_string()) {
-            return Err(format!("模型 ID `{id}` 重复"));
+            return Err(utils::ui_text!(
+                "Duplicate model ID `{id}`",
+                "模型 ID `{id}` 重复"
+            ));
         }
         let name = model.name.trim();
         normalized.push(OpenCodeProviderModelRequest {
@@ -233,9 +257,12 @@ pub fn set_opencode_provider_enabled(
     provider_id: &str,
     enabled: bool,
 ) -> Result<(), String> {
-    let object = config
-        .as_object_mut()
-        .ok_or_else(|| "opencode.json 顶层必须是对象".to_string())?;
+    let object = config.as_object_mut().ok_or_else(|| {
+        utils::ui_text!(
+            "opencode.json must contain an object at the top level",
+            "opencode.json 顶层必须是对象"
+        )
+    })?;
     update_provider_id_array(object, "disabled_providers", provider_id, !enabled)?;
     if object
         .get("enabled_providers")
@@ -274,7 +301,12 @@ fn update_provider_id_array(
         .entry(key.to_string())
         .or_insert_with(|| serde_json::json!([]))
         .as_array_mut()
-        .ok_or_else(|| format!("opencode.json 的 {key} 必须是数组"))?;
+        .ok_or_else(|| {
+            utils::ui_text!(
+                "opencode.json {key} must be an array",
+                "opencode.json 的 {key} 必须是数组"
+            )
+        })?;
     values.retain(|value| value.as_str() != Some(provider_id));
     if present {
         values.push(Value::String(provider_id.to_string()));
@@ -291,7 +323,10 @@ pub fn validate_opencode_provider_id(provider_id: &str) -> Result<(), String> {
     if pattern.is_match(provider_id) {
         Ok(())
     } else {
-        Err("Provider ID 只能包含小写字母、数字、点、短横线和下划线".to_string())
+        Err(utils::ui_text!(
+            "Provider ID can contain only lowercase letters, digits, dots, hyphens, and underscores",
+            "Provider ID 只能包含小写字母、数字、点、短横线和下划线"
+        ))
     }
 }
 
@@ -636,7 +671,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(error.contains("API Key"));
+        assert_eq!(error, "A new provider must supply an API key");
     }
 
     #[test]

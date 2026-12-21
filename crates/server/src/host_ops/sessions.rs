@@ -295,7 +295,10 @@ impl ServerApplicationDomains {
         .await
         .map_err(internal_error)?
         {
-            return Err(ApplicationError::conflict("会话仍在执行，无法删除"));
+            return Err(ApplicationError::conflict(utils::ui_text!(
+            "The conversation is still running and cannot be deleted",
+            "会话仍在执行，无法删除"
+        )));
         }
         let _ = db::models::scratch::Scratch::delete_all_by_id(&self.pool, session.id).await;
         let deleted = Session::delete(&self.pool, session.id)

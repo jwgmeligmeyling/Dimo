@@ -468,7 +468,7 @@ pub(super) async fn project_usage(
         Some("global") | None => (
             "global".to_string(),
             "global".to_string(),
-            "全局".to_string(),
+            utils::ui_text!("Global", "全局"),
             None,
         ),
         Some(other) => {

@@ -643,7 +643,8 @@ pub(in super::super) async fn execute_non_antigravity_action_for_instance(
             .map_err(internal_error);
     }
     let program = resolved_program.ok_or_else(|| {
-        ApplicationError::bad_request(format!(
+        ApplicationError::bad_request(utils::ui_text!(
+            "{} was not found; reinstall or repair this agent",
             "未找到 {}；请重新安装或修复此 Agent。",
             management_program_names(action)
         ))
@@ -803,19 +804,24 @@ pub(in super::super) fn apply_environment_patch(
     request: AgentEnvironmentPatchRequest,
 ) -> Result<AgentEnvironmentView, ApplicationError> {
     if request.values.len() > MAX_AGENT_ENVIRONMENT_ENTRIES {
-        return Err(ApplicationError::bad_request("单次环境变量更新项过多"));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Too many environment variables in a single update",
+            "单次环境变量更新项过多"
+        )));
     }
     if environment_revision(environment) != request.base_revision {
-        return Err(ApplicationError::conflict(
-            "Agent 环境变量已被其它操作修改，请重新读取后再保存",
-        ));
+        return Err(ApplicationError::conflict(utils::ui_text!(
+            "Agent environment variables were changed by another operation. Reload them before saving.",
+            "Agent 环境变量已被其它操作修改，请重新读取后再保存"
+        )));
     }
     for (name, value) in request.values {
         validate_agent_environment_name(&name).map_err(ApplicationError::bad_request)?;
         match value {
             Some(value) => {
                 if value.len() > MAX_AGENT_ENVIRONMENT_VALUE_BYTES {
-                    return Err(ApplicationError::bad_request(format!(
+                    return Err(ApplicationError::bad_request(utils::ui_text!(
+                        "Value for environment variable `{name}` exceeds 64 KiB",
                         "环境变量 `{name}` 的值超过 64 KiB"
                     )));
                 }
@@ -827,15 +833,17 @@ pub(in super::super) fn apply_environment_patch(
         }
     }
     if environment.len() > MAX_AGENT_ENVIRONMENT_ENTRIES {
-        return Err(ApplicationError::bad_request(
-            "Agent 环境变量不能超过 256 项",
-        ));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Agent environment cannot contain more than 256 variables",
+            "Agent 环境变量不能超过 256 项"
+        )));
     }
     let serialized = serde_json::to_string(environment).map_err(internal_error)?;
     if serialized.len() > MAX_AGENT_ENVIRONMENT_BYTES {
-        return Err(ApplicationError::bad_request(
-            "Agent 环境变量总大小超过 256 KiB",
-        ));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Total agent environment size exceeds 256 KiB",
+            "Agent 环境变量总大小超过 256 KiB"
+        )));
     }
     Ok(project_agent_environment(request.agent_id, environment))
 }

@@ -43,11 +43,17 @@ where
     use serde::de;
     let value = serde_json::Value::deserialize(deserializer)?;
     match value {
-        serde_json::Value::Number(number) => number
-            .as_u64()
-            .ok_or_else(|| de::Error::custom("设备码轮询间隔必须是正整数")),
+        serde_json::Value::Number(number) => number.as_u64().ok_or_else(|| {
+            de::Error::custom(utils::ui_text!(
+                "Device code polling interval must be a positive integer",
+                "设备码轮询间隔必须是正整数"
+            ))
+        }),
         serde_json::Value::String(value) => value.trim().parse().map_err(de::Error::custom),
-        _ => Err(de::Error::custom("设备码轮询间隔格式无效")),
+        _ => Err(de::Error::custom(utils::ui_text!(
+            "Invalid device code polling interval format",
+            "设备码轮询间隔格式无效"
+        ))),
     }
 }
 
@@ -62,16 +68,26 @@ pub async fn request_device_code() -> Result<CodexDeviceCodeView, String> {
         .json(&serde_json::json!({ "client_id": OAUTH_CLIENT_ID }))
         .send()
         .await
-        .map_err(|error| format!("请求 Codex 设备码失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to request Codex device code: {error}",
+                "请求 Codex 设备码失败：{error}"
+            )
+        })?;
     if !response.status().is_success() {
         let status = response.status();
         crate::http_client::drain_response_body(response).await;
-        return Err(format!("Codex 设备码服务返回 HTTP {status}"));
+        return Err(utils::ui_text!(
+            "Codex device code service returned HTTP {status}",
+            "Codex 设备码服务返回 HTTP {status}"
+        ));
     }
-    let code: DeviceCodeResponse = response
-        .json()
-        .await
-        .map_err(|error| format!("解析 Codex 设备码失败：{error}"))?;
+    let code: DeviceCodeResponse = response.json().await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse Codex device code: {error}",
+            "解析 Codex 设备码失败：{error}"
+        )
+    })?;
     Ok(CodexDeviceCodeView {
         user_code: code.user_code,
         verification_url: format!("{OAUTH_ISSUER}/codex/device"),
@@ -86,7 +102,10 @@ pub async fn poll_device_code(
     user_code: String,
 ) -> Result<CodexDeviceCodePollView, String> {
     if device_auth_id.trim().is_empty() || user_code.trim().is_empty() {
-        return Err("Codex 设备码会话无效".to_string());
+        return Err(utils::ui_text!(
+            "Invalid Codex device code session",
+            "Codex 设备码会话无效"
+        ));
     }
     let client = client();
     let response = client
@@ -98,7 +117,12 @@ pub async fn poll_device_code(
         }))
         .send()
         .await
-        .map_err(|error| format!("轮询 Codex 登录失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to poll Codex login: {error}",
+                "轮询 Codex 登录失败：{error}"
+            )
+        })?;
     if !response.status().is_success() {
         crate::http_client::drain_response_body(response).await;
         return Ok(CodexDeviceCodePollView {
@@ -106,10 +130,12 @@ pub async fn poll_device_code(
             message: None,
         });
     }
-    let code: DeviceTokenResponse = response
-        .json()
-        .await
-        .map_err(|error| format!("解析 Codex 授权响应失败：{error}"))?;
+    let code: DeviceTokenResponse = response.json().await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse Codex authorization response: {error}",
+            "解析 Codex 授权响应失败：{error}"
+        )
+    })?;
     let redirect_uri = format!("{OAUTH_ISSUER}/deviceauth/callback");
     let response = client
         .post(format!("{OAUTH_ISSUER}/oauth/token"))
@@ -123,19 +149,29 @@ pub async fn poll_device_code(
         ])
         .send()
         .await
-        .map_err(|error| format!("交换 Codex 登录令牌失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to exchange Codex login token: {error}",
+                "交换 Codex 登录令牌失败：{error}"
+            )
+        })?;
     if !response.status().is_success() {
         let status = response.status();
         crate::http_client::drain_response_body(response).await;
         return Ok(CodexDeviceCodePollView {
             status: "error".to_string(),
-            message: Some(format!("Codex 令牌服务返回 HTTP {status}")),
+            message: Some(utils::ui_text!(
+                "Codex token service returned HTTP {status}",
+                "Codex 令牌服务返回 HTTP {status}"
+            )),
         });
     }
-    let tokens: OAuthTokenResponse = response
-        .json()
-        .await
-        .map_err(|error| format!("解析 Codex 登录令牌失败：{error}"))?;
+    let tokens: OAuthTokenResponse = response.json().await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse Codex login token: {error}",
+            "解析 Codex 登录令牌失败：{error}"
+        )
+    })?;
     let document = auth_document(&tokens);
     super::write_json_document(&codex_home.join("auth.json"), &document, true).await?;
     Ok(CodexDeviceCodePollView {

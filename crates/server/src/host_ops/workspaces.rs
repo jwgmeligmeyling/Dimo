@@ -318,7 +318,10 @@ impl ServerApplicationDomains {
         .map_err(|error| {
             if git_checkout_error_is_local_changes(&error.to_string()) {
                 ApplicationError::bad_request(
-                    "当前分支存在未提交更改，无法切换分支，请先提交或放弃更改。".to_string(),
+                    utils::ui_text!(
+                "The current branch has uncommitted changes. Commit or discard them before switching branches.",
+                "当前分支存在未提交更改，无法切换分支，请先提交或放弃更改。"
+            ),
                 )
             } else {
                 ApplicationError::internal(format!(

@@ -1,3 +1,5 @@
+mod endpoints;
+
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -9,6 +11,7 @@ use api_types::{
     AgentId, AgentModelCatalogItemView, AgentModelCatalogSource, AgentModelCatalogView,
     CodexModelCatalogConfigRequest, CodexModelCatalogConfigView,
 };
+use endpoints::{model_catalog_urls, validate_model_endpoint};
 use futures::StreamExt;
 use serde_json::Value;
 
@@ -19,46 +22,6 @@ const PROVIDER_CATALOG_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_CATALOG_BYTES: usize = 4 * 1024 * 1024;
 const MAX_CATALOG_PAGES: usize = 8;
 const ERROR_BODY_MAX_CHARS: usize = 240;
-/// Anthropic-compatible protocol suffixes. Longest match first so `/api/anthropic`
-/// is stripped as a whole instead of leaving a dangling `/api`.
-const COMPAT_PROTOCOL_SUFFIXES: &[&str] = &[
-    "/v1/chat/completions",
-    "/chat/completions",
-    "/v1/messages",
-    "/messages",
-    "/v1/responses",
-    "/responses",
-    "/apps/anthropic/v1",
-    "/api/claudecode/v1",
-    "/api/anthropic/v1",
-    "/api/openai/v1",
-    "/api/coding/v1",
-    "/claudecode/v1",
-    "/anthropic/v1",
-    "/step_plan/v1",
-    "/openai/v1",
-    "/coding/v1",
-    "/claude/v1",
-    "/api/claudecode",
-    "/api/anthropic",
-    "/apps/anthropic",
-    "/api/coding",
-    "/api/openai",
-    "/claudecode",
-    "/anthropic",
-    "/step_plan",
-    "/openai",
-    "/coding",
-    "/claude",
-];
-const LEAF_COMPLETION_SUFFIXES: &[&str] = &[
-    "/v1/chat/completions",
-    "/chat/completions",
-    "/v1/messages",
-    "/messages",
-    "/v1/responses",
-    "/responses",
-];
 const CODEX_CATALOG_FILE: &str = "dimo-model-catalog.json";
 const CODEX_SOURCE_FILE: &str = "dimo-model-catalog.source.json";
 type CodexCatalogFiles = (bool, Option<Vec<u8>>, Option<Vec<u8>>);
@@ -85,14 +48,27 @@ pub async fn cursor(
     }
     let output = tokio::time::timeout(CATALOG_TIMEOUT, command.output())
         .await
-        .map_err(|_| "Cursor 模型目录请求超时".to_string())?
-        .map_err(|error| format!("运行 cursor-agent models 失败：{error}"))?;
+        .map_err(|_| {
+            utils::ui_text!(
+                "Cursor model catalog request timed out",
+                "Cursor 模型目录请求超时"
+            )
+        })?
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to run cursor-agent models: {error}",
+                "运行 cursor-agent models 失败：{error}"
+            )
+        })?;
     if !output.status.success() {
         return Err(command_error("cursor-agent models", &output.stderr));
     }
     let (models, default_model) = parse_cursor_models(&String::from_utf8_lossy(&output.stdout));
     if models.is_empty() {
-        return Err("cursor-agent models 未返回可用模型".to_string());
+        return Err(utils::ui_text!(
+            "cursor-agent models returned no usable models",
+            "cursor-agent models 未返回可用模型"
+        ));
     }
     Ok(AgentModelCatalogView {
         agent_id: AgentId::parse("cursor").expect("built-in id"),
@@ -111,7 +87,10 @@ pub async fn kimi(base_url: &str, api_key: &str) -> Result<AgentModelCatalogView
     )
     .await?;
     if catalog.models.is_empty() {
-        return Err("Kimi Provider 未返回任何模型".to_string());
+        return Err(utils::ui_text!(
+            "The Kimi provider returned no models",
+            "Kimi Provider 未返回任何模型"
+        ));
     }
     Ok(catalog)
 }
@@ -122,7 +101,10 @@ pub async fn provider(
     api_key: &str,
 ) -> Result<AgentModelCatalogView, String> {
     if !BuiltInProfileCatalog::management().supports_provider_model_detection(&agent_id) {
-        return Err("该 Agent 不支持 Provider 模型探测".to_string());
+        return Err(utils::ui_text!(
+            "This agent does not support provider model detection",
+            "该 Agent 不支持 Provider 模型探测"
+        ));
     }
     let base_url = validate_model_endpoint(base_url)?;
     let api_key = api_key.trim();
@@ -151,7 +133,10 @@ pub async fn provider(
         }
     }
     if urls.is_empty() {
-        return Err("无法从 Provider API URL 推导模型目录地址".to_string());
+        return Err(utils::ui_text!(
+            "Could not derive a model catalog URL from the provider API URL",
+            "无法从 Provider API URL 推导模型目录地址"
+        ));
     }
     let root_candidates: &[&str] = if agent_id.as_str() == "muse_code" {
         &["/muse-code/models", "/v1/models", "/models"]
@@ -189,7 +174,9 @@ pub async fn provider(
             Err(error) => return Err(error.message),
         }
     }
-    Err(last_error.unwrap_or_else(|| "Provider 未返回任何模型".to_string()))
+    Err(last_error.unwrap_or_else(|| {
+        utils::ui_text!("The provider returned no models", "Provider 未返回任何模型")
+    }))
 }
 
 // Match agy Gateway discovery, including a tenant path before /v1beta.
@@ -199,25 +186,35 @@ async fn antigravity_gateway_catalog(
     key: &str,
 ) -> Result<AgentModelCatalogView, String> {
     if base.query().is_some() || base.fragment().is_some() {
-        return Err("Antigravity Gateway URL 不能包含查询参数或片段".into());
+        return Err(utils::ui_text!(
+            "Antigravity Gateway URL cannot contain query parameters or fragments",
+            "Antigravity Gateway URL 不能包含查询参数或片段"
+        ));
     }
     let url = base
         .join("v1beta/models")
-        .map_err(|_| "无效的 Gateway URL")?;
+        .map_err(|_| utils::ui_text!("Invalid Gateway URL", "无效的 Gateway URL"))?;
     let client = crate::host::native::local_http::client_for_url(&url, PROVIDER_CATALOG_TIMEOUT)?;
     let mut request = client.get(url);
     if !key.is_empty() {
         request = request.bearer_auth(key);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|_| "无法连接 Antigravity Gateway")?;
+    let response = request.send().await.map_err(|_| {
+        utils::ui_text!(
+            "Could not connect to Antigravity Gateway",
+            "无法连接 Antigravity Gateway"
+        )
+    })?;
     let (status, bytes) = read_limited_body(response).await.map_err(|e| e.message)?;
     if !status.is_success() {
         return Err(format!("Antigravity Gateway HTTP {status}"));
     }
-    let body: Value = serde_json::from_slice(&bytes).map_err(|_| "Gateway 返回了无效的模型目录")?;
+    let body: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        utils::ui_text!(
+            "Gateway returned an invalid model catalog",
+            "Gateway 返回了无效的模型目录"
+        )
+    })?;
     let models = normalize_catalog_models(
         body.get("models")
             .and_then(Value::as_array)
@@ -234,7 +231,10 @@ async fn antigravity_gateway_catalog(
             .collect(),
     );
     if models.is_empty() {
-        return Err("Antigravity Gateway 未返回可用的 Gemini 协议模型".into());
+        return Err(utils::ui_text!(
+            "Antigravity Gateway returned no usable Gemini-protocol models",
+            "Antigravity Gateway 未返回可用的 Gemini 协议模型"
+        ));
     }
     Ok(AgentModelCatalogView {
         agent_id,
@@ -253,9 +253,12 @@ pub async fn codex(
     if !force_refresh && let Some(cached) = read_codex_cache(cache_path, true).await {
         return codex_view(cached, AgentModelCatalogSource::Cache, None);
     }
-    let mut live_error = program
-        .is_none()
-        .then(|| "未找到 Codex Runtime；请先安装或修复 Agent".to_string());
+    let mut live_error = program.is_none().then(|| {
+        utils::ui_text!(
+            "Codex Runtime was not found; install or repair the agent first",
+            "未找到 Codex Runtime；请先安装或修复 Agent"
+        )
+    });
     if let Some(program) = program {
         match fetch_codex_models(program).await {
             Ok(document) => {
@@ -293,9 +296,12 @@ pub async fn codex_official_document(
         }
         return Ok(document);
     }
-    read_codex_cache(cache_path, false)
-        .await
-        .ok_or_else(|| "没有可用的 Codex Runtime 模型目录或缓存".to_string())
+    read_codex_cache(cache_path, false).await.ok_or_else(|| {
+        utils::ui_text!(
+            "No Codex Runtime model catalog or cache is available",
+            "没有可用的 Codex Runtime 模型目录或缓存"
+        )
+    })
 }
 
 pub async fn load_codex_config(codex_home: &Path) -> Result<CodexModelCatalogConfigView, String> {
@@ -303,8 +309,12 @@ pub async fn load_codex_config(codex_home: &Path) -> Result<CodexModelCatalogCon
     let generated_catalog_path = codex_home.join(CODEX_CATALOG_FILE);
     let (request, catalog_path) = match tokio::fs::read(&source_path).await {
         Ok(bytes) => (
-            serde_json::from_slice::<CodexModelCatalogConfigRequest>(&bytes)
-                .map_err(|error| format!("Codex 模型目录源文件无效：{error}"))?,
+            serde_json::from_slice::<CodexModelCatalogConfigRequest>(&bytes).map_err(|error| {
+                utils::ui_text!(
+                    "Invalid Codex model catalog source: {error}",
+                    "Codex 模型目录源文件无效：{error}"
+                )
+            })?,
             generated_catalog_path,
         ),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -330,7 +340,12 @@ pub async fn load_codex_config(codex_home: &Path) -> Result<CodexModelCatalogCon
                 )
             }
         }
-        Err(error) => return Err(format!("读取 Codex 模型目录源文件失败：{error}")),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read Codex model catalog source: {error}",
+                "读取 Codex 模型目录源文件失败：{error}"
+            ));
+        }
     };
     Ok(CodexModelCatalogConfigView {
         customs: request.customs,
@@ -378,10 +393,19 @@ async fn read_external_codex_catalog(
     let text = match tokio::fs::read_to_string(&config_path).await {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 Codex config.toml 失败：{error}")),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read Codex config.toml: {error}",
+                "读取 Codex config.toml 失败：{error}"
+            ));
+        }
     };
-    let table = toml::from_str::<toml::Table>(&text)
-        .map_err(|error| format!("Codex config.toml 无效：{error}"))?;
+    let table = toml::from_str::<toml::Table>(&text).map_err(|error| {
+        utils::ui_text!(
+            "Invalid Codex config.toml: {error}",
+            "Codex config.toml 无效：{error}"
+        )
+    })?;
     let Some(reference) = table
         .get("model_catalog_json")
         .and_then(toml::Value::as_str)
@@ -391,23 +415,39 @@ async fn read_external_codex_catalog(
         return Ok(None);
     };
     let path = resolve_codex_catalog_path(reference, codex_home)?;
-    let metadata = tokio::fs::metadata(&path)
-        .await
-        .map_err(|error| format!("读取外部 Codex 模型目录元数据失败：{error}"))?;
+    let metadata = tokio::fs::metadata(&path).await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to read external Codex model catalog metadata: {error}",
+            "读取外部 Codex 模型目录元数据失败：{error}"
+        )
+    })?;
     if metadata.len() > 8 * 1024 * 1024 {
-        return Err("外部 Codex 模型目录超过 8 MiB 安全上限".to_string());
+        return Err(utils::ui_text!(
+            "External Codex model catalog exceeds the 8 MiB safety limit",
+            "外部 Codex 模型目录超过 8 MiB 安全上限"
+        ));
     }
-    let bytes = tokio::fs::read(&path)
-        .await
-        .map_err(|error| format!("读取外部 Codex 模型目录失败：{error}"))?;
-    let catalog = serde_json::from_slice::<Value>(&bytes)
-        .map_err(|error| format!("外部 Codex 模型目录不是有效 JSON：{error}"))?;
+    let bytes = tokio::fs::read(&path).await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to read external Codex model catalog: {error}",
+            "读取外部 Codex 模型目录失败：{error}"
+        )
+    })?;
+    let catalog = serde_json::from_slice::<Value>(&bytes).map_err(|error| {
+        utils::ui_text!(
+            "External Codex model catalog is not valid JSON: {error}",
+            "外部 Codex 模型目录不是有效 JSON：{error}"
+        )
+    })?;
     if catalog
         .get("models")
         .and_then(Value::as_array)
         .is_none_or(Vec::is_empty)
     {
-        return Err("外部 Codex 模型目录缺少可用的 models 数组".to_string());
+        return Err(utils::ui_text!(
+            "External Codex model catalog is missing a usable models array",
+            "外部 Codex 模型目录缺少可用的 models 数组"
+        ));
     }
     let default_model = table
         .get("model")
@@ -418,12 +458,13 @@ async fn read_external_codex_catalog(
 
 fn resolve_codex_catalog_path(reference: &str, codex_home: &Path) -> Result<PathBuf, String> {
     if reference == "~" {
-        return dirs::home_dir().ok_or_else(|| "用户目录不可用".to_string());
+        return dirs::home_dir()
+            .ok_or_else(|| utils::ui_text!("Home directory is unavailable", "用户目录不可用"));
     }
     if let Some(relative) = reference.strip_prefix("~/") {
         return dirs::home_dir()
             .map(|home| home.join(relative))
-            .ok_or_else(|| "用户目录不可用".to_string());
+            .ok_or_else(|| utils::ui_text!("Home directory is unavailable", "用户目录不可用"));
     }
     let path = Path::new(reference);
     Ok(if path.is_absolute() {
@@ -529,7 +570,12 @@ pub async fn apply_codex_config(
     let source_path = codex_home.join(CODEX_SOURCE_FILE);
     tokio::fs::create_dir_all(codex_home)
         .await
-        .map_err(|error| format!("创建 Codex 配置目录失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to create Codex configuration directory: {error}",
+                "创建 Codex 配置目录失败：{error}"
+            )
+        })?;
 
     let (active, catalog_replacement, source_replacement) =
         build_codex_catalog_files(official_document, &request)?;
@@ -569,17 +615,30 @@ pub fn build_codex_catalog_files(
     let official = official_document
         .get("models")
         .and_then(Value::as_array)
-        .ok_or_else(|| "Codex 官方模型目录缺少 models 数组".to_string())?;
+        .ok_or_else(|| {
+            utils::ui_text!(
+                "Official Codex model catalog is missing the models array",
+                "Codex 官方模型目录缺少 models 数组"
+            )
+        })?;
     validate_codex_config(request, official)?;
     let active = !request.customs.is_empty() || !request.excluded_officials.is_empty();
     if !active {
         return Ok((false, None, None));
     }
     let catalog = expand_codex_catalog(request, official)?;
-    let catalog_bytes = serde_json::to_vec_pretty(&catalog)
-        .map_err(|error| format!("序列化 Codex 模型目录失败：{error}"))?;
-    let source_bytes = serde_json::to_vec_pretty(request)
-        .map_err(|error| format!("序列化 Codex 模型目录源文件失败：{error}"))?;
+    let catalog_bytes = serde_json::to_vec_pretty(&catalog).map_err(|error| {
+        utils::ui_text!(
+            "Failed to serialize Codex model catalog: {error}",
+            "序列化 Codex 模型目录失败：{error}"
+        )
+    })?;
+    let source_bytes = serde_json::to_vec_pretty(request).map_err(|error| {
+        utils::ui_text!(
+            "Failed to serialize Codex model catalog source: {error}",
+            "序列化 Codex 模型目录源文件失败：{error}"
+        )
+    })?;
     Ok((true, Some(catalog_bytes), Some(source_bytes)))
 }
 
@@ -595,16 +654,26 @@ fn validate_codex_config(
     for custom in &request.customs {
         let slug = custom.slug.trim();
         if slug.is_empty() || slug.chars().any(char::is_whitespace) {
-            return Err("Codex 自定义模型 ID 不能为空或包含空格".to_string());
+            return Err(utils::ui_text!(
+                "Codex custom model ID cannot be empty or contain whitespace",
+                "Codex 自定义模型 ID 不能为空或包含空格"
+            ));
         }
         if official_slugs.contains(slug) {
-            return Err(format!("自定义模型 `{slug}` 与官方模型重名"));
+            return Err(utils::ui_text!(
+                "Custom model `{slug}` conflicts with an official model",
+                "自定义模型 `{slug}` 与官方模型重名"
+            ));
         }
         if !custom_slugs.insert(slug) {
-            return Err(format!("自定义模型 `{slug}` 重复"));
+            return Err(utils::ui_text!(
+                "Duplicate custom model `{slug}`",
+                "自定义模型 `{slug}` 重复"
+            ));
         }
         if !official_slugs.contains(custom.base.trim()) {
-            return Err(format!(
+            return Err(utils::ui_text!(
+                "Template `{}` for custom model `{slug}` does not exist",
                 "自定义模型 `{slug}` 的模板 `{}` 不存在",
                 custom.base
             ));
@@ -614,7 +683,10 @@ fn validate_codex_config(
             .as_ref()
             .is_some_and(|overrides| !overrides.is_object())
         {
-            return Err(format!("自定义模型 `{slug}` 的高级覆盖必须是 JSON 对象"));
+            return Err(utils::ui_text!(
+                "Advanced overrides for custom model `{slug}` must be a JSON object",
+                "自定义模型 `{slug}` 的高级覆盖必须是 JSON 对象"
+            ));
         }
     }
     if request
@@ -622,7 +694,10 @@ fn validate_codex_config(
         .iter()
         .any(|slug| !official_slugs.contains(slug.as_str()))
     {
-        return Err("排除列表包含未知 Codex 官方模型".to_string());
+        return Err(utils::ui_text!(
+            "The exclusion list contains an unknown official Codex model",
+            "排除列表包含未知 Codex 官方模型"
+        ));
     }
     if let Some(default_model) = request.default_model.as_deref() {
         let available = custom_slugs.contains(default_model)
@@ -632,7 +707,10 @@ fn validate_codex_config(
                     .iter()
                     .any(|slug| slug == default_model));
         if !available {
-            return Err(format!("默认模型 `{default_model}` 不在启用的模型清单中"));
+            return Err(utils::ui_text!(
+                "Default model `{default_model}` is not in the enabled model list",
+                "默认模型 `{default_model}` 不在启用的模型清单中"
+            ));
         }
     }
     Ok(())
@@ -650,10 +728,16 @@ pub fn expand_provider_codex_catalog(
             continue;
         }
         if slug.chars().any(char::is_whitespace) {
-            return Err("Codex 自定义模型 ID 不能为空或包含空格".to_string());
+            return Err(utils::ui_text!(
+                "Codex custom model ID cannot be empty or contain whitespace",
+                "Codex 自定义模型 ID 不能为空或包含空格"
+            ));
         }
         if !seen.insert(slug.to_string()) {
-            return Err(format!("自定义模型 `{slug}` 重复"));
+            return Err(utils::ui_text!(
+                "Duplicate custom model `{slug}`",
+                "自定义模型 `{slug}` 重复"
+            ));
         }
         models.push(materialize_provider_catalog_model(custom, slug, official));
     }
@@ -754,7 +838,13 @@ fn expand_codex_catalog(
             .iter()
             .find(|model| model.get("slug").and_then(Value::as_str) == Some(custom.base.as_str()))
             .and_then(Value::as_object)
-            .ok_or_else(|| format!("找不到 Codex 模型模板 `{}`", custom.base))?;
+            .ok_or_else(|| {
+                utils::ui_text!(
+                    "Codex model template `{}` was not found",
+                    "找不到 Codex 模型模板 `{}`",
+                    custom.base
+                )
+            })?;
         let mut model = base.clone();
         if let Some(overrides) = custom.overrides.as_ref().and_then(Value::as_object) {
             model.extend(overrides.clone());
@@ -808,10 +898,19 @@ async fn read_codex_root_model(codex_home: &Path) -> Result<Option<String>, Stri
     let text = match tokio::fs::read_to_string(path).await {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取 Codex config.toml 失败：{error}")),
+        Err(error) => {
+            return Err(utils::ui_text!(
+                "Failed to read Codex config.toml: {error}",
+                "读取 Codex config.toml 失败：{error}"
+            ));
+        }
     };
-    let table = toml::from_str::<toml::Table>(&text)
-        .map_err(|error| format!("Codex config.toml 无效：{error}"))?;
+    let table = toml::from_str::<toml::Table>(&text).map_err(|error| {
+        utils::ui_text!(
+            "Invalid Codex config.toml: {error}",
+            "Codex config.toml 无效：{error}"
+        )
+    })?;
     Ok(table
         .get("model")
         .and_then(toml::Value::as_str)
@@ -829,13 +928,22 @@ async fn prepare_codex_config_toml(
         .as_deref()
         .map(std::str::from_utf8)
         .transpose()
-        .map_err(|error| format!("Codex config.toml 不是 UTF-8：{error}"))?
+        .map_err(|error| {
+            utils::ui_text!(
+                "Codex config.toml is not UTF-8: {error}",
+                "Codex config.toml 不是 UTF-8：{error}"
+            )
+        })?
         .unwrap_or_default();
     let mut table = if text.trim().is_empty() {
         toml::Table::new()
     } else {
-        toml::from_str::<toml::Table>(text)
-            .map_err(|error| format!("Codex config.toml 无效：{error}"))?
+        toml::from_str::<toml::Table>(text).map_err(|error| {
+            utils::ui_text!(
+                "Invalid Codex config.toml: {error}",
+                "Codex config.toml 无效：{error}"
+            )
+        })?
     };
     if active {
         table.insert(
@@ -858,7 +966,12 @@ async fn prepare_codex_config_toml(
     }
     let bytes = toml::to_string_pretty(&table)
         .map(String::into_bytes)
-        .map_err(|error| format!("序列化 Codex config.toml 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Codex config.toml: {error}",
+                "序列化 Codex config.toml 失败：{error}"
+            )
+        })?;
     Ok(NativeFileMutation {
         path,
         expected: original,
@@ -871,7 +984,11 @@ async fn read_optional_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match tokio::fs::read(path).await {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("读取 {} 失败：{error}", path.display())),
+        Err(error) => Err(utils::ui_text!(
+            "Failed to read {}: {error}",
+            "读取 {} 失败：{error}",
+            path.display()
+        )),
     }
 }
 
@@ -882,8 +999,18 @@ async fn fetch_codex_models(program: &Path) -> Result<Value, String> {
         .kill_on_drop(true);
     let output = tokio::time::timeout(CATALOG_TIMEOUT, command.output())
         .await
-        .map_err(|_| "Codex 模型目录请求超时".to_string())?
-        .map_err(|error| format!("运行 Codex 模型目录命令失败：{error}"))?;
+        .map_err(|_| {
+            utils::ui_text!(
+                "Codex model catalog request timed out",
+                "Codex 模型目录请求超时"
+            )
+        })?
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to run Codex model catalog command: {error}",
+                "运行 Codex 模型目录命令失败：{error}"
+            )
+        })?;
     if !output.status.success() {
         return Err(command_error(
             "codex debug models --bundled",
@@ -891,16 +1018,26 @@ async fn fetch_codex_models(program: &Path) -> Result<Value, String> {
         ));
     }
     if output.stdout.len() > MAX_CATALOG_BYTES {
-        return Err("Codex 模型目录超过 4 MiB 安全上限".to_string());
+        return Err(utils::ui_text!(
+            "Codex model catalog exceeds the 4 MiB safety limit",
+            "Codex 模型目录超过 4 MiB 安全上限"
+        ));
     }
-    let document: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("Codex 模型目录不是有效 JSON：{error}"))?;
+    let document: Value = serde_json::from_slice(&output.stdout).map_err(|error| {
+        utils::ui_text!(
+            "Codex model catalog is not valid JSON: {error}",
+            "Codex 模型目录不是有效 JSON：{error}"
+        )
+    })?;
     let has_models = document
         .get("models")
         .and_then(Value::as_array)
         .is_some_and(|models| !models.is_empty());
     if !has_models {
-        return Err("Codex 模型目录为空".to_string());
+        return Err(utils::ui_text!(
+            "Codex model catalog is empty",
+            "Codex 模型目录为空"
+        ));
     }
     Ok(document)
 }
@@ -1083,10 +1220,12 @@ async fn fetch_provider_catalog_page(
     api_key: &str,
 ) -> Result<(Value, Vec<AgentModelCatalogItemView>), ProbeError> {
     let request = apply_provider_auth(client.get(url), agent_id, api_key);
-    let response = request
-        .send()
-        .await
-        .map_err(|error| ProbeError::retryable(format!("读取 Provider 模型失败：{error}")))?;
+    let response = request.send().await.map_err(|error| {
+        ProbeError::retryable(utils::ui_text!(
+            "Failed to read provider models: {error}",
+            "读取 Provider 模型失败：{error}"
+        ))
+    })?;
     let (status, bytes) = read_limited_body(response).await?;
     if is_auth_failure(status) {
         return Err(ProbeError::fatal(http_catalog_error(status, &bytes)));
@@ -1101,9 +1240,10 @@ async fn fetch_provider_catalog_page(
     }
     let body = parse_catalog_json(&bytes)?;
     let Some(models) = parse_catalog_models(&body) else {
-        return Err(ProbeError::retryable(
-            "Provider 模型响应不是有效的模型目录".to_string(),
-        ));
+        return Err(ProbeError::retryable(utils::ui_text!(
+            "Provider model response is not a valid model catalog",
+            "Provider 模型响应不是有效的模型目录"
+        )));
     };
     Ok((body, models))
 }
@@ -1134,20 +1274,25 @@ async fn read_limited_body(
         .content_length()
         .is_some_and(|length| length > MAX_CATALOG_BYTES as u64)
     {
-        return Err(ProbeError::fatal(
-            "Provider 模型响应超过 4 MiB 安全上限".to_string(),
-        ));
+        return Err(ProbeError::fatal(utils::ui_text!(
+            "Provider model response exceeds the 4 MiB safety limit",
+            "Provider 模型响应超过 4 MiB 安全上限"
+        )));
     }
     let mut stream = response.bytes_stream();
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| {
-            ProbeError::retryable(format!("读取 Provider 模型响应失败：{error}"))
+            ProbeError::retryable(utils::ui_text!(
+                "Failed to read provider model response: {error}",
+                "读取 Provider 模型响应失败：{error}"
+            ))
         })?;
         if bytes.len().saturating_add(chunk.len()) > MAX_CATALOG_BYTES {
-            return Err(ProbeError::fatal(
-                "Provider 模型响应超过 4 MiB 安全上限".to_string(),
-            ));
+            return Err(ProbeError::fatal(utils::ui_text!(
+                "Provider model response exceeds the 4 MiB safety limit",
+                "Provider 模型响应超过 4 MiB 安全上限"
+            )));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -1158,9 +1303,15 @@ fn parse_catalog_json(bytes: &[u8]) -> Result<Value, ProbeError> {
     serde_json::from_slice(bytes).map_err(|error| {
         let preview = String::from_utf8_lossy(bytes);
         let message = if preview.trim_start().starts_with('<') {
-            "Provider 模型响应不是有效 JSON（收到 HTML 页面）".to_string()
+            utils::ui_text!(
+                "Provider model response is not valid JSON (received an HTML page)",
+                "Provider 模型响应不是有效 JSON（收到 HTML 页面）"
+            )
         } else {
-            format!("Provider 模型响应不是有效 JSON：{error}")
+            utils::ui_text!(
+                "Provider model response is not valid JSON: {error}",
+                "Provider 模型响应不是有效 JSON：{error}"
+            )
         };
         ProbeError::retryable(message)
     })
@@ -1170,9 +1321,13 @@ fn http_catalog_error(status: reqwest::StatusCode, bytes: &[u8]) -> String {
     let detail = String::from_utf8_lossy(bytes);
     let detail = detail.trim();
     if detail.is_empty() || detail.starts_with('<') {
-        format!("Provider 模型目录返回 HTTP {status}")
+        utils::ui_text!(
+            "Provider model catalog returned HTTP {status}",
+            "Provider 模型目录返回 HTTP {status}"
+        )
     } else {
-        format!(
+        utils::ui_text!(
+            "Provider model catalog returned HTTP {status}: {}",
             "Provider 模型目录返回 HTTP {status}：{}",
             truncate_error_body(detail)
         )
@@ -1212,84 +1367,6 @@ fn catalog_page_cursor(body: &Value) -> Option<String> {
 /// Order matches cc-switch: versioned bases keep `{base}/models`; Anthropic
 /// protocol suffixes such as `/api/anthropic` try `{base}/v1/models` first,
 /// then the origin `/v1/models` fallback.
-fn model_catalog_urls(base: &url::Url) -> Vec<url::Url> {
-    let path = base.path().trim_end_matches('/');
-    let mut paths = Vec::new();
-    if path.ends_with("/models") {
-        paths.push(path.to_string());
-    } else if last_segment_is_api_version(path) {
-        paths.push(format!("{path}/models"));
-        let last = path.rsplit('/').next().unwrap_or("");
-        // `/v4/models` is the primary listing path; keep `/v4/v1/models` as a
-        // fallback. `/v1beta` is already a versioned Google path and must not
-        // grow another `/v1`.
-        if last != "v1"
-            && last.strip_prefix('v').is_some_and(|digits| {
-                !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
-            })
-        {
-            paths.push(format!("{path}/v1/models"));
-        }
-    } else if !LEAF_COMPLETION_SUFFIXES
-        .iter()
-        .any(|suffix| path.ends_with(*suffix))
-    {
-        paths.push(format!("{path}/v1/models"));
-        if strip_compat_suffix(path).is_none() {
-            paths.push(format!("{path}/models"));
-        }
-    }
-    if let Some(stripped) = strip_compat_suffix(path) {
-        let stripped = stripped.trim_end_matches('/');
-        paths.push(format!("{stripped}/v1/models"));
-        paths.push(format!("{stripped}/models"));
-    }
-
-    let mut urls = Vec::new();
-    for candidate in paths {
-        let normalized = if candidate.is_empty() {
-            "/".to_string()
-        } else if candidate.starts_with('/') {
-            candidate
-        } else {
-            format!("/{candidate}")
-        };
-        let mut url = base.clone();
-        url.set_path(&normalized);
-        url.set_query(None);
-        url.set_fragment(None);
-        if !urls
-            .iter()
-            .any(|existing: &url::Url| existing.as_str() == url.as_str())
-        {
-            urls.push(url);
-        }
-    }
-    urls
-}
-
-fn strip_compat_suffix(path: &str) -> Option<&str> {
-    COMPAT_PROTOCOL_SUFFIXES
-        .iter()
-        .find(|suffix| path.ends_with(*suffix))
-        .map(|suffix| &path[..path.len() - suffix.len()])
-}
-
-fn last_segment_is_api_version(path: &str) -> bool {
-    is_api_version_segment(path.rsplit('/').next().unwrap_or(""))
-}
-
-fn is_api_version_segment(segment: &str) -> bool {
-    let Some(rest) = segment.strip_prefix('v') else {
-        return false;
-    };
-    let digit_len = rest.bytes().take_while(u8::is_ascii_digit).count();
-    digit_len > 0
-        && rest[digit_len..]
-            .bytes()
-            .all(|byte| byte.is_ascii_alphabetic())
-}
-
 fn catalog_entries(body: &Value) -> Option<&Vec<Value>> {
     body.get("data")
         .and_then(Value::as_array)
@@ -1353,21 +1430,6 @@ fn normalize_catalog_models(
     models
 }
 
-fn validate_model_endpoint(base_url: &str) -> Result<url::Url, String> {
-    let mut url = url::Url::parse(base_url.trim())
-        .map_err(|error| format!("Provider API URL 无效：{error}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err("Provider API URL 仅支持 http 或 https".to_string());
-    }
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err("Provider API URL 不能包含用户名或密码".to_string());
-    }
-    if !url.path().ends_with('/') {
-        url.set_path(&format!("{}/", url.path()));
-    }
-    Ok(url)
-}
-
 fn strip_ansi(value: &str) -> String {
     static ANSI: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     ANSI.get_or_init(|| regex::Regex::new(r"\x1B\[[0-?]*[ -/]*[@-~]").expect("ansi regex"))
@@ -1378,9 +1440,12 @@ fn strip_ansi(value: &str) -> String {
 fn command_error(command: &str, stderr: &[u8]) -> String {
     let detail = String::from_utf8_lossy(stderr).trim().to_string();
     if detail.is_empty() {
-        format!("{command} 返回失败状态")
+        utils::ui_text!(
+            "{command} returned a failure status",
+            "{command} 返回失败状态"
+        )
     } else {
-        format!("{command} 失败：{detail}")
+        utils::ui_text!("{command} failed: {detail}", "{command} 失败：{detail}")
     }
 }
 

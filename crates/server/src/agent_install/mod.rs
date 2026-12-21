@@ -392,7 +392,11 @@ where
     }
     let native_engine = is_native_engine_profile(&plan.agent_id);
     if native_engine {
-        on_progress(20, "正在检查原生引擎环境");
+        on_progress(
+            20,
+            utils::ui_locale::UiLocale::current()
+                .pick("Checking native engine environment", "正在检查原生引擎环境"),
+        );
     }
     on_progress(
         22,
@@ -464,7 +468,11 @@ where
         adopted
     } else {
         if native_engine {
-            on_progress(48, "正在安装 Agent 运行时");
+            on_progress(
+                48,
+                utils::ui_locale::UiLocale::current()
+                    .pick("Installing Agent runtime", "正在安装 Agent 运行时"),
+            );
         }
         install_plan(
             plan,
@@ -477,7 +485,11 @@ where
         .await?
     };
     if native_engine {
-        on_progress(85, "正在验证原生引擎就绪");
+        on_progress(
+            85,
+            utils::ui_locale::UiLocale::current()
+                .pick("Verifying native engine readiness", "正在验证原生引擎就绪"),
+        );
     } else {
         on_progress(
             85,
@@ -495,7 +507,11 @@ where
     match verify_handshake(&plan.agent_id, &installation.launch_lock, &working_dir).await {
         Ok(()) => {
             if native_engine {
-                on_progress(95, "安装与验证完成");
+                on_progress(
+                    95,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Installation and verification complete", "安装与验证完成"),
+                );
             } else {
                 on_progress(95, "[handshake] ACP initialize check passed");
             }

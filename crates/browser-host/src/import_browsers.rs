@@ -427,9 +427,15 @@ pub fn import_from_detected_profile(
                     match fs::read_to_string(&bm_path) {
                         Ok(raw) => match parse_chromium_bookmarks(&raw) {
                             Ok(parsed) => bookmarks.extend(parsed),
-                            Err(err) => warnings.push(format!("解析 Chromium 书签失败: {err}")),
+                            Err(err) => warnings.push(utils::ui_text!(
+                                "Failed to parse Chromium bookmarks: {err}",
+                                "解析 Chromium 书签失败: {err}"
+                            )),
                         },
-                        Err(err) => warnings.push(format!("读取 Chromium 书签文件失败: {err}")),
+                        Err(err) => warnings.push(utils::ui_text!(
+                            "Failed to read Chromium bookmarks file: {err}",
+                            "读取 Chromium 书签文件失败: {err}"
+                        )),
                     }
                 }
             }
@@ -454,7 +460,10 @@ pub fn import_from_detected_profile(
                     Err(err) => warnings.push(err),
                 }
             } else {
-                warnings.push("未找到 Firefox places.sqlite 数据库".to_owned());
+                warnings.push(utils::ui_text!(
+                    "Firefox places.sqlite database was not found",
+                    "未找到 Firefox places.sqlite 数据库"
+                ));
             }
         }
     }
@@ -463,6 +472,13 @@ pub fn import_from_detected_profile(
 }
 
 pub fn parse_chromium_bookmarks(raw: &str) -> Result<Vec<BookmarkImportInput>, String> {
+    parse_chromium_bookmarks_with_locale(raw, utils::ui_locale::UiLocale::current())
+}
+
+fn parse_chromium_bookmarks_with_locale(
+    raw: &str,
+    locale: utils::ui_locale::UiLocale,
+) -> Result<Vec<BookmarkImportInput>, String> {
     let root: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let Some(roots) = root.get("roots").and_then(Value::as_object) else {
         return Err("missing roots object".to_owned());
@@ -470,9 +486,9 @@ pub fn parse_chromium_bookmarks(raw: &str) -> Result<Vec<BookmarkImportInput>, S
     let mut out = Vec::new();
     for (root_key, node) in roots {
         let root_folder = match root_key.as_str() {
-            "bookmark_bar" => "书签栏",
-            "other" => "其他书签",
-            "synced" => "移动设备书签",
+            "bookmark_bar" => locale.pick("Bookmarks bar", "书签栏"),
+            "other" => locale.pick("Other bookmarks", "其他书签"),
+            "synced" => locale.pick("Mobile bookmarks", "移动设备书签"),
             other => other,
         };
         collect_chromium_bookmark_node(node, root_folder, &mut out);
@@ -539,10 +555,16 @@ fn copy_sqlite_to_temp(
     db_path: &Path,
     base_name: &str,
 ) -> Result<(tempfile::TempDir, PathBuf), String> {
-    let temp_dir = tempfile::tempdir().map_err(|e| format!("创建临时目录失败: {e}"))?;
+    let temp_dir = tempfile::tempdir().map_err(|e| {
+        utils::ui_text!(
+            "Failed to create temporary directory: {e}",
+            "创建临时目录失败: {e}"
+        )
+    })?;
     let target_db = temp_dir.path().join(base_name);
     fs::copy(db_path, &target_db).map_err(|e| {
-        format!(
+        utils::ui_text!(
+            "Failed to read browser database {}. If the browser is running and has locked the file, close it and retry: {e}",
             "读取浏览器数据库 {} 失败（若浏览器正在运行并锁定文件，请关闭后重试）: {e}",
             db_path.display()
         )
@@ -565,7 +587,12 @@ pub fn read_chromium_history(history_path: &Path) -> Result<Vec<HistoryImportInp
         &copied_db,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .map_err(|e| format!("打开 Chromium History 数据库失败: {e}"))?;
+    .map_err(|e| {
+        utils::ui_text!(
+            "Failed to open Chromium History database: {e}",
+            "打开 Chromium History 数据库失败: {e}"
+        )
+    })?;
 
     let mut stmt = conn
         .prepare(
@@ -576,7 +603,7 @@ pub fn read_chromium_history(history_path: &Path) -> Result<Vec<HistoryImportInp
              ORDER BY visit_count DESC, last_visit_time DESC
              LIMIT 1000",
         )
-        .map_err(|e| format!("查询 Chromium History 失败: {e}"))?;
+        .map_err(|e| utils::ui_text!("Failed to query Chromium History: {e}", "查询 Chromium History 失败: {e}"))?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -592,7 +619,12 @@ pub fn read_chromium_history(history_path: &Path) -> Result<Vec<HistoryImportInp
                 source: "chromium".to_owned(),
             })
         })
-        .map_err(|e| format!("读取 Chromium History 行失败: {e}"))?;
+        .map_err(|e| {
+            utils::ui_text!(
+                "Failed to read Chromium History rows: {e}",
+                "读取 Chromium History 行失败: {e}"
+            )
+        })?;
 
     let mut out = Vec::new();
     for item in rows.flatten() {
@@ -611,7 +643,12 @@ pub fn read_firefox_places(
         &copied_db,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .map_err(|e| format!("打开 Firefox places.sqlite 失败: {e}"))?;
+    .map_err(|e| {
+        utils::ui_text!(
+            "Failed to open Firefox places.sqlite: {e}",
+            "打开 Firefox places.sqlite 失败: {e}"
+        )
+    })?;
 
     let mut bookmarks = Vec::new();
     if include_bookmarks {
@@ -622,7 +659,12 @@ pub fn read_firefox_places(
                  JOIN moz_places p ON b.fk = p.id
                  WHERE b.type = 1 AND (p.url LIKE 'http://%' OR p.url LIKE 'https://%')",
             )
-            .map_err(|e| format!("查询 Firefox 书签失败: {e}"))?;
+            .map_err(|e| {
+                utils::ui_text!(
+                    "Failed to query Firefox bookmarks: {e}",
+                    "查询 Firefox 书签失败: {e}"
+                )
+            })?;
         let rows = stmt
             .query_map([], |row| {
                 let url: String = row.get(0)?;
@@ -639,7 +681,12 @@ pub fn read_firefox_places(
                     },
                 })
             })
-            .map_err(|e| format!("读取 Firefox 书签行失败: {e}"))?;
+            .map_err(|e| {
+                utils::ui_text!(
+                    "Failed to read Firefox bookmark rows: {e}",
+                    "读取 Firefox 书签行失败: {e}"
+                )
+            })?;
         for item in rows.flatten() {
             bookmarks.push(item);
         }
@@ -656,7 +703,7 @@ pub fn read_firefox_places(
                  ORDER BY visit_count DESC, last_visit_date DESC
                  LIMIT 1000",
             )
-            .map_err(|e| format!("查询 Firefox 历史失败: {e}"))?;
+            .map_err(|e| utils::ui_text!("Failed to query Firefox history: {e}", "查询 Firefox 历史失败: {e}"))?;
         let rows = stmt
             .query_map([], |row| {
                 let url: String = row.get(0)?;
@@ -675,7 +722,12 @@ pub fn read_firefox_places(
                     source: "firefox".to_owned(),
                 })
             })
-            .map_err(|e| format!("读取 Firefox 历史行失败: {e}"))?;
+            .map_err(|e| {
+                utils::ui_text!(
+                    "Failed to read Firefox history rows: {e}",
+                    "读取 Firefox 历史行失败: {e}"
+                )
+            })?;
         for item in rows.flatten() {
             history.push(item);
         }
@@ -753,7 +805,10 @@ pub fn parse_passwords_csv(
     if rows.is_empty() {
         return Err(BrowserHostError::new(
             "browser_invalid",
-            "CSV 文件为空，请检查导出文件内容",
+            utils::ui_text!(
+                "The CSV file is empty; check the exported file contents",
+                "CSV 文件为空，请检查导出文件内容"
+            ),
         ));
     }
 
@@ -788,7 +843,10 @@ pub fn parse_passwords_csv(
     let (Some(url_idx), Some(pass_idx)) = (url_col, pass_col) else {
         return Err(BrowserHostError::new(
             "browser_invalid",
-            "未识别到密码 CSV 表头（需要至少包含 url 与 password 列，支持 Chrome/Edge/Safari 导出格式）",
+            utils::ui_text!(
+                "Unrecognized password CSV header. Include at least url and password columns; Chrome/Edge/Safari export formats are supported.",
+                "未识别到密码 CSV 表头（需要至少包含 url 与 password 列，支持 Chrome/Edge/Safari 导出格式）"
+            ),
         ));
     };
 
@@ -936,16 +994,37 @@ mod tests {
                         }
                     ]
                 },
-                "other": { "type": "folder", "name": "Other bookmarks", "children": [] },
-                "synced": { "type": "folder", "name": "Mobile bookmarks", "children": [] }
+                "other": { "type": "folder", "name": "Other bookmarks", "children": [
+                    { "type": "url", "name": "Other", "url": "https://other.example/" }
+                ] },
+                "synced": { "type": "folder", "name": "Mobile bookmarks", "children": [
+                    { "type": "url", "name": "Mobile", "url": "https://mobile.example/" }
+                ] }
             }
         }"#;
-        let parsed = parse_chromium_bookmarks(sample).expect("parse bookmarks");
-        assert_eq!(parsed.len(), 2);
+        use utils::ui_locale::UiLocale;
+        let parsed =
+            parse_chromium_bookmarks_with_locale(sample, UiLocale::En).expect("parse bookmarks");
+        assert_eq!(parsed.len(), 4);
         assert_eq!(parsed[0].title, "GitHub");
-        assert_eq!(parsed[0].folder, "书签栏");
+        assert_eq!(parsed[0].folder, "Bookmarks bar");
         assert_eq!(parsed[1].title, "Dimo");
-        assert_eq!(parsed[1].folder, "书签栏 / AI");
+        assert_eq!(parsed[1].folder, "Bookmarks bar / AI");
+        assert_eq!(parsed[2].folder, "Other bookmarks");
+        assert_eq!(parsed[3].folder, "Mobile bookmarks");
+        assert!(!parsed.iter().any(|bookmark| {
+            bookmark
+                .folder
+                .chars()
+                .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }));
+
+        let chinese = parse_chromium_bookmarks_with_locale(sample, UiLocale::ZhCn)
+            .expect("parse Chinese bookmarks");
+        assert_eq!(chinese[0].folder, "书签栏");
+        assert_eq!(chinese[1].folder, "书签栏 / AI");
+        assert_eq!(chinese[2].folder, "其他书签");
+        assert_eq!(chinese[3].folder, "移动设备书签");
     }
 
     #[test]

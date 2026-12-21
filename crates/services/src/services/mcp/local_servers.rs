@@ -79,7 +79,10 @@ pub(super) fn install_targets(
         return Ok(());
     }
     if apps.is_empty() {
-        return Err(bad("请至少选择一个目标应用"));
+        return Err(bad(utils::ui_text!(
+            "Select at least one target app",
+            "请至少选择一个目标应用"
+        )));
     }
     let hostable = apps
         .iter()
@@ -87,7 +90,10 @@ pub(super) fn install_targets(
         .filter(|app| ASSIGNABLE_APPS.contains(app) && app_can_host_spec(*app, spec))
         .collect::<Vec<_>>();
     if hostable.is_empty() {
-        return Err(bad("所选智能体均不支持此 MCP 传输类型（Codex 不支持 SSE）"));
+        return Err(bad(utils::ui_text!(
+            "None of the selected agents support this MCP transport (Codex does not support SSE)",
+            "所选智能体均不支持此 MCP 传输类型（Codex 不支持 SSE）"
+        )));
     }
     for app in apps {
         if hostable.contains(app) {
@@ -120,7 +126,10 @@ pub(super) fn set_targets(
             .filter(|app| ASSIGNABLE_APPS.contains(app) && app_can_host_spec(*app, spec))
             .collect::<BTreeSet<_>>();
         if hostable.is_empty() {
-            return Err(bad("所选智能体均不支持此 MCP 传输类型（Codex 不支持 SSE）"));
+            return Err(bad(utils::ui_text!(
+                "None of the selected agents support this MCP transport (Codex does not support SSE)",
+                "所选智能体均不支持此 MCP 传输类型（Codex 不支持 SSE）"
+            )));
         }
         hostable
     };
@@ -201,10 +210,16 @@ pub async fn upsert_local_server(
     apps: Vec<McpAppType>,
 ) -> Result<Vec<LocalMcpServer>, McpError> {
     if server_id.trim().is_empty() {
-        return Err(bad("服务器 ID 不能为空"));
+        return Err(bad(utils::ui_text!(
+            "Server ID cannot be empty",
+            "服务器 ID 不能为空"
+        )));
     }
     if !global && apps.is_empty() {
-        return Err(bad("请至少选择一个目标应用（或勾选全局）"));
+        return Err(bad(utils::ui_text!(
+            "Select at least one target app (or enable global access)",
+            "请至少选择一个目标应用（或勾选全局）"
+        )));
     }
     let canonical = canonicalize_spec(&spec, "local MCP save")?;
     set_targets(server_id.trim(), &canonical, global, &apps)?;

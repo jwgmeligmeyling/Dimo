@@ -38,7 +38,7 @@ pub(super) async fn native_claude_draft(claude_home: &Path) -> Result<Option<Imp
     }
     Ok(Some(ImportDraft {
         source_id: "__native_live__".to_string(),
-        name: "当前原生配置".to_string(),
+        name: current_native_name(),
         api_url,
         api_key,
         model: if mapping.is_empty() {
@@ -124,10 +124,12 @@ pub(super) async fn apply_claude(
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,
-        replacement: Some(
-            serde_json::to_vec_pretty(&document)
-                .map_err(|error| format!("序列化原生配置失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize native configuration: {error}",
+                "序列化原生配置失败：{error}"
+            )
+        })?),
         sensitive: true,
     }])
     .await

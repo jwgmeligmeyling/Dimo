@@ -244,10 +244,11 @@ fn npm_install_is_lock_or_permission_error(message: &str) -> bool {
 }
 
 fn format_npm_lock_error(error: &anyhow::Error, prefix: &Path) -> anyhow::Error {
-    anyhow::anyhow!(
+    anyhow::anyhow!(utils::ui_text!(
+        "{error}\n\nFiles in `{}` are locked or access was denied (EPERM/EBUSY). Retrying after removing leftover temporary directories did not help. Close the relevant agents and terminals, or check whether antivirus / Windows Defender real-time scanning is holding the files, then retry.",
         "{error}\n\n目录 `{}` 存在文件锁定或权限拒绝（EPERM/EBUSY），已清理残留临时目录并重试仍失败。请关闭正在运行的相关 Agent、终端，或检查杀毒软件 / Windows Defender 实时扫描占用后重试。",
         prefix.display()
-    )
+    ))
 }
 
 pub(super) async fn install_npm<F>(

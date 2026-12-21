@@ -120,7 +120,7 @@ pub(super) fn codex_native_drafts(native: Option<&NativeCodexState>) -> Vec<Nati
     {
         drafts.push(NativeProviderDraft {
             id: NATIVE_ENDPOINT_PROVIDER_ID.to_string(),
-            name: "原生端点".to_string(),
+            name: utils::ui_text!("Native endpoint", "原生端点"),
             api_url: api_url.to_string(),
             api_key: native.auth_api_key.clone(),
             model: native.model.clone().unwrap_or_default(),
@@ -272,7 +272,12 @@ pub(super) async fn activate_native_codex_provider(
     }
     let bytes = toml::to_string_pretty(&table)
         .map(String::into_bytes)
-        .map_err(|error| format!("序列化 Codex config.toml 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Codex config.toml: {error}",
+                "序列化 Codex config.toml 失败：{error}"
+            )
+        })?;
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,
@@ -338,7 +343,7 @@ pub(super) async fn native_codex_drafts(codex_home: &Path) -> Result<Vec<ImportD
     {
         drafts.push(ImportDraft {
             source_id: NATIVE_ENDPOINT_PROVIDER_ID.to_string(),
-            name: "当前原生配置".to_string(),
+            name: current_native_name(),
             api_url: url,
             api_key: key,
             model: serde_json::json!({ "default_model": model }).to_string(),
@@ -404,7 +409,12 @@ pub(super) async fn restore_codex_projection(
             replacement: Some(
                 toml::to_string_pretty(&table)
                     .map(String::into_bytes)
-                    .map_err(|error| format!("序列化 Codex config.toml 失败：{error}"))?,
+                    .map_err(|error| {
+                        utils::ui_text!(
+                            "Failed to serialize Codex config.toml: {error}",
+                            "序列化 Codex config.toml 失败：{error}"
+                        )
+                    })?,
             ),
             sensitive: false,
         },
@@ -458,7 +468,10 @@ pub(super) fn restore_codex_toml_values(
             .entry("model_providers".to_string())
             .or_insert_with(|| toml::Value::Table(toml::Table::new()));
         let providers = providers.as_table_mut().ok_or_else(|| {
-            crate::host::native::NativeError::from("Codex model_providers 必须是表")
+            crate::host::native::NativeError::from(utils::ui_text!(
+                "Codex model_providers must be a table",
+                "Codex model_providers 必须是表"
+            ))
         })?;
         match original_dimo {
             Some(value) => {
@@ -574,7 +587,12 @@ pub(super) async fn apply_codex(
     }
     let config_bytes = toml::to_string_pretty(&table)
         .map(String::into_bytes)
-        .map_err(|error| format!("序列化 Codex config.toml 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Codex config.toml: {error}",
+                "序列化 Codex config.toml 失败：{error}"
+            )
+        })?;
     let mut mutations = vec![NativeFileMutation {
         path: config_path,
         expected: config_original,
@@ -583,10 +601,21 @@ pub(super) async fn apply_codex(
     }];
     if !catalog_models.is_empty() {
         let catalog_bytes = serde_json::to_vec_pretty(catalog_document.as_ref().expect("catalog"))
-            .map_err(|error| format!("序列化 Codex 模型目录失败：{error}"))?;
-        let source_bytes =
-            serde_json::to_vec_pretty(structured.as_ref().expect("structured model"))
-                .map_err(|error| format!("序列化 Codex 模型目录源文件失败：{error}"))?;
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize Codex model catalog: {error}",
+                    "序列化 Codex 模型目录失败：{error}"
+                )
+            })?;
+        let source_bytes = serde_json::to_vec_pretty(
+            structured.as_ref().expect("structured model"),
+        )
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Codex model catalog source: {error}",
+                "序列化 Codex 模型目录源文件失败：{error}"
+            )
+        })?;
         mutations.push(NativeFileMutation {
             path: catalog_path,
             expected: catalog_original,
@@ -677,7 +706,12 @@ pub(super) async fn remove_native_codex_provider(
     }
     let bytes = toml::to_string_pretty(&table)
         .map(String::into_bytes)
-        .map_err(|error| format!("序列化 Codex config.toml 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize Codex config.toml: {error}",
+                "序列化 Codex config.toml 失败：{error}"
+            )
+        })?;
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,

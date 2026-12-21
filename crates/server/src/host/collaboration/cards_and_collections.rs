@@ -61,7 +61,7 @@ impl HostCollaborationHost {
             conversations::collaboration_cards::CardActor::User,
             optional_text(input, &["decision"]).as_deref(),
             if declined {
-                Some("已跳过")
+                Some(utils::ui_locale::UiLocale::current().pick("Skipped", "已跳过"))
             } else {
                 answer.as_deref()
             },

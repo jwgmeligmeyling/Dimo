@@ -37,10 +37,12 @@ pub(super) async fn apply_command_code(
     apply_projection_mutations(&[NativeFileMutation {
         path,
         expected: original,
-        replacement: Some(
-            serde_json::to_vec_pretty(&document)
-                .map_err(|error| format!("序列化原生配置失败：{error}"))?,
-        ),
+        replacement: Some(serde_json::to_vec_pretty(&document).map_err(|error| {
+            utils::ui_text!(
+                "Failed to serialize native configuration: {error}",
+                "序列化原生配置失败：{error}"
+            )
+        })?),
         sensitive: true,
     }])
     .await

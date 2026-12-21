@@ -274,7 +274,10 @@ pub fn delete_provider(
 ) -> Result<DshProviderDelete, String> {
     let id = normalize_provider_id(provider_id)?;
     if id == OFFICIAL_PROVIDER_ID {
-        return Err("不能删除官方 DeepSeek Provider".to_string());
+        return Err(utils::ui_text!(
+            "The official DeepSeek provider cannot be deleted",
+            "不能删除官方 DeepSeek Provider"
+        ));
     }
     let (mut settings, settings_original) = read_yaml_state(&paths.settings)?;
     let (mut credentials, credentials_original) = read_yaml_state(&paths.credentials)?;
@@ -571,9 +574,10 @@ pub async fn discover_models(
     if !key.is_empty() {
         validate_secret(&key)?;
     }
-    let mut last_error = "读取模型目录失败".to_string();
+    let mut last_error = utils::ui_text!("Failed to read model catalog", "读取模型目录失败");
     for (index, endpoint) in endpoints.iter().enumerate() {
-        let parsed = url::Url::parse(endpoint).map_err(|_| "Base URL 无效".to_string())?;
+        let parsed = url::Url::parse(endpoint)
+            .map_err(|_| utils::ui_text!("Invalid base URL", "Base URL 无效"))?;
         let client =
             crate::host::native::local_http::client_for_url(&parsed, Duration::from_secs(15))?;
         let mut req = client.get(endpoint).timeout(Duration::from_secs(15));
@@ -586,7 +590,10 @@ pub async fn discover_models(
         let response = match req.send().await {
             Ok(resp) => resp,
             Err(error) => {
-                last_error = format!("读取模型目录失败：{error}");
+                last_error = utils::ui_text!(
+                    "Failed to read model catalog: {error}",
+                    "读取模型目录失败：{error}"
+                );
                 if index + 1 < endpoints.len() {
                     continue;
                 }
@@ -594,7 +601,11 @@ pub async fn discover_models(
             }
         };
         if !response.status().is_success() {
-            last_error = format!("读取模型目录失败：HTTP {}", response.status().as_u16());
+            last_error = utils::ui_text!(
+                "Failed to read model catalog: HTTP {}",
+                "读取模型目录失败：HTTP {}",
+                response.status().as_u16()
+            );
             if index + 1 < endpoints.len() {
                 continue;
             }
@@ -603,7 +614,10 @@ pub async fn discover_models(
         let body = match response.json::<serde_json::Value>().await {
             Ok(json) => json,
             Err(error) => {
-                last_error = format!("解析模型目录失败：{error}");
+                last_error = utils::ui_text!(
+                    "Failed to parse model catalog: {error}",
+                    "解析模型目录失败：{error}"
+                );
                 if index + 1 < endpoints.len() {
                     continue;
                 }
@@ -753,7 +767,10 @@ pub async fn add_plugin(paths: &DshPaths, spec: &str) -> Result<DshPluginSummary
 pub async fn remove_plugin(paths: &DshPaths, name: &str) -> Result<DshPluginSummaryView, String> {
     let name = validate_plugin_name(name)?;
     if name == RESERVED_PLUGIN {
-        return Err("不能卸载 DeepSeek Harness 基础包".to_string());
+        return Err(utils::ui_text!(
+            "The DeepSeek Harness base package cannot be uninstalled",
+            "不能卸载 DeepSeek Harness 基础包"
+        ));
     }
     run_dsh_plugin(paths, &["remove", name.as_str()]).await?;
     load_plugins(paths)

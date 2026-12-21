@@ -180,7 +180,12 @@ pub async fn dispatch_model_catalog(
             let program =
                 management::resolve_management_program(pool, &agent_id, "cursor-agent", &env)
                     .await
-                    .ok_or_else(|| bad("未找到 cursor-agent；请先安装或修复 Cursor。"))?;
+                    .ok_or_else(|| {
+                        bad(utils::ui_text!(
+                            "cursor-agent was not found; install or repair Cursor first",
+                            "未找到 cursor-agent；请先安装或修复 Cursor。"
+                        ))
+                    })?;
             serialize(
                 model_catalogs::cursor(&program, env.get("CURSOR_API_KEY").map(String::as_str))
                     .await
@@ -636,7 +641,7 @@ pub async fn dispatch_pi_plugin_add(pool: &DbPool, args: Value) -> Result<Value,
     let spec = args
         .spec
         .or(args.name)
-        .ok_or_else(|| bad("缺少插件 spec"))?;
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin spec", "缺少插件 spec")))?;
     let home = require_home()?;
     let view = pi_plugins::add_plugin(pool, &home, &spec)
         .await
@@ -653,7 +658,7 @@ pub async fn dispatch_pi_plugin_remove(
     let spec = args
         .spec
         .or(args.name)
-        .ok_or_else(|| bad("缺少插件 spec"))?;
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin spec", "缺少插件 spec")))?;
     let home = require_home()?;
     let view = pi_plugins::remove_plugin(pool, &home, &spec)
         .await
@@ -787,7 +792,10 @@ pub async fn dispatch_dsh_plugin_add(
     args: Value,
 ) -> Result<Value, ApplicationError> {
     let args: PluginSpecArgs = parse_request(args)?;
-    let spec = args.spec.or(args.name).ok_or_else(|| bad("缺少插件"))?;
+    let spec = args
+        .spec
+        .or(args.name)
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
     let agent_id = AgentId::parse("deepseek_harness").map_err(internal_error)?;
     let env = env_for(pool, &agent_id).await?;
     let home = require_home()?;
@@ -804,7 +812,10 @@ pub async fn dispatch_dsh_plugin_remove(
     args: Value,
 ) -> Result<Value, ApplicationError> {
     let args: PluginSpecArgs = parse_request(args)?;
-    let spec = args.spec.or(args.name).ok_or_else(|| bad("缺少插件"))?;
+    let spec = args
+        .spec
+        .or(args.name)
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
     let agent_id = AgentId::parse("deepseek_harness").map_err(internal_error)?;
     let env = env_for(pool, &agent_id).await?;
     let home = require_home()?;
@@ -840,7 +851,12 @@ pub async fn dispatch_cli_plugin_command(
         | DomainCommand::MusePluginApprove
         | DomainCommand::MusePluginSetEnabled
         | DomainCommand::MusePluginRemove => "muse_code",
-        _ => return Err(bad("不支持的 CLI 插件命令")),
+        _ => {
+            return Err(bad(utils::ui_text!(
+                "Unsupported CLI plugin command",
+                "不支持的 CLI 插件命令"
+            )));
+        }
     };
     let agent_id = AgentId::parse(agent_name).map_err(internal_error)?;
     let env = env_for(pool, &agent_id).await?;
@@ -851,7 +867,10 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::GrokPluginAdd => {
             let parsed: PluginSpecArgs = parse_request(args)?;
-            let spec = parsed.spec.or(parsed.name).ok_or_else(|| bad("缺少插件"))?;
+            let spec = parsed
+                .spec
+                .or(parsed.name)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = grok_plugins::add_plugin(&home, &env, &spec)
                 .await
                 .map_err(bad)?;
@@ -860,7 +879,10 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::GrokPluginRemove => {
             let parsed: PluginSpecArgs = parse_request(args)?;
-            let spec = parsed.spec.or(parsed.name).ok_or_else(|| bad("缺少插件"))?;
+            let spec = parsed
+                .spec
+                .or(parsed.name)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = grok_plugins::remove_plugin(&home, &env, &spec)
                 .await
                 .map_err(bad)?;
@@ -872,7 +894,10 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::MusePluginInstall => {
             let parsed: PluginSpecArgs = parse_request(args)?;
-            let spec = parsed.spec.or(parsed.name).ok_or_else(|| bad("缺少插件"))?;
+            let spec = parsed
+                .spec
+                .or(parsed.name)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = muse_plugins::install_plugin(&home, &env, &spec)
                 .await
                 .map_err(bad)?;
@@ -881,7 +906,10 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::MusePluginApprove => {
             let parsed: PluginSpecArgs = parse_request(args)?;
-            let name = parsed.name.or(parsed.spec).ok_or_else(|| bad("缺少插件"))?;
+            let name = parsed
+                .name
+                .or(parsed.spec)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = muse_plugins::approve_plugin(&home, &env, &name)
                 .await
                 .map_err(bad)?;
@@ -890,7 +918,10 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::MusePluginSetEnabled => {
             let parsed: MusePluginEnabledArgs = parse_request(args)?;
-            let name = parsed.name.or(parsed.spec).ok_or_else(|| bad("缺少插件"))?;
+            let name = parsed
+                .name
+                .or(parsed.spec)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = muse_plugins::set_plugin_enabled(&home, &env, &name, parsed.enabled)
                 .await
                 .map_err(bad)?;
@@ -899,14 +930,20 @@ pub async fn dispatch_cli_plugin_command(
         }
         DomainCommand::MusePluginRemove => {
             let parsed: PluginSpecArgs = parse_request(args)?;
-            let name = parsed.name.or(parsed.spec).ok_or_else(|| bad("缺少插件"))?;
+            let name = parsed
+                .name
+                .or(parsed.spec)
+                .ok_or_else(|| bad(utils::ui_text!("Missing plugin", "缺少插件")))?;
             let view = muse_plugins::remove_plugin(&home, &env, &name)
                 .await
                 .map_err(bad)?;
             invalidate("agent-management-snapshot-invalidated");
             serialize(view)
         }
-        _ => Err(bad("不支持的 CLI 插件命令")),
+        _ => Err(bad(utils::ui_text!(
+            "Unsupported CLI plugin command",
+            "不支持的 CLI 插件命令"
+        ))),
     }
 }
 
@@ -946,7 +983,7 @@ pub async fn dispatch_opencode_plugin_add(
     let spec = args
         .spec
         .or(args.name)
-        .ok_or_else(|| bad("缺少插件 spec"))?;
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin spec", "缺少插件 spec")))?;
     let agent_id = coding_agent_id(args.agent_id)?;
     let paths = coding_cli_paths(pool, &agent_id).await?;
     let view = opencode_plugins::add_plugin(paths.config_path, paths.cache_dir, spec)
@@ -961,7 +998,10 @@ pub async fn dispatch_opencode_plugin_uninstall(
     args: Value,
 ) -> Result<Value, ApplicationError> {
     let args: PluginSpecArgs = parse_request(args)?;
-    let name = args.name.or(args.spec).ok_or_else(|| bad("缺少插件名"))?;
+    let name = args
+        .name
+        .or(args.spec)
+        .ok_or_else(|| bad(utils::ui_text!("Missing plugin name", "缺少插件名")))?;
     let agent_id = coding_agent_id(args.agent_id)?;
     let paths = coding_cli_paths(pool, &agent_id).await?;
     let view = opencode_plugins::uninstall(paths.config_path, paths.cache_dir, name)
@@ -1043,7 +1083,10 @@ pub async fn dispatch_opencode_provider_set_enabled(
     opencode_providers::validate_opencode_provider_id(&args.provider_id).map_err(bad)?;
     mutate_coding_cli_documents(pool, &agent_id, |auth, config| {
         if !opencode_providers::provider_exists(auth, config, &args.provider_id) {
-            return Err("OpenCode Provider 不存在".to_string());
+            return Err(utils::ui_text!(
+                "OpenCode provider does not exist",
+                "OpenCode Provider 不存在"
+            ));
         }
         opencode_providers::set_opencode_provider_enabled(config, &args.provider_id, args.enabled)
     })
@@ -1112,7 +1155,10 @@ fn coding_agent_id(agent_id: Option<AgentId>) -> Result<AgentId, ApplicationErro
     };
     match agent_id.as_str() {
         "opencode" | "mimo_code" => Ok(agent_id),
-        _ => Err(bad("此 Agent 没有 OpenCode 形态的 Provider / 插件配置")),
+        _ => Err(bad(utils::ui_text!(
+            "This agent has no OpenCode-style provider or plugin configuration",
+            "此 Agent 没有 OpenCode 形态的 Provider / 插件配置"
+        ))),
     }
 }
 
@@ -1376,28 +1422,57 @@ async fn coding_cli_paths(
     let env = env_for(pool, agent_id).await?;
     match agent_id.as_str() {
         "mimo_code" => Ok(OpenCodePaths {
-            auth_path: agents::metadata::mimo_auth_path_from_env(&env)
-                .ok_or_else(|| bad("用户目录不可用"))?,
-            config_path: agents::metadata::mimo_config_path_from_env(&env)
-                .ok_or_else(|| bad("用户目录不可用"))?,
-            cache_dir: agents::metadata::mimo_cache_dir_from_env(&env)
-                .ok_or_else(|| bad("用户目录不可用"))?,
+            auth_path: agents::metadata::mimo_auth_path_from_env(&env).ok_or_else(|| {
+                bad(utils::ui_text!(
+                    "Home directory is unavailable",
+                    "用户目录不可用"
+                ))
+            })?,
+            config_path: agents::metadata::mimo_config_path_from_env(&env).ok_or_else(|| {
+                bad(utils::ui_text!(
+                    "Home directory is unavailable",
+                    "用户目录不可用"
+                ))
+            })?,
+            cache_dir: agents::metadata::mimo_cache_dir_from_env(&env).ok_or_else(|| {
+                bad(utils::ui_text!(
+                    "Home directory is unavailable",
+                    "用户目录不可用"
+                ))
+            })?,
         }),
         _ => {
-            let config_dir = agents::metadata::opencode_config_dir_from_env(&env)
-                .ok_or_else(|| bad("用户目录不可用"))?;
+            let config_dir =
+                agents::metadata::opencode_config_dir_from_env(&env).ok_or_else(|| {
+                    bad(utils::ui_text!(
+                        "Home directory is unavailable",
+                        "用户目录不可用"
+                    ))
+                })?;
             let primary = config_dir.join("opencode.json");
             let legacy = config_dir.join("config.json");
             Ok(OpenCodePaths {
-                auth_path: agents::metadata::opencode_auth_path_from_env(&env)
-                    .ok_or_else(|| bad("用户目录不可用"))?,
+                auth_path: agents::metadata::opencode_auth_path_from_env(&env).ok_or_else(
+                    || {
+                        bad(utils::ui_text!(
+                            "Home directory is unavailable",
+                            "用户目录不可用"
+                        ))
+                    },
+                )?,
                 config_path: if !primary.is_file() && legacy.is_file() {
                     legacy
                 } else {
                     primary
                 },
-                cache_dir: agents::metadata::opencode_cache_dir_from_env(&env)
-                    .ok_or_else(|| bad("用户目录不可用"))?,
+                cache_dir: agents::metadata::opencode_cache_dir_from_env(&env).ok_or_else(
+                    || {
+                        bad(utils::ui_text!(
+                            "Home directory is unavailable",
+                            "用户目录不可用"
+                        ))
+                    },
+                )?,
             })
         }
     }

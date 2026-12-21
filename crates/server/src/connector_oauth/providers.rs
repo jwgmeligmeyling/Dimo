@@ -21,17 +21,19 @@ pub(super) async fn handle_oauth_callback(
 }
 
 pub(super) fn render_callback_html(message: &str, ok: bool) -> String {
+    let locale = utils::ui_locale::UiLocale::current();
     let title = if ok {
-        "已连接 · Connected — Dimo"
+        locale.pick("Connected — Dimo", "已连接 — Dimo")
     } else {
-        "授权未完成 · Authorization Incomplete — Dimo"
+        locale.pick("Authorization incomplete — Dimo", "授权未完成 — Dimo")
     };
+    let html_lang = locale.pick("en", "zh-CN");
     let badge_bg = if ok { "#16a34a" } else { "#dc2626" };
     let badge_symbol = if ok { "✓" } else { "!" };
     let escaped = html_escape(message);
     format!(
         r#"<!doctype html>
-<html lang="zh-CN">
+<html lang="{html_lang}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />

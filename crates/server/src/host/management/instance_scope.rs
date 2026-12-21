@@ -439,7 +439,8 @@ pub(crate) async fn custom_auth_mode_set(
 
     if agent_id.as_str() == "codex" {
         if !agents::CODEX_AUTH_MODES.contains(&mode.as_str()) {
-            return Err(ApplicationError::bad_request(format!(
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "Unsupported authentication mode `{mode}`",
                 "不支持鉴权模式 `{mode}`"
             )));
         }
@@ -451,9 +452,10 @@ pub(crate) async fn custom_auth_mode_set(
                 .map_err(|error| ApplicationError::internal(error.to_string()))?
                 .bound_provider_id;
         if mode == "model_provider" && bound_id.is_none() {
-            return Err(ApplicationError::bad_request(
-                "请先在 Model Provider 区域绑定一个 Codex Provider",
-            ));
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "Bind a Codex provider in Model Providers first",
+                "请先在 Model Provider 区域绑定一个 Codex Provider"
+            )));
         }
         if mode != "model_provider" {
             release_provider_projection(&home, &store_path, &agent_id, &env).await?;
@@ -490,10 +492,15 @@ pub(crate) async fn custom_auth_mode_set(
         return with_account_label_env(view, &home, &refreshed_env).await;
     }
 
-    let policy = built_in_auth_mode_policy(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("此 Agent 没有独立鉴权模式"))?;
+    let policy = built_in_auth_mode_policy(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "This agent has no independent authentication mode",
+            "此 Agent 没有独立鉴权模式"
+        ))
+    })?;
     if !policy.modes.contains(&mode.as_str()) {
-        return Err(ApplicationError::bad_request(format!(
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Unsupported authentication mode `{mode}`",
             "不支持鉴权模式 `{mode}`"
         )));
     }
@@ -506,7 +513,10 @@ pub(crate) async fn custom_auth_mode_set(
             .bound_provider_id
             .is_none()
     {
-        return Err(ApplicationError::bad_request("请先绑定 Antigravity 供应商"));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Bind an Antigravity provider first",
+            "请先绑定 Antigravity 供应商"
+        )));
     }
     env.insert(policy.mode_env.to_string(), mode.clone());
     let credential_env = if agent_id.as_str() == "antigravity" {
@@ -542,9 +552,11 @@ pub(crate) async fn custom_auth_mode_set(
             .is_none_or(|value| value.trim().is_empty())
             && !has_native_key
         {
-            return Err(ApplicationError::bad_request(format!(
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "{} mode requires {}",
                 "{} 模式需要 {}",
-                mode, credential_env
+                mode,
+                credential_env
             )));
         }
     } else {
@@ -577,7 +589,10 @@ pub(crate) async fn scoped_actions(
 ) -> Result<AgentManagementActionsView, ApplicationError> {
     let catalog = BuiltInProfileCatalog::management();
     let profile = catalog.profile(&agent_id).ok_or_else(|| {
-        ApplicationError::not_found(format!("Agent `{agent_id}` 没有内置账号管理动作"))
+        ApplicationError::not_found(utils::ui_text!(
+            "Agent `{agent_id}` has no built-in account management actions",
+            "Agent `{agent_id}` 没有内置账号管理动作"
+        ))
     })?;
     let environment = scoped_environment(pool, scope, &agent_id).await?;
     let mut actions = Vec::with_capacity(profile.management_actions.len());
@@ -602,7 +617,8 @@ pub(crate) async fn scoped_actions(
             kind: management_action_kind(action.kind),
             available,
             unavailable_reason: (!available).then(|| {
-                format!(
+                utils::ui_text!(
+                    "{} was not found; reinstall or repair this agent",
                     "未找到 {}；请重新安装或修复此 Agent。",
                     management_program_names(action)
                 )
@@ -622,14 +638,20 @@ pub(crate) async fn custom_run_action(
 ) -> Result<AgentManagementActionReceipt, ApplicationError> {
     let catalog = BuiltInProfileCatalog::management();
     let profile = catalog.profile(&agent_id).ok_or_else(|| {
-        ApplicationError::not_found(format!("Agent `{agent_id}` 没有内置账号管理动作"))
+        ApplicationError::not_found(utils::ui_text!(
+            "Agent `{agent_id}` has no built-in account management actions",
+            "Agent `{agent_id}` 没有内置账号管理动作"
+        ))
     })?;
     let action = profile
         .management_actions
         .iter()
         .find(|action| action.id == action_id)
         .ok_or_else(|| {
-            ApplicationError::bad_request(format!("Agent `{agent_id}` 不支持动作 `{action_id}`"))
+            ApplicationError::bad_request(utils::ui_text!(
+                "Agent `{agent_id}` does not support action `{action_id}`",
+                "Agent `{agent_id}` 不支持动作 `{action_id}`"
+            ))
         })?;
     let scope = ManagementInstanceScope::Custom(record.clone());
     if action.kind == ProfileManagementActionKind::Login
@@ -648,16 +670,18 @@ pub(crate) async fn custom_run_action(
                 account_flow::take_account_flow_for_instance(&agent_id, Some(&record.instance_id));
                 let _ = tokio::fs::remove_file(&pending.result_path).await;
             } else {
-                return Err(ApplicationError::conflict(
-                    "登录正在进行，请先在浏览器中完成",
-                ));
+                return Err(ApplicationError::conflict(utils::ui_text!(
+                    "Sign-in is already in progress; complete it in the browser first",
+                    "登录正在进行，请先在浏览器中完成"
+                )));
             }
         }
         let environment = scoped_environment(pool, &scope, &agent_id).await?;
         let program = resolve_management_action_program(pool, &agent_id, action, &environment)
             .await
             .ok_or_else(|| {
-                ApplicationError::bad_request(format!(
+                ApplicationError::bad_request(utils::ui_text!(
+                    "{} was not found; reinstall or repair this agent",
                     "未找到 {}；请重新安装或修复此 Agent。",
                     management_program_names(action)
                 ))
@@ -700,7 +724,8 @@ pub(crate) async fn custom_run_action(
             agent_runtime,
             &agent_id,
             Some(&record.instance_id),
-            "Agent 账号已退出",
+            utils::ui_locale::UiLocale::current()
+                .pick("Agent account signed out", "Agent 账号已退出"),
             account_catalog_sync::ExplicitCatalogSyncAction::InvalidateOnly,
         )
         .await;

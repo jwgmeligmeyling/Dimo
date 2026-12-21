@@ -21,11 +21,18 @@ fn is_oauth_provider(provider_id: &str) -> bool {
 }
 
 pub fn normalize_models_dev(raw: &str) -> Result<Vec<OpenCodeCatalogProviderView>, String> {
-    let root: serde_json::Value =
-        serde_json::from_str(raw).map_err(|error| format!("解析 models.dev 失败：{error}"))?;
-    let object = root
-        .as_object()
-        .ok_or_else(|| "models.dev 顶层不是 JSON 对象".to_string())?;
+    let root: serde_json::Value = serde_json::from_str(raw).map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse models.dev: {error}",
+            "解析 models.dev 失败：{error}"
+        )
+    })?;
+    let object = root.as_object().ok_or_else(|| {
+        utils::ui_text!(
+            "models.dev response is not a JSON object at the top level",
+            "models.dev 顶层不是 JSON 对象"
+        )
+    })?;
 
     let mut providers = Vec::with_capacity(object.len());
     for (key, raw_provider) in object {
@@ -195,30 +202,53 @@ async fn fetch_live() -> Result<Vec<OpenCodeCatalogProviderView>, String> {
         .timeout(Duration::from_secs(12))
         .send()
         .await
-        .map_err(|error| format!("读取 models.dev 失败：{error}"))?;
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to read models.dev: {error}",
+                "读取 models.dev 失败：{error}"
+            )
+        })?;
     if !response.status().is_success() {
         let status = response.status();
         crate::http_client::drain_response_body(response).await;
-        return Err(format!("models.dev 返回 HTTP {status}"));
+        return Err(utils::ui_text!(
+            "models.dev returned HTTP {status}",
+            "models.dev 返回 HTTP {status}"
+        ));
     }
     if response
         .content_length()
         .is_some_and(|length| length > MAX_MODELS_DEV_BYTES as u64)
     {
         crate::http_client::drain_response_body(response).await;
-        return Err("models.dev 响应超过 8 MiB 安全上限".to_string());
+        return Err(utils::ui_text!(
+            "models.dev response exceeds the 8 MiB safety limit",
+            "models.dev 响应超过 8 MiB 安全上限"
+        ));
     }
     let mut stream = response.bytes_stream();
     let mut body = Vec::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("读取 models.dev 响应失败：{error}"))?;
+        let chunk = chunk.map_err(|error| {
+            utils::ui_text!(
+                "Failed to read models.dev response: {error}",
+                "读取 models.dev 响应失败：{error}"
+            )
+        })?;
         if body.len().saturating_add(chunk.len()) > MAX_MODELS_DEV_BYTES {
-            return Err("models.dev 响应超过 8 MiB 安全上限".to_string());
+            return Err(utils::ui_text!(
+                "models.dev response exceeds the 8 MiB safety limit",
+                "models.dev 响应超过 8 MiB 安全上限"
+            ));
         }
         body.extend_from_slice(&chunk);
     }
-    let text = std::str::from_utf8(&body)
-        .map_err(|error| format!("models.dev 响应不是 UTF-8：{error}"))?;
+    let text = std::str::from_utf8(&body).map_err(|error| {
+        utils::ui_text!(
+            "models.dev response is not UTF-8: {error}",
+            "models.dev 响应不是 UTF-8：{error}"
+        )
+    })?;
     normalize_models_dev(text)
 }
 

@@ -345,15 +345,15 @@ fn update_blocked_message(dir: &Path) -> String {
         .iter()
         .any(|explicit| utils::assets::same_data_dir(explicit, dir))
     {
-        return format!(
-            "更新已取消：当前数据目录在应用安装包内部（{}），继续更新会删掉它。请先把数据目录改到安装包外面，重新打开并确认会话还在，然后再更新。\nUpdate cancelled: the configured data directory is inside the app bundle ({}). Move it outside the bundle, open Dimo once and confirm your sessions are there, then update again.",
-            dir.display(),
+        return utils::ui_text!(
+            "Update cancelled: the configured data directory is inside the app bundle ({}). Continuing would delete it. Move it outside the bundle, open Dimo once and confirm your sessions are there, then update again.",
+            "更新已取消：当前数据目录在应用安装包内部（{}），继续更新会删掉它。请先把数据目录改到安装包外面，重新打开并确认会话还在，然后再更新。",
             dir.display()
         );
     }
-    format!(
-        "更新已取消：会话数据仍在应用安装目录里（{}），继续更新会把这份数据删掉。请完全退出 Dimo，重新打开并确认会话还在，然后再更新。\nUpdate cancelled: session data is still inside the app bundle ({}). Continuing would delete it. Quit Dimo completely, open it once and confirm your sessions are there, then update again.",
-        dir.display(),
+    utils::ui_text!(
+        "Update cancelled: session data is still inside the app bundle ({}). Continuing would delete it. Quit Dimo completely, open it once and confirm your sessions are there, then update again.",
+        "更新已取消：会话数据仍在应用安装目录里（{}），继续更新会把这份数据删掉。请完全退出 Dimo，重新打开并确认会话还在，然后再更新。",
         dir.display()
     )
 }

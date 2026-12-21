@@ -131,19 +131,30 @@ fn package_kind(source: &str) -> &'static str {
 async fn run_pi(pool: &db::DbPool, args: &[&str]) -> Result<(), String> {
     let env = pi_configuration::read_pi_env(pool).await?;
     let program = resolve_pi(&env).ok_or_else(|| {
-        "未找到 pi；安装 Pi 或在 Pi Runtime 中指定可执行文件后才能管理插件".to_string()
+        utils::ui_text!(
+            "pi was not found; install Pi or specify an executable in Pi Runtime to manage plugins",
+            "未找到 pi；安装 Pi 或在 Pi Runtime 中指定可执行文件后才能管理插件"
+        )
     })?;
     let mut command = utils::process::new_hidden_tokio_command(&program, args.iter().copied());
     command.kill_on_drop(true);
     let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
         .await
-        .map_err(|_| "pi 插件操作超时并已终止".to_string())?
-        .map_err(|error| format!("启动 pi 失败：{error}"))?;
+        .map_err(|_| {
+            utils::ui_text!(
+                "Pi plugin operation timed out and was terminated",
+                "pi 插件操作超时并已终止"
+            )
+        })?
+        .map_err(|error| utils::ui_text!("Failed to start pi: {error}", "启动 pi 失败：{error}"))?;
     if output.status.success() {
         return Ok(());
     }
-    Err(utils::process::command_output_detail(&output)
-        .unwrap_or_else(|| format!("pi 退出码为 {}", output.status)))
+    Err(
+        utils::process::command_output_detail(&output).unwrap_or_else(|| {
+            utils::ui_text!("pi exited with status {}", "pi 退出码为 {}", output.status)
+        }),
+    )
 }
 
 fn resolve_pi(environment: &HashMap<String, String>) -> Option<std::path::PathBuf> {
@@ -159,16 +170,22 @@ fn resolve_pi(environment: &HashMap<String, String>) -> Option<std::path::PathBu
 fn validate_install_spec(spec: &str) -> Result<String, String> {
     let spec = spec.trim();
     if spec.is_empty() {
-        return Err("插件来源不能为空".to_string());
+        return Err(utils::ui_text!(
+            "Plugin source cannot be empty",
+            "插件来源不能为空"
+        ));
     }
     if spec
         .chars()
         .any(|ch| ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '`' | '$' | '\n' | '\r'))
     {
-        return Err("插件来源包含非法字符".to_string());
+        return Err(utils::ui_text!(
+            "Plugin source contains invalid characters",
+            "插件来源包含非法字符"
+        ));
     }
     if spec.contains("..") {
-        return Err("插件来源无效".to_string());
+        return Err(utils::ui_text!("Invalid plugin source", "插件来源无效"));
     }
     Ok(spec.to_string())
 }

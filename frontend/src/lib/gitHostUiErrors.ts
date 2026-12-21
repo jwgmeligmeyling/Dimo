@@ -55,14 +55,18 @@ export function getGitHostErrorPresentation(
   const lowered = message.toLowerCase();
 
   if (isGitHubCliSetupError(message)) {
+    const isChinese = i18n.language?.toLowerCase().startsWith('zh');
     return {
       title: i18n.t('app:gitHostErrors.ghSetupRequired.title', {
         subject,
-        defaultValue: `暂无法加载 ${subject}：需要安装并登录 GitHub CLI (gh)`,
+        defaultValue: isChinese
+          ? `暂无法加载 ${subject}：需要安装并登录 GitHub CLI (gh)`
+          : `Cannot load ${subject}: install and sign in to GitHub CLI (gh)`,
       }),
       hint: i18n.t('app:gitHostErrors.ghSetupRequired.hint', {
-        defaultValue:
-          '请检查或安装 GitHub CLI (gh)，并完成 GitHub 账号登录后即可查看。',
+        defaultValue: isChinese
+          ? '请检查或安装 GitHub CLI (gh)，并完成 GitHub 账号登录后即可查看。'
+          : 'Check or install GitHub CLI (gh), then sign in to your GitHub account and try again.',
       }),
       requiresGhSetup: true,
     };

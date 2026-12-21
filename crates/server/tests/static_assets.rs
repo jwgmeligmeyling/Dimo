@@ -68,7 +68,13 @@ async fn missing_static_root_serves_a_host_listen_page() {
         .expect("body");
     let text = String::from_utf8(body.to_vec()).expect("html");
     assert!(text.contains("Dimo Host"));
-    assert!(text.contains("配对邀请"));
+    assert!(text.contains(r#"lang="en""#));
+    assert!(text.contains("Present a pairing invitation from the local console"));
+    assert!(
+        !text
+            .chars()
+            .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+    );
 }
 
 #[tokio::test]

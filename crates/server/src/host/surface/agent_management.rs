@@ -234,9 +234,10 @@ impl ServerApplicationDomains {
                 if agent_id.as_str() == "kiro"
                     && error.to_string().contains("does not support platform")
                 {
-                    return Err(ApplicationError::bad_request(
-                        "Kiro CLI 在当前系统通过官方安装器分发（https://kiro.dev/docs/getting-started/installation/），请先安装 kiro-cli 后点击立即检查。",
-                    ));
+                    return Err(ApplicationError::bad_request(utils::ui_text!(
+                        "Kiro CLI is distributed through the official installer on this system (https://kiro.dev/docs/getting-started/installation/). Install kiro-cli, then click Check now.",
+                        "Kiro CLI 在当前系统通过官方安装器分发（https://kiro.dev/docs/getting-started/installation/），请先安装 kiro-cli 后点击立即检查。"
+                    )));
                 }
                 return Err(ApplicationError::bad_request(error.to_string()));
             }
@@ -270,7 +271,10 @@ impl ServerApplicationDomains {
             .await
             .map_err(|error| {
                 if error.to_string().contains("UNIQUE constraint failed") {
-                    ApplicationError::conflict("Agent 已有正在执行的管理操作")
+                    ApplicationError::conflict(utils::ui_text!(
+                        "This agent already has a management operation in progress",
+                        "Agent 已有正在执行的管理操作"
+                    ))
                 } else {
                     internal_error(error)
                 }
@@ -355,7 +359,7 @@ impl ServerApplicationDomains {
                             kind,
                             AgentOperationStatus::Succeeded,
                             Some(100),
-                            Some("ACP 安装完成".to_string()),
+                            Some(utils::ui_text!("ACP installation complete", "ACP 安装完成")),
                         );
                     }
                     Err(error) => {
@@ -415,7 +419,10 @@ impl ServerApplicationDomains {
             .await
             .map_err(internal_error)?;
         if active_operation.is_some() {
-            return Err(ApplicationError::conflict("Agent 已有正在执行的管理操作"));
+            return Err(ApplicationError::conflict(utils::ui_text!(
+                "This agent already has a management operation in progress",
+                "Agent 已有正在执行的管理操作"
+            )));
         }
 
         // Only remove ACP adapter executables/shims; never delete the user's
@@ -486,17 +493,26 @@ impl ServerApplicationDomains {
             .map_err(internal_error)?
             .ok_or_else(|| ApplicationError::not_found(format!("agent {}", args.agent_id)))?;
         if installation.active_operation.is_some() {
-            return Err(ApplicationError::conflict("Agent 已有正在执行的管理操作"));
+            return Err(ApplicationError::conflict(utils::ui_text!(
+                "This agent already has a management operation in progress",
+                "Agent 已有正在执行的管理操作"
+            )));
         }
         if installation.rollback_lock_id.is_none() {
-            return Err(ApplicationError::bad_request("Agent 没有可回滚的上一版本"));
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "This agent has no previous version to roll back to",
+                "Agent 没有可回滚的上一版本"
+            )));
         }
         let changed = store
             .swap_installation_rollback_lock(args.agent_id.as_str())
             .await
             .map_err(internal_error)?;
         if changed == 0 {
-            return Err(ApplicationError::conflict("回滚未能应用到安装记录"));
+            return Err(ApplicationError::conflict(utils::ui_text!(
+                "Rollback could not be applied to the installation record",
+                "回滚未能应用到安装记录"
+            )));
         }
         self.events.emit(
             "agent-management-snapshot-invalidated",
@@ -577,7 +593,10 @@ impl ServerApplicationDomains {
         self.after_agent_native_model_change(
             &agent_id,
             instance_id.as_deref(),
-            "Agent 环境变量已更改",
+            utils::ui_locale::UiLocale::current().pick(
+                "Agent environment variables changed",
+                "Agent 环境变量已更改",
+            ),
         )
         .await;
         Ok(view)
@@ -602,7 +621,8 @@ impl ServerApplicationDomains {
         self.after_agent_native_model_change(
             &preview.agent_id,
             instance_id.as_deref(),
-            "Agent 鉴权模式已更改",
+            utils::ui_locale::UiLocale::current()
+                .pick("Agent authentication mode changed", "Agent 鉴权模式已更改"),
         )
         .await;
         Ok(view)
@@ -620,8 +640,13 @@ impl ServerApplicationDomains {
         let store = self.surface_host_store();
         let _ =
             crate::host::management::persist_observed_authentication(store.pool(), &agent_id).await;
-        self.after_agent_native_model_change(&agent_id, None, "OpenCode Provider 已更改")
-            .await;
+        self.after_agent_native_model_change(
+            &agent_id,
+            None,
+            utils::ui_locale::UiLocale::current()
+                .pick("OpenCode provider changed", "OpenCode Provider 已更改"),
+        )
+        .await;
         Ok(view)
     }
 }

@@ -228,7 +228,8 @@ impl ServerApplicationDomains {
                     self.after_agent_native_model_change(
                         &agent_id,
                         instance_id.as_deref(),
-                        "Agent 原生配置已更改",
+                        utils::ui_locale::UiLocale::current()
+                            .pick("Agent native configuration changed", "Agent 原生配置已更改"),
                     )
                     .await;
                 }
@@ -245,7 +246,8 @@ impl ServerApplicationDomains {
                     self.after_agent_native_model_change(
                         &agent_id,
                         instance_id.as_deref(),
-                        "Agent 配置文件已更改",
+                        utils::ui_locale::UiLocale::current()
+                            .pick("Agent configuration file changed", "Agent 配置文件已更改"),
                     )
                     .await;
                 }
@@ -260,7 +262,8 @@ impl ServerApplicationDomains {
                 self.agent_model_provider_mutated(
                     super::native_commands::dispatch_model_provider_save(store.pool(), args)
                         .await?,
-                    "Model Provider 已更改",
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Model provider changed", "Model Provider 已更改"),
                 )
                 .await
             }
@@ -268,7 +271,8 @@ impl ServerApplicationDomains {
                 self.agent_model_provider_mutated(
                     super::native_commands::dispatch_model_provider_delete(store.pool(), args)
                         .await?,
-                    "Model Provider 已删除",
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Model provider deleted", "Model Provider 已删除"),
                 )
                 .await
             }
@@ -276,7 +280,10 @@ impl ServerApplicationDomains {
                 self.agent_model_provider_mutated(
                     super::native_commands::dispatch_model_provider_bind(store.pool(), args)
                         .await?,
-                    "Model Provider 绑定已更改",
+                    utils::ui_locale::UiLocale::current().pick(
+                        "Model provider binding changed",
+                        "Model Provider 绑定已更改",
+                    ),
                 )
                 .await
             }
@@ -323,7 +330,8 @@ impl ServerApplicationDomains {
                 self.agent_model_provider_mutated(
                     super::native_commands::dispatch_model_provider_import(store.pool(), args)
                         .await?,
-                    "Model Provider 已导入",
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Model providers imported", "Model Provider 已导入"),
                 )
                 .await
             }
@@ -334,8 +342,13 @@ impl ServerApplicationDomains {
                 let view = super::native_commands::dispatch_codex_catalog_apply(store.pool(), args)
                     .await?;
                 let agent_id = AgentId::parse("codex").map_err(internal_error)?;
-                self.after_agent_native_model_change(&agent_id, None, "Codex 模型清单已更改")
-                    .await;
+                self.after_agent_native_model_change(
+                    &agent_id,
+                    None,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Codex model list changed", "Codex 模型清单已更改"),
+                )
+                .await;
                 Ok(view)
             }
             DomainCommand::CodexRequestDeviceCode => {
@@ -352,7 +365,8 @@ impl ServerApplicationDomains {
                     self.after_agent_native_model_change(
                         &agent_id,
                         instance_id.as_deref(),
-                        "Agent 账号已变更",
+                        utils::ui_locale::UiLocale::current()
+                            .pick("Agent account changed", "Agent 账号已变更"),
                     )
                     .await;
                 }
@@ -456,8 +470,13 @@ impl ServerApplicationDomains {
                 let view =
                     super::native_commands::dispatch_dsh_provider_save(store.pool(), args).await?;
                 let agent_id = AgentId::parse("deepseek_harness").map_err(internal_error)?;
-                self.after_agent_native_model_change(&agent_id, None, "DeepSeek Provider 已更改")
-                    .await;
+                self.after_agent_native_model_change(
+                    &agent_id,
+                    None,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("DeepSeek provider changed", "DeepSeek Provider 已更改"),
+                )
+                .await;
                 Ok(view)
             }
             DomainCommand::DshProviderDelete => {
@@ -465,8 +484,13 @@ impl ServerApplicationDomains {
                     super::native_commands::dispatch_dsh_provider_delete(store.pool(), args)
                         .await?;
                 let agent_id = AgentId::parse("deepseek_harness").map_err(internal_error)?;
-                self.after_agent_native_model_change(&agent_id, None, "DeepSeek Provider 已删除")
-                    .await;
+                self.after_agent_native_model_change(
+                    &agent_id,
+                    None,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("DeepSeek provider deleted", "DeepSeek Provider 已删除"),
+                )
+                .await;
                 Ok(view)
             }
             DomainCommand::DshProviderDiscoverModels => {
@@ -529,16 +553,26 @@ impl ServerApplicationDomains {
                     super::native_commands::dispatch_pi_credentials_save(store.pool(), args)
                         .await?;
                 let agent_id = AgentId::parse("pi").map_err(internal_error)?;
-                self.after_agent_native_model_change(&agent_id, None, "Pi 凭据已更改")
-                    .await;
+                self.after_agent_native_model_change(
+                    &agent_id,
+                    None,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Pi credentials changed", "Pi 凭据已更改"),
+                )
+                .await;
                 Ok(view)
             }
             DomainCommand::PiRuntimeSave => {
                 let view =
                     super::native_commands::dispatch_pi_runtime_save(store.pool(), args).await?;
                 let agent_id = AgentId::parse("pi").map_err(internal_error)?;
-                self.after_agent_native_model_change(&agent_id, None, "Pi 运行时配置已更改")
-                    .await;
+                self.after_agent_native_model_change(
+                    &agent_id,
+                    None,
+                    utils::ui_locale::UiLocale::current()
+                        .pick("Pi runtime configuration changed", "Pi 运行时配置已更改"),
+                )
+                .await;
                 Ok(view)
             }
             DomainCommand::PiCommandValidate => {

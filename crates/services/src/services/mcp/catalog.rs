@@ -68,6 +68,30 @@ struct SnapshotCatalogEntry {
     api_key_field: Option<SnapshotApiKeyField>,
 }
 
+// Keep the snapshot in its original language so existing search terms still work.
+impl SnapshotCatalogEntry {
+    fn display_name(&self, locale: utils::ui_locale::UiLocale) -> &str {
+        match self.name.as_str() {
+            "出海匠" => locale.pick("Chuhaijiang", &self.name),
+            name => name,
+        }
+    }
+
+    fn display_description(&self, locale: utils::ui_locale::UiLocale) -> &str {
+        let english = match self.id.as_str() {
+            "github" => "Issues, pull requests, and code",
+            "kuaidi100" => {
+                "Kuaidi100 authorization key sent as the key query parameter. Find it under Authorization Parameters in the Kuaidi100 API console at https://api.kuaidi100.com/manager/v2/query/overview."
+            }
+            "sf_express" => {
+                "The partnerID of your SF Express Open Platform application. Create an app and complete identity verification at https://open.sf-express.com."
+            }
+            _ => self.description.as_str(),
+        };
+        locale.pick(english, &self.description)
+    }
+}
+
 static SNAPSHOT_ENTRIES: LazyLock<Vec<SnapshotCatalogEntry>> = LazyLock::new(|| {
     let raw = include_str!("connector_catalog_snapshot.json");
     serde_json::from_str::<Vec<SnapshotCatalogEntry>>(raw)
@@ -224,11 +248,12 @@ fn entry_to_marketplace_item(
         Some("available".to_string())
     };
 
+    let locale = utils::ui_locale::UiLocale::current();
     McpMarketplaceItem {
         provider_id: entry.provider_id.clone(),
         server_id: entry.server_id.clone(),
-        name: entry.name.clone(),
-        description: entry.description.clone(),
+        name: entry.display_name(locale).to_owned(),
+        description: entry.display_description(locale).to_owned(),
         homepage: entry.homepage.clone(),
         remote: entry.remote,
         verified: entry.verified,
@@ -283,7 +308,11 @@ pub fn search_builtin_catalog(
                 || entry.server_id.to_ascii_lowercase().contains(&q)
                 || entry.id.to_ascii_lowercase().contains(&q)
                 || entry.description.to_ascii_lowercase().contains(&q)
-                || entry.category.to_ascii_lowercase().contains(&q);
+                || entry.category.to_ascii_lowercase().contains(&q)
+                || entry
+                    .display_description(utils::ui_locale::UiLocale::En)
+                    .to_ascii_lowercase()
+                    .contains(&q);
             if !matches {
                 continue;
             }
@@ -385,7 +414,11 @@ fn build_snapshot_install_options(
         id: format!("catalog:{}:{protocol}", entry.id),
         protocol: protocol.clone(),
         label: format!("{protocol} (default)"),
-        description: Some(entry.description.clone()),
+        description: Some(
+            entry
+                .display_description(utils::ui_locale::UiLocale::current())
+                .to_owned(),
+        ),
         spec,
         parameters,
     }])
@@ -520,6 +553,36 @@ pub fn resolve_snapshot_install_spec(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_copy_is_localized_without_changing_the_cached_source() {
+        use utils::ui_locale::UiLocale;
+        for entry in SNAPSHOT_ENTRIES.iter() {
+            assert_eq!(entry.display_name(UiLocale::ZhCn), entry.name);
+            assert_eq!(entry.display_description(UiLocale::ZhCn), entry.description);
+            for text in [
+                entry.display_name(UiLocale::En),
+                entry.display_description(UiLocale::En),
+            ] {
+                assert!(
+                    !text
+                        .chars()
+                        .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)),
+                    "{}",
+                    entry.id
+                );
+            }
+        }
+        let github = find_snapshot_entry("github").unwrap();
+        assert_eq!(
+            github.display_description(UiLocale::ZhCn),
+            "议题、拉取请求和代码"
+        );
+        assert_eq!(
+            github.display_description(UiLocale::En),
+            "Issues, pull requests, and code"
+        );
+    }
 
     #[test]
     fn connector_with_required_api_key_includes_account_alias_and_injects_both() {

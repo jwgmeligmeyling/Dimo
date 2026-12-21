@@ -67,9 +67,12 @@ pub fn client_for_url(url: &url::Url, timeout: Duration) -> Result<reqwest::Clie
     if local {
         builder = builder.no_proxy();
     }
-    let client = builder
-        .build()
-        .map_err(|error| format!("初始化 HTTP 客户端失败：{error}"))?;
+    let client = builder.build().map_err(|error| {
+        utils::ui_text!(
+            "Failed to initialize HTTP client: {error}",
+            "初始化 HTTP 客户端失败：{error}"
+        )
+    })?;
     if let Ok(mut guard) = CACHE.lock() {
         if guard.len() >= MAX_CACHED_CLIENTS {
             guard.clear();

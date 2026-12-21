@@ -24,6 +24,11 @@ use crate::{
     },
 };
 
+fn unsupported_provider_error(message: &str) -> bool {
+    message.contains("不支持可复用 Model Provider")
+        || message.contains("does not support reusable model providers")
+}
+
 /// Restores the Agent's own configuration from the projection backup taken when
 /// the Provider was bound, then drops the binding.
 pub(super) async fn release_provider_projection(
@@ -38,7 +43,7 @@ pub(super) async fn release_provider_projection(
             .await
         {
             Ok(view) => view,
-            Err(error) if error.contains("不支持可复用 Model Provider") => return Ok(()),
+            Err(error) if unsupported_provider_error(&error.message) => return Ok(()),
             Err(error) => return Err(ApplicationError::internal(error.to_string())),
         };
     if providers.bound_provider_id.is_none() {
@@ -62,7 +67,7 @@ pub(super) async fn project_auth_mode_view_at(
             .await
         {
             Ok(view) => view,
-            Err(error) if error.contains("不支持可复用 Model Provider") => {
+            Err(error) if unsupported_provider_error(&error.message) => {
                 api_types::AgentModelProvidersView {
                     agent_id: agent_id.clone(),
                     providers: Vec::new(),
@@ -82,8 +87,12 @@ pub(super) async fn project_auth_mode_view_at(
     if matches!(agent_id.as_str(), "opencode" | "mimo_code") {
         return read_opencode_auth_mode(home, env, agent_id, bound, &providers).await;
     }
-    let policy = built_in_auth_mode_policy(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("此 Agent 没有独立鉴权模式"))?;
+    let policy = built_in_auth_mode_policy(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "This agent has no independent authentication mode",
+            "此 Agent 没有独立鉴权模式"
+        ))
+    })?;
     let snapshot = read_native_auth_snapshot(home, env, &agent_id).await;
     let cli_mode = if !bound
         && agent_id.as_str() == "antigravity"
@@ -267,8 +276,12 @@ async fn read_dsh_auth_mode(
     env: &HashMap<String, String>,
 ) -> Result<AgentAuthModeView, ApplicationError> {
     let agent_id = AgentId::parse("deepseek_harness").map_err(internal_error)?;
-    let policy = built_in_auth_mode_policy(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("此 Agent 没有独立鉴权模式"))?;
+    let policy = built_in_auth_mode_policy(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "This agent has no independent authentication mode",
+            "此 Agent 没有独立鉴权模式"
+        ))
+    })?;
     let paths = dsh_configuration::resolve_paths(home, env);
     let snapshot = read_native_auth_snapshot(home, env, &agent_id).await;
     let mode =
@@ -302,8 +315,12 @@ async fn read_opencode_auth_mode(
     bound: bool,
     providers: &api_types::AgentModelProvidersView,
 ) -> Result<AgentAuthModeView, ApplicationError> {
-    let policy = built_in_auth_mode_policy(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("此 Agent 没有独立鉴权模式"))?;
+    let policy = built_in_auth_mode_policy(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "This agent has no independent authentication mode",
+            "此 Agent 没有独立鉴权模式"
+        ))
+    })?;
     let (auth_path, config_path) = if agent_id.as_str() == "mimo_code" {
         agents::metadata::mimo_document_paths(home, env)
     } else {
@@ -656,14 +673,70 @@ fn auth_mode_translation_keys(agent_id: &AgentId, mode: &str) -> (&'static str, 
     }
 }
 
-pub(super) fn preflight_auth_item(
-    ready: bool,
-    detail: String,
-    version: &str,
-) -> AgentPreflightItemView {
+pub(super) async fn auth_mode_preflight_item(
+    _pool: &db::DbPool,
+    agent_id: &AgentId,
+    env: &HashMap<String, String>,
+    authentication: AgentAuthenticationStatus,
+) -> Result<Option<AgentPreflightItemView>, ApplicationError> {
+    if built_in_auth_mode_policy(agent_id).is_none() && agent_id.as_str() != "codex" {
+        return Ok(None);
+    }
+    let view = match project_auth_mode_view(agent_id.clone(), env).await {
+        Ok(view) => view,
+        Err(_) => {
+            return Ok(Some(preflight_auth_item(
+                false,
+                utils::ui_text!(
+                    "Could not read the authentication mode.",
+                    "无法读取鉴权模式。"
+                ),
+                "unknown",
+            )));
+        }
+    };
+    let headless_token_present = view
+        .headless_account_env
+        .as_deref()
+        .and_then(|key| env.get(key))
+        .is_some_and(|value| !value.trim().is_empty());
+    let catalog = agents::BuiltInProfileCatalog::management();
+    let profile = catalog.profile(agent_id);
+    let auth_required = profile.is_some_and(|profile| profile.authentication_required_by_default);
+    let account_evidence_untracked =
+        profile.is_some_and(|profile| profile.account_evidence.is_none());
+    let ready = match auth_mode_kind(agent_id, &view.mode) {
+        api_types::AgentAuthModeKind::OfficialApi | api_types::AgentAuthModeKind::Provider => {
+            view.credential_present
+        }
+        api_types::AgentAuthModeKind::Subscription => {
+            matches!(authentication, AgentAuthenticationStatus::Account)
+                || headless_token_present
+                || (agent_id.as_str() == "opencode" && view.credential_present)
+                || (!auth_required
+                    && (matches!(authentication, AgentAuthenticationStatus::NotRequired)
+                        || account_evidence_untracked))
+        }
+    };
+    Ok(Some(preflight_auth_item(
+        ready,
+        if ready {
+            String::new()
+        } else {
+            utils::ui_text!(
+                "Current authentication mode `{}` is not ready.",
+                "当前鉴权模式 `{}` 尚未就绪。",
+                view.mode
+            )
+        },
+        &view.mode,
+    )))
+}
+
+fn preflight_auth_item(ready: bool, detail: String, version: &str) -> AgentPreflightItemView {
     AgentPreflightItemView {
         id: "authentication".to_string(),
-        label: "鉴权".to_string(),
+        label: utils::ui_text!("Authentication", "鉴权"),
         status: if ready { "pass" } else { "fail" }.to_string(),
         detail,
         version: Some(version.to_string()),
@@ -745,6 +818,21 @@ mod tests {
     use api_types::AgentAuthModeKind;
 
     use super::*;
+
+    #[test]
+    fn unsupported_provider_errors_cover_both_languages_and_legacy_ids() {
+        for message in [
+            "此 Agent 不支持可复用 Model Provider",
+            "旧标识不支持可复用 Model Provider，请使用 antigravity 管理供应商",
+            "This agent does not support reusable model providers",
+            "This legacy ID does not support reusable model providers. Use antigravity to manage providers",
+        ] {
+            assert!(super::unsupported_provider_error(message));
+        }
+        assert!(!super::unsupported_provider_error(
+            "Invalid model provider store"
+        ));
+    }
 
     #[test]
     fn auth_mode_options_cover_policy_modes() {

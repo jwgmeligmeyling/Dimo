@@ -100,14 +100,20 @@ pub(super) fn environment_revision(environment: &HashMap<String, String>) -> Str
 
 pub(super) fn validate_agent_environment_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > MAX_AGENT_ENVIRONMENT_NAME_BYTES {
-        return Err("环境变量名称长度必须为 1 到 128 字节".to_string());
+        return Err(utils::ui_text!(
+            "Environment variable name must be 1 to 128 bytes long",
+            "环境变量名称长度必须为 1 到 128 字节"
+        ));
     }
     let mut bytes = name.bytes();
     let first = bytes.next().expect("non-empty environment name");
     if !(first == b'_' || first.is_ascii_alphabetic())
         || !bytes.all(|byte| byte == b'_' || byte.is_ascii_alphanumeric())
     {
-        return Err(format!("环境变量名称 `{name}` 不合法"));
+        return Err(utils::ui_text!(
+            "Invalid environment variable name `{name}`",
+            "环境变量名称 `{name}` 不合法"
+        ));
     }
     Ok(())
 }
@@ -158,9 +164,11 @@ pub(super) async fn probe_profile_dependencies(
             detail: if healthy {
                 String::new()
             } else {
-                format!(
+                utils::ui_text!(
+                    "Dependency `{}` is not satisfied ({})",
                     "未满足依赖 `{}` ({})",
-                    dependency.executable, dependency.requirement
+                    dependency.executable,
+                    dependency.requirement
                 )
             },
             version,
@@ -846,7 +854,8 @@ where
             .collect::<Vec<_>>();
         return match apply_native_file_mutations(&rollback).await {
             Ok(()) => Err(internal_error(operation_error)),
-            Err(rollback_error) => Err(internal_error(format!(
+            Err(rollback_error) => Err(internal_error(utils::ui_text!(
+                "{operation_error}; failed to restore the original configuration: {rollback_error}",
                 "{operation_error}；恢复原配置失败：{rollback_error}"
             ))),
         };

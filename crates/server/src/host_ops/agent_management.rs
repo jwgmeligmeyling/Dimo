@@ -113,7 +113,7 @@ impl ServerApplicationDomains {
                 Some(&self.conversations.agent_runtime),
                 &agent_id,
                 None,
-                "Agent 已启用",
+                utils::ui_locale::UiLocale::current().pick("Agent enabled", "Agent 已启用"),
                 crate::host::management::ExplicitCatalogSyncAction::RefreshIfMissingAndReady,
             )
             .await;

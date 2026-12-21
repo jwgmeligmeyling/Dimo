@@ -15,17 +15,17 @@ use agents::{
     AgentId, AgentUpdateCheckInput, BuiltInProfileCatalog, NativeConfigProvider, NativeFileSystem,
     NpmRegistryHttpFetcher, ObservedUserComponent, ProfileComponent, ProfileManagementActionKind,
     RegistryCacheFreshness, TokioNativeFileSystem, apply_built_in_auth_mode_policy,
-    apply_codex_auth_mode, apply_component_versions, auth_mode_kind,
-    authentication_from_account_command, built_in_auth_mode_policy, compose_agent_update_check,
-    headless_account_env, official_account_present, plan_runtime_acp_compatibility_warning,
+    apply_codex_auth_mode, apply_component_versions, authentication_from_account_command,
+    built_in_auth_mode_policy, compose_agent_update_check, headless_account_env,
+    official_account_present, plan_runtime_acp_compatibility_warning,
     resolve_observed_authentication,
 };
 use api_types::{
-    AgentAccountFlowStatus, AgentAccountFlowView, AgentAuthModeKind, AgentAuthModeView,
-    AgentAuthenticationStatus, AgentDiagnosticView, AgentDiscoveryProgressView,
-    AgentEnvironmentDiagnosticsView, AgentEnvironmentPatchRequest, AgentLifecycleState,
-    AgentManagementActionReceipt, AgentManagementActionView, AgentManagementActionsView,
-    AgentPreflightItemView, AgentPreflightView, AgentUpdateCheckView,
+    AgentAccountFlowStatus, AgentAccountFlowView, AgentAuthModeView, AgentAuthenticationStatus,
+    AgentDiagnosticView, AgentDiscoveryProgressView, AgentEnvironmentDiagnosticsView,
+    AgentEnvironmentPatchRequest, AgentLifecycleState, AgentManagementActionReceipt,
+    AgentManagementActionView, AgentManagementActionsView, AgentPreflightItemView,
+    AgentPreflightView, AgentUpdateCheckView,
 };
 use application::ApplicationError;
 use chrono::Utc;
@@ -46,7 +46,7 @@ pub(crate) use self::{
 };
 use self::{
     auth_projection::{
-        bound_provider_has_credentials, bound_provider_id_for_env, preflight_auth_item,
+        auth_mode_preflight_item, bound_provider_has_credentials, bound_provider_id_for_env,
         project_auth_mode_view, read_json_object_or_empty, release_provider_projection,
         resolve_agent_home, with_account_label,
     },
@@ -58,8 +58,8 @@ use self::{
         resolve_management_program_from_components,
     },
     native_preflight::{
-        LEGACY_SHIM_REPAIR_DETAIL, PrimaryRuntimePreflightInput,
-        build_primary_runtime_preflight_item, is_native_engine_profile,
+        PrimaryRuntimePreflightInput, build_primary_runtime_preflight_item,
+        is_native_engine_profile, legacy_shim_repair_detail, resolve_required_agent_runtime,
     },
 };
 use super::{account_flow, native::provider_store_path};
@@ -372,7 +372,12 @@ pub async fn preflight(
         .map_err(internal_error)?
         .into_iter()
         .find(|view| view.agent_id == agent_id)
-        .ok_or_else(|| ApplicationError::not_found("Agent 尚未添加"))?;
+        .ok_or_else(|| {
+            ApplicationError::not_found(utils::ui_text!(
+                "Agent has not been added",
+                "Agent 尚未添加"
+            ))
+        })?;
 
     let components = installed_components(pool, &agent_id).await?;
     let acp = components
@@ -421,9 +426,12 @@ pub async fn preflight(
                 acp_ok = true;
                 discovered_acp_path = Some(path);
             } else if legacy_shim_locked {
-                acp_error = Some(LEGACY_SHIM_REPAIR_DETAIL.to_string());
+                acp_error = Some(
+                    legacy_shim_repair_detail(utils::ui_locale::UiLocale::current()).to_string(),
+                );
             } else if let Some(failure) = discovery.failed_candidate {
-                acp_error = Some(format!(
+                acp_error = Some(utils::ui_text!(
+                    "External candidate executable could not run: {} ({})",
                     "外部候选可执行文件无法运行：{} ({})",
                     failure.path.display(),
                     failure.detail
@@ -431,16 +439,23 @@ pub async fn preflight(
                 failed_acp_path = Some(failure.path);
             } else if acp.is_some() {
                 acp_error = Some(if native_engine {
-                    "已记录安装路径，但找不到原生引擎 CLI 可执行文件。".to_string()
+                    utils::ui_text!(
+                        "The install path is recorded, but the native engine CLI executable was not found.",
+                        "已记录安装路径，但找不到原生引擎 CLI 可执行文件。"
+                    )
                 } else {
                     "ACP executable is missing on disk".to_string()
                 });
             }
         } else if legacy_shim_locked {
-            acp_error = Some(LEGACY_SHIM_REPAIR_DETAIL.to_string());
+            acp_error =
+                Some(legacy_shim_repair_detail(utils::ui_locale::UiLocale::current()).to_string());
         } else if acp.is_some() {
             acp_error = Some(if native_engine {
-                "已记录安装路径，但找不到原生引擎 CLI 可执行文件。".to_string()
+                utils::ui_text!(
+                    "The install path is recorded, but the native engine CLI executable was not found.",
+                    "已记录安装路径，但找不到原生引擎 CLI 可执行文件。"
+                )
             } else {
                 "ACP executable is missing on disk".to_string()
             });
@@ -633,12 +648,12 @@ pub async fn preflight(
             .unwrap_or(agent_id.as_str());
         items.push(AgentPreflightItemView {
             id: "agent_runtime".to_string(),
-            label: "Agent 运行时".to_string(),
+            label: utils::ui_text!("Agent runtime", "Agent 运行时"),
             status: if runtime_ok { "pass" } else { "fail" }.to_string(),
             detail: if runtime_ok {
                 String::new()
             } else {
-                format!("缺少必需的 Agent 运行时 CLI `{runtime_cmd}`，请重新安装或修复。")
+                utils::ui_text!("Required agent runtime CLI `{runtime_cmd}` is missing; reinstall or repair it.", "缺少必需的 Agent 运行时 CLI `{runtime_cmd}`，请重新安装或修复。")
             },
             version: runtime.map(|component| component.version.clone()),
             path: resolved_separate_runtime.map(|path| path.display().to_string()),
@@ -656,15 +671,17 @@ pub async fn preflight(
             label: "OpenClaw Gateway".to_string(),
             status: if gateway.reachable { "pass" } else { "warning" }.to_string(),
             detail: if gateway.reachable {
-                format!("Gateway 已就绪 ({})", gateway.endpoint.display)
+                utils::ui_text!("Gateway is ready ({})", "Gateway 已就绪 ({})", gateway.endpoint.display)
             } else if gateway.endpoint.is_local {
-                format!(
+                utils::ui_text!(
+                    "OpenClaw CLI is installed, but the local Gateway ({}) is not listening. Run `openclaw gateway start` (or `openclaw gateway run`), or set gateway.remote.url in the configuration ({})",
                     "OpenClaw CLI 已安装，但本地 Gateway ({}) 未在监听；请先运行 `openclaw gateway start`（或 `openclaw gateway run`）启动 Gateway，或在配置中设置 gateway.remote.url ({})",
                     gateway.endpoint.display,
                     gateway.error.as_deref().unwrap_or("connection refused")
                 )
             } else {
-                format!(
+                utils::ui_text!(
+                    "OpenClaw CLI is installed, but the remote Gateway ({}) is unreachable. Check the network or gateway.remote.url configuration ({})",
                     "OpenClaw CLI 已安装，但无法连接远程 Gateway ({})；请检查网络或 gateway.remote.url 配置 ({})",
                     gateway.endpoint.display,
                     gateway.error.as_deref().unwrap_or("connection refused")
@@ -686,56 +703,6 @@ pub async fn preflight(
         checked_at: Utc::now().to_rfc3339(),
         items,
     })
-}
-
-async fn resolve_required_agent_runtime(
-    agent_id: &AgentId,
-    profile: &agents::BuiltInProfile,
-    components: &[InstalledComponent],
-    discovered_acp_path: Option<&Path>,
-    env: &HashMap<String, String>,
-) -> Option<PathBuf> {
-    if let Some(component) = components
-        .iter()
-        .find(|component| component.kind == "agent_runtime" && component.exists)
-    {
-        return Some(component.path.clone());
-    }
-    if agent_id.as_str() == "pi" {
-        let command = env
-            .get("PI_ACP_PI_COMMAND")
-            .map(String::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("pi");
-        if let Some(path) = agents::pi_trust::resolve_pi_command_in_env(command, env) {
-            return Some(path);
-        }
-    }
-    let mut component_paths = components
-        .iter()
-        .map(|component| component.path.display().to_string())
-        .collect::<Vec<_>>();
-    if let Some(path) = discovered_acp_path {
-        component_paths.push(path.display().to_string());
-    }
-    for candidate in profile
-        .external_candidates
-        .iter()
-        .filter(|candidate| candidate.component == ProfileComponent::AgentRuntime)
-    {
-        if let Some(path) = resolve_management_program_from_components(
-            agent_id,
-            candidate.executable,
-            env,
-            &component_paths,
-        )
-        .await
-        {
-            return Some(path);
-        }
-    }
-    None
 }
 
 async fn reconcile_legacy_shim_lock(
@@ -798,9 +765,12 @@ pub async fn environment_diagnostics(
     agent_id: AgentId,
 ) -> Result<AgentEnvironmentDiagnosticsView, ApplicationError> {
     let catalog = BuiltInProfileCatalog::management();
-    let profile = catalog
-        .profile(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("环境诊断当前只适用于内置 Agent"))?;
+    let profile = catalog.profile(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "Environment diagnostics are currently available only for built-in agents",
+            "环境诊断当前只适用于内置 Agent"
+        ))
+    })?;
     require_membership(pool, &agent_id).await?;
     let installed = installed_components(pool, &agent_id).await?;
     let environment = read_agent_environment(pool, &agent_id).await?;
@@ -813,7 +783,10 @@ pub async fn actions(
 ) -> Result<AgentManagementActionsView, ApplicationError> {
     let catalog = BuiltInProfileCatalog::management();
     let profile = catalog.profile(&agent_id).ok_or_else(|| {
-        ApplicationError::not_found(format!("Agent `{agent_id}` 没有内置账号管理动作"))
+        ApplicationError::not_found(utils::ui_text!(
+            "Agent `{agent_id}` has no built-in account management actions",
+            "Agent `{agent_id}` 没有内置账号管理动作"
+        ))
     })?;
     let environment = read_agent_environment(pool, &agent_id).await?;
     let mut actions = Vec::with_capacity(profile.management_actions.len());
@@ -838,7 +811,8 @@ pub async fn actions(
             kind: management_action_kind(action.kind),
             available,
             unavailable_reason: (!available).then(|| {
-                format!(
+                utils::ui_text!(
+                    "{} was not found; reinstall or repair this agent",
                     "未找到 {}；请重新安装或修复此 Agent。",
                     management_program_names(action)
                 )
@@ -866,14 +840,20 @@ async fn run_action_with_runtime(
 ) -> Result<AgentManagementActionReceipt, ApplicationError> {
     let catalog = BuiltInProfileCatalog::management();
     let profile = catalog.profile(&agent_id).ok_or_else(|| {
-        ApplicationError::not_found(format!("Agent `{agent_id}` 没有内置账号管理动作"))
+        ApplicationError::not_found(utils::ui_text!(
+            "Agent `{agent_id}` has no built-in account management actions",
+            "Agent `{agent_id}` 没有内置账号管理动作"
+        ))
     })?;
     let action = profile
         .management_actions
         .iter()
         .find(|action| action.id == action_id)
         .ok_or_else(|| {
-            ApplicationError::bad_request(format!("Agent `{agent_id}` 不支持动作 `{action_id}`"))
+            ApplicationError::bad_request(utils::ui_text!(
+                "Agent `{agent_id}` does not support action `{action_id}`",
+                "Agent `{agent_id}` 不支持动作 `{action_id}`"
+            ))
         })?;
 
     if action.kind == ProfileManagementActionKind::Login
@@ -920,7 +900,8 @@ async fn run_action_with_runtime(
             agent_runtime,
             &agent_id,
             None,
-            "Agent 账号已退出",
+            utils::ui_locale::UiLocale::current()
+                .pick("Agent account signed out", "Agent 账号已退出"),
             account_catalog_sync::ExplicitCatalogSyncAction::InvalidateOnly,
         )
         .await;
@@ -1028,7 +1009,12 @@ async fn logout_antigravity(
     }
     let program = resolve_management_program(pool, agent_id, "agy", env)
         .await
-        .ok_or_else(|| ApplicationError::bad_request("找不到 agy，请先修复 Antigravity 安装"))?;
+        .ok_or_else(|| {
+            ApplicationError::bad_request(utils::ui_text!(
+                "agy was not found; repair the Antigravity installation first",
+                "找不到 agy，请先修复 Antigravity 安装"
+            ))
+        })?;
     agents::antigravity_account_action(&program, env, agents::AntigravityAccountAction::Logout)
         .await
         .map_err(ApplicationError::bad_request)?;
@@ -1052,10 +1038,15 @@ pub async fn auth_mode_set(
     if agent_id.as_str() == "codex" {
         return set_codex_auth_mode(pool, agent_id, &mode, api_key.as_deref()).await;
     }
-    let policy = built_in_auth_mode_policy(&agent_id)
-        .ok_or_else(|| ApplicationError::bad_request("此 Agent 没有独立鉴权模式"))?;
+    let policy = built_in_auth_mode_policy(&agent_id).ok_or_else(|| {
+        ApplicationError::bad_request(utils::ui_text!(
+            "This agent has no independent authentication mode",
+            "此 Agent 没有独立鉴权模式"
+        ))
+    })?;
     if !policy.modes.contains(&mode.as_str()) {
-        return Err(ApplicationError::bad_request(format!(
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Unsupported authentication mode `{mode}`",
             "不支持鉴权模式 `{mode}`"
         )));
     }
@@ -1064,7 +1055,10 @@ pub async fn auth_mode_set(
         && mode == "model_provider"
         && bound_provider_id_for_env(&agent_id, &env).await?.is_none()
     {
-        return Err(ApplicationError::bad_request("请先绑定 Antigravity 供应商"));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Bind an Antigravity provider first",
+            "请先绑定 Antigravity 供应商"
+        )));
     }
     env.insert(policy.mode_env.to_string(), mode.clone());
     let credential_env = if agent_id.as_str() == "antigravity" {
@@ -1095,9 +1089,11 @@ pub async fn auth_mode_set(
                 .get(credential_env)
                 .is_none_or(|value| value.trim().is_empty())
         {
-            return Err(ApplicationError::bad_request(format!(
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "{} mode requires {}",
                 "{} 模式需要 {}",
-                mode, credential_env
+                mode,
+                credential_env
             )));
         }
     }
@@ -1106,7 +1102,8 @@ pub async fn auth_mode_set(
         if let (agents::AntigravitySyncStatus::Skipped, Some(reason)) =
             (report.status, report.reason)
         {
-            return Err(ApplicationError::bad_request(format!(
+            return Err(ApplicationError::bad_request(utils::ui_text!(
+                "Failed to write Antigravity authentication settings: {reason}",
                 "无法写入 Antigravity 认证设置：{reason}"
             )));
         }
@@ -1139,15 +1136,17 @@ async fn set_codex_auth_mode(
     api_key: Option<&str>,
 ) -> Result<AgentAuthModeView, ApplicationError> {
     if !agents::CODEX_AUTH_MODES.contains(&mode) {
-        return Err(ApplicationError::bad_request(format!(
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Unsupported authentication mode `{mode}`",
             "不支持鉴权模式 `{mode}`"
         )));
     }
     let env = read_agent_environment(pool, &agent_id).await?;
     if mode == "model_provider" && bound_provider_id_for_env(&agent_id, &env).await?.is_none() {
-        return Err(ApplicationError::bad_request(
-            "请先在 Model Provider 区域绑定一个 Codex Provider",
-        ));
+        return Err(ApplicationError::bad_request(utils::ui_text!(
+            "Bind a Codex provider in Model Providers first",
+            "请先在 Model Provider 区域绑定一个 Codex Provider"
+        )));
     }
     if mode != "model_provider" {
         let home =
@@ -1166,57 +1165,6 @@ async fn set_codex_auth_mode(
     }
     let _ = persist_observed_authentication(pool, &agent_id).await;
     with_account_label(project_auth_mode_view(agent_id, &env).await?, &env).await
-}
-
-async fn auth_mode_preflight_item(
-    _pool: &DbPool,
-    agent_id: &AgentId,
-    env: &HashMap<String, String>,
-    authentication: AgentAuthenticationStatus,
-) -> Result<Option<AgentPreflightItemView>, ApplicationError> {
-    if built_in_auth_mode_policy(agent_id).is_none() && agent_id.as_str() != "codex" {
-        return Ok(None);
-    }
-    let view = match project_auth_mode_view(agent_id.clone(), env).await {
-        Ok(view) => view,
-        Err(_) => {
-            return Ok(Some(preflight_auth_item(
-                false,
-                "无法读取鉴权模式。".to_string(),
-                "unknown",
-            )));
-        }
-    };
-    let headless_token_present = view
-        .headless_account_env
-        .as_deref()
-        .and_then(|key| env.get(key))
-        .is_some_and(|value| !value.trim().is_empty());
-    let catalog = BuiltInProfileCatalog::management();
-    let profile = catalog.profile(agent_id);
-    let auth_required = profile.is_some_and(|profile| profile.authentication_required_by_default);
-    let account_evidence_untracked =
-        profile.is_some_and(|profile| profile.account_evidence.is_none());
-    let ready = match auth_mode_kind(agent_id, &view.mode) {
-        AgentAuthModeKind::OfficialApi | AgentAuthModeKind::Provider => view.credential_present,
-        AgentAuthModeKind::Subscription => {
-            matches!(authentication, AgentAuthenticationStatus::Account)
-                || headless_token_present
-                || (agent_id.as_str() == "opencode" && view.credential_present)
-                || (!auth_required
-                    && (matches!(authentication, AgentAuthenticationStatus::NotRequired)
-                        || account_evidence_untracked))
-        }
-    };
-    Ok(Some(preflight_auth_item(
-        ready,
-        if ready {
-            String::new()
-        } else {
-            format!("当前鉴权模式 `{}` 尚未就绪。", view.mode)
-        },
-        &view.mode,
-    )))
 }
 
 pub(crate) async fn persist_observed_authentication(
@@ -1438,7 +1386,10 @@ async fn require_membership(pool: &DbPool, agent_id: &AgentId) -> Result<(), App
     if exists {
         Ok(())
     } else {
-        Err(ApplicationError::not_found("Agent 尚未添加"))
+        Err(ApplicationError::not_found(utils::ui_text!(
+            "Agent has not been added",
+            "Agent 尚未添加"
+        )))
     }
 }
 

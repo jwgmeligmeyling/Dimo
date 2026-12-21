@@ -48,14 +48,21 @@ pub async fn preview_cc_switch(
         return (
             path,
             Vec::new(),
-            Some("此 Agent 不支持从 CC Switch 导入".to_string()),
+            Some(utils::ui_text!(
+                "This agent does not support importing from CC Switch",
+                "此 Agent 不支持从 CC Switch 导入"
+            )),
         );
     };
     if !path.is_file() {
         return (
             path.clone(),
             Vec::new(),
-            Some(format!("未找到 CC Switch 数据库：{}", path.display())),
+            Some(utils::ui_text!(
+                "CC Switch database not found: {}",
+                "未找到 CC Switch 数据库：{}",
+                path.display()
+            )),
         );
     }
     match read_cc_switch_providers(&path, app_type).await {
@@ -74,8 +81,14 @@ async fn read_cc_switch_providers(path: &Path, app_type: &str) -> Result<Vec<CcS
     agent_host_store::read_cc_switch_providers(path, app_type)
         .await
         .map_err(|error| match error {
-            CcSwitchReadError::Open(err) => format!("无法打开 CC Switch 数据库：{err}"),
-            CcSwitchReadError::Query(err) => format!("读取 CC Switch 供应商失败：{err}"),
+            CcSwitchReadError::Open(err) => utils::ui_text!(
+                "Could not open the CC Switch database: {err}",
+                "无法打开 CC Switch 数据库：{err}"
+            ),
+            CcSwitchReadError::Query(err) => utils::ui_text!(
+                "Failed to read CC Switch providers: {err}",
+                "读取 CC Switch 供应商失败：{err}"
+            ),
         })
 }
 
@@ -89,7 +102,10 @@ fn extract_cc_switch_row(agent_id: &AgentId, row: CcSwitchRow) -> ImportDraft {
         skip_reason: None,
     };
     if should_skip_cc_switch(&row.meta, &row.settings_config) {
-        draft.skip_reason = Some("无法投影的认证方式".to_string());
+        draft.skip_reason = Some(utils::ui_text!(
+            "Authentication method cannot be projected",
+            "无法投影的认证方式"
+        ));
         return draft;
     }
     match agent_id.as_str() {
@@ -103,7 +119,7 @@ fn extract_cc_switch_row(agent_id: &AgentId, row: CcSwitchRow) -> ImportDraft {
         _ => {}
     }
     if draft.skip_reason.is_none() && draft.api_url.is_empty() {
-        draft.skip_reason = Some("缺少端点".to_string());
+        draft.skip_reason = Some(utils::ui_text!("Missing endpoint", "缺少端点"));
     }
     draft
 }
@@ -211,7 +227,10 @@ fn fill_grok_settings(settings: &Value, draft: &mut ImportDraft) {
         .unwrap_or("")
         .to_string();
     if config_text.trim().is_empty() {
-        draft.skip_reason = Some("官方登录状态无法投影为自定义端点".to_string());
+        draft.skip_reason = Some(utils::ui_text!(
+            "Official login state cannot be projected as a custom endpoint",
+            "官方登录状态无法投影为自定义端点"
+        ));
         return;
     }
     let table = toml::from_str::<toml::Table>(&config_text).unwrap_or_default();
@@ -231,7 +250,10 @@ fn fill_grok_settings(settings: &Value, draft: &mut ImportDraft) {
                 .and_then(toml::Value::as_table)
         })
     else {
-        draft.skip_reason = Some("缺少端点或凭据".to_string());
+        draft.skip_reason = Some(utils::ui_text!(
+            "Missing endpoint or credentials",
+            "缺少端点或凭据"
+        ));
         return;
     };
     draft.api_url = entry
@@ -393,7 +415,10 @@ pub fn annotate_duplicate(mut draft: ImportDraft, existing_names: &[String]) -> 
             .iter()
             .any(|name| name.eq_ignore_ascii_case(&draft.name))
     {
-        draft.skip_reason = Some("已存在同名预设".to_string());
+        draft.skip_reason = Some(utils::ui_text!(
+            "A preset with the same name already exists",
+            "已存在同名预设"
+        ));
     }
     draft
 }
@@ -444,7 +469,10 @@ mod tests {
                 meta: serde_json::json!({ "providerType": "codex_oauth" }),
             },
         );
-        assert_eq!(oauth.skip_reason.as_deref(), Some("无法投影的认证方式"));
+        assert_eq!(
+            oauth.skip_reason.as_deref(),
+            Some("Authentication method cannot be projected")
+        );
 
         let proxy = extract_cc_switch_row(
             &AgentId::parse("claude_code").unwrap(),
@@ -460,7 +488,10 @@ mod tests {
                 meta: serde_json::json!({}),
             },
         );
-        assert_eq!(proxy.skip_reason.as_deref(), Some("无法投影的认证方式"));
+        assert_eq!(
+            proxy.skip_reason.as_deref(),
+            Some("Authentication method cannot be projected")
+        );
     }
 
     #[test]
@@ -485,7 +516,10 @@ mod tests {
         assert_eq!(draft.api_key, "sk-test");
         assert!(draft.model.contains("deepseek-chat"));
         let skipped = annotate_duplicate(draft, &["deepseek".to_string()]);
-        assert_eq!(skipped.skip_reason.as_deref(), Some("已存在同名预设"));
+        assert_eq!(
+            skipped.skip_reason.as_deref(),
+            Some("A preset with the same name already exists")
+        );
     }
 
     #[test]

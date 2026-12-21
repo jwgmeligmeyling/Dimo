@@ -1087,6 +1087,18 @@ pub fn host_collaboration_mcp_row(
     enabled: bool,
     binary_runnable: impl Fn(&str) -> bool,
 ) -> PluginMcpPluginStatus {
+    collaboration_mcp_row(
+        enabled,
+        binary_runnable,
+        utils::ui_locale::UiLocale::current(),
+    )
+}
+
+fn collaboration_mcp_row(
+    enabled: bool,
+    binary_runnable: impl Fn(&str) -> bool,
+    locale: utils::ui_locale::UiLocale,
+) -> PluginMcpPluginStatus {
     let connection = if !enabled {
         "disabled"
     } else if !binary_runnable("dimo-mcp") {
@@ -1096,8 +1108,15 @@ pub fn host_collaboration_mcp_row(
     };
     PluginMcpPluginStatus {
         plugin_id: HOST_MULTI_AGENT_ID.to_owned(),
-        name: "协作空间".to_owned(),
-        description: Some("新会话可以使用委派、角色和协作空间。".to_owned()),
+        name: locale.pick("Collaboration space", "协作空间").to_owned(),
+        description: Some(
+            locale
+                .pick(
+                    "New sessions can use delegation, roles, and collaboration spaces.",
+                    "新会话可以使用委派、角色和协作空间。",
+                )
+                .to_owned(),
+        ),
         enabled,
         enable_supported: true,
         mcp_count: 1,

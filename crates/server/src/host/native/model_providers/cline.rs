@@ -14,7 +14,7 @@ pub(super) async fn native_cline_draft(cline_home: &Path) -> Result<Vec<ImportDr
     }
     Ok(vec![ImportDraft {
         source_id: "__native_live__".to_string(),
-        name: "当前原生配置".to_string(),
+        name: current_native_name(),
         api_url,
         api_key: json_text(
             &secrets,
@@ -49,19 +49,23 @@ pub(super) async fn apply_cline(
         NativeFileMutation {
             path: state_path,
             expected: state_original,
-            replacement: Some(
-                serde_json::to_vec_pretty(&state)
-                    .map_err(|error| format!("序列化 Cline 配置失败：{error}"))?,
-            ),
+            replacement: Some(serde_json::to_vec_pretty(&state).map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize Cline configuration: {error}",
+                    "序列化 Cline 配置失败：{error}"
+                )
+            })?),
             sensitive: false,
         },
         NativeFileMutation {
             path: secrets_path,
             expected: secrets_original,
-            replacement: Some(
-                serde_json::to_vec_pretty(&secrets)
-                    .map_err(|error| format!("序列化 Cline 凭据失败：{error}"))?,
-            ),
+            replacement: Some(serde_json::to_vec_pretty(&secrets).map_err(|error| {
+                utils::ui_text!(
+                    "Failed to serialize Cline credentials: {error}",
+                    "序列化 Cline 凭据失败：{error}"
+                )
+            })?),
             sensitive: true,
         },
     ])

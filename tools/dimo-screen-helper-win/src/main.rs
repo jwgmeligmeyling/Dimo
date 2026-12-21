@@ -143,6 +143,18 @@ fn arg_value(args: &[String], flag: &str) -> Option<String> {
         .cloned()
 }
 
+// The host passes its effective UI language when launching the helper.
+#[cfg(windows)]
+fn localized(en: &str, zh: &str) -> String {
+    let tag = std::env::var("DIMO_SYSTEM_LOCALE").unwrap_or_default();
+    let primary = tag.trim().split(['-', '_', '.']).next().unwrap_or("");
+    if primary.eq_ignore_ascii_case("zh") {
+        zh.to_owned()
+    } else {
+        en.to_owned()
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
@@ -284,9 +296,9 @@ mod platform {
                 let is_primary = (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
                 let idx = list.len() + 1;
                 let title = if is_primary {
-                    "主显示器".to_string()
+                    localized("Primary display", "主显示器")
                 } else {
-                    format!("显示器 {idx}")
+                    format!("{} {idx}", localized("Display", "显示器"))
                 };
                 list.push(ScreenSourceInfo {
                     id: (hmon.0 as isize).to_string(),
@@ -770,9 +782,9 @@ mod platform {
                             (
                                 "textInput",
                                 if is_pwd {
-                                    "密码输入".to_string()
+                                    localized("Password input", "密码输入")
                                 } else if short.is_empty() {
-                                    "输入框".to_string()
+                                    localized("Text input", "输入框")
                                 } else {
                                     short
                                 },
@@ -782,7 +794,15 @@ mod platform {
                             || ct == UIA_TreeItemControlTypeId
                             || ct == UIA_TabItemControlTypeId
                         {
-                            ("file", if short.is_empty() { "项目".to_string() } else { short }, false)
+                            (
+                                "file",
+                                if short.is_empty() {
+                                    localized("Item", "项目")
+                                } else {
+                                    short
+                                },
+                                false,
+                            )
                         } else if ct == UIA_ButtonControlTypeId
                             || ct == UIA_HyperlinkControlTypeId
                             || ct == UIA_MenuItemControlTypeId

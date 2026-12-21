@@ -461,7 +461,7 @@ async fn provider_catalog_reports_non_json_when_every_candidate_fails() {
     .await
     .unwrap_err();
     server.abort();
-    assert!(error.contains("不是有效 JSON"));
+    assert!(error.contains("not valid JSON"));
     assert!(error.contains("HTML"));
 }
 
@@ -474,7 +474,10 @@ async fn cursor_cannot_probe_a_reusable_provider_catalog() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error, "该 Agent 不支持 Provider 模型探测");
+    assert_eq!(
+        error,
+        "This agent does not support provider model detection"
+    );
 }
 
 #[tokio::test]

@@ -56,8 +56,12 @@ pub async fn add_plugin(
 ) -> Result<GrokPluginSummaryView, String> {
     let spec = validate_install_spec(spec)?;
     let home = resolve_home(user_home, environment);
-    let program = resolve_grok(user_home, environment, &home)
-        .ok_or_else(|| "未找到 grok；安装 Grok Build 后才能管理插件".to_string())?;
+    let program = resolve_grok(user_home, environment, &home).ok_or_else(|| {
+        utils::ui_text!(
+            "grok was not found; install Grok Build to manage plugins",
+            "未找到 grok；安装 Grok Build 后才能管理插件"
+        )
+    })?;
     run_grok(
         &program,
         &home,
@@ -74,8 +78,12 @@ pub async fn remove_plugin(
 ) -> Result<GrokPluginSummaryView, String> {
     let name = validate_plugin_name(name)?;
     let home = resolve_home(user_home, environment);
-    let program = resolve_grok(user_home, environment, &home)
-        .ok_or_else(|| "未找到 grok；安装 Grok Build 后才能管理插件".to_string())?;
+    let program = resolve_grok(user_home, environment, &home).ok_or_else(|| {
+        utils::ui_text!(
+            "grok was not found; install Grok Build to manage plugins",
+            "未找到 grok；安装 Grok Build 后才能管理插件"
+        )
+    })?;
     run_grok(
         &program,
         &home,
@@ -114,8 +122,12 @@ async fn list_via_cli(program: &Path, home: &Path) -> Result<Vec<GrokPluginView>
 }
 
 fn parse_list_json(bytes: &[u8]) -> Result<Vec<GrokPluginView>, String> {
-    let value: Value = serde_json::from_slice(bytes)
-        .map_err(|error| format!("解析 grok plugin list 失败：{error}"))?;
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse grok plugin list: {error}",
+            "解析 grok plugin list 失败：{error}"
+        )
+    })?;
     let entries = value
         .as_array()
         .cloned()
@@ -180,8 +192,12 @@ fn list_from_registry(home: &Path) -> Result<Vec<GrokPluginView>, String> {
     let Ok(bytes) = std::fs::read(&path) else {
         return Ok(list_from_plugin_dirs(home));
     };
-    let value: Value = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("解析 Grok 插件注册表失败：{error}"))?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        utils::ui_text!(
+            "Failed to parse Grok plugin registry: {error}",
+            "解析 Grok 插件注册表失败：{error}"
+        )
+    })?;
     let mut plugins = value
         .get("repos")
         .and_then(Value::as_object)
@@ -267,28 +283,51 @@ async fn grok_output(program: &Path, home: &Path, args: &[&str]) -> Result<Vec<u
     command.env("GROK_HOME", home).kill_on_drop(true);
     let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
         .await
-        .map_err(|_| "grok plugin 超时并已终止".to_string())?
-        .map_err(|error| format!("启动 grok plugin 失败：{error}"))?;
+        .map_err(|_| {
+            utils::ui_text!(
+                "grok plugin timed out and was terminated",
+                "grok plugin 超时并已终止"
+            )
+        })?
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to start grok plugin: {error}",
+                "启动 grok plugin 失败：{error}"
+            )
+        })?;
     if output.status.success() {
         return Ok(output.stdout);
     }
-    Err(utils::process::command_output_detail(&output)
-        .unwrap_or_else(|| format!("grok plugin 退出码为 {}", output.status)))
+    Err(
+        utils::process::command_output_detail(&output).unwrap_or_else(|| {
+            utils::ui_text!(
+                "grok plugin exited with status {}",
+                "grok plugin 退出码为 {}",
+                output.status
+            )
+        }),
+    )
 }
 
 fn validate_install_spec(spec: &str) -> Result<String, String> {
     let spec = spec.trim();
     if spec.is_empty() {
-        return Err("插件来源不能为空".to_string());
+        return Err(utils::ui_text!(
+            "Plugin source cannot be empty",
+            "插件来源不能为空"
+        ));
     }
     if spec
         .chars()
         .any(|ch| ch.is_whitespace() || matches!(ch, ';' | '|' | '&' | '`' | '$' | '\n' | '\r'))
     {
-        return Err("插件来源包含非法字符".to_string());
+        return Err(utils::ui_text!(
+            "Plugin source contains invalid characters",
+            "插件来源包含非法字符"
+        ));
     }
     if spec.contains("..") {
-        return Err("插件来源无效".to_string());
+        return Err(utils::ui_text!("Invalid plugin source", "插件来源无效"));
     }
     Ok(spec.to_string())
 }
@@ -301,7 +340,7 @@ fn validate_plugin_name(name: &str) -> Result<String, String> {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '@'))
     {
-        return Err("插件名无效".to_string());
+        return Err(utils::ui_text!("Invalid plugin name", "插件名无效"));
     }
     Ok(name.to_string())
 }

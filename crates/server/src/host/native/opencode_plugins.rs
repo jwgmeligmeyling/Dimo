@@ -23,11 +23,21 @@ fn check_plugins_at(
     if !config_path.exists() {
         return Ok(summary(config_path, cache_dir, Vec::new()));
     }
-    let document: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(&config_path)
-            .map_err(|error| format!("读取 {} 失败：{error}", config_path.display()))?,
-    )
-    .map_err(|error| format!("解析 {} 失败：{error}", config_path.display()))?;
+    let document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&config_path).map_err(|error| {
+            utils::ui_text!(
+                "Failed to read {}: {error}",
+                "读取 {} 失败：{error}",
+                config_path.display()
+            )
+        })?)
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to parse {}: {error}",
+                "解析 {} 失败：{error}",
+                config_path.display()
+            )
+        })?;
     let mut seen = HashSet::new();
     let mut plugins = Vec::new();
     for declared in document
@@ -110,9 +120,12 @@ pub async fn install_missing(
     cache_dir: PathBuf,
     names: Option<Vec<String>>,
 ) -> Result<OpenCodePluginSummaryView, super::NativeError> {
-    let _guard = PLUGIN_OPERATION
-        .try_lock()
-        .map_err(|_| "另一个 OpenCode 插件操作正在进行".to_string())?;
+    let _guard = PLUGIN_OPERATION.try_lock().map_err(|_| {
+        utils::ui_text!(
+            "Another OpenCode plugin operation is in progress",
+            "另一个 OpenCode 插件操作正在进行"
+        )
+    })?;
     let current = check_plugins(&config_path, &cache_dir)?;
     let requested = names.map(|names| names.into_iter().collect::<HashSet<_>>());
     let missing = current
@@ -130,13 +143,22 @@ pub async fn install_missing(
             .iter()
             .any(|name| !current.plugins.iter().any(|plugin| &plugin.name == name))
     {
-        return Err("只能安装 opencode.json 中已声明的插件".into());
+        return Err(utils::ui_text!(
+            "Only plugins declared in opencode.json can be installed",
+            "只能安装 opencode.json 中已声明的插件"
+        )
+        .into());
     }
     if !missing.is_empty() {
         let cache_dir = PathBuf::from(&current.cache_dir);
         tokio::fs::create_dir_all(&cache_dir)
             .await
-            .map_err(|error| format!("创建 OpenCode 缓存目录失败：{error}"))?;
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to create OpenCode cache directory: {error}",
+                    "创建 OpenCode 缓存目录失败：{error}"
+                )
+            })?;
         let bun = resolve_bun(&cache_dir)?;
         let mut command = utils::process::new_hidden_tokio_command(
             &bun,
@@ -146,11 +168,24 @@ pub async fn install_missing(
         command.current_dir(&cache_dir).kill_on_drop(true);
         let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
             .await
-            .map_err(|_| "bun add 超时并已终止".to_string())?
-            .map_err(|error| format!("启动 bun 失败：{error}"))?;
+            .map_err(|_| {
+                utils::ui_text!(
+                    "bun add timed out and was terminated",
+                    "bun add 超时并已终止"
+                )
+            })?
+            .map_err(|error| {
+                utils::ui_text!("Failed to start bun: {error}", "启动 bun 失败：{error}")
+            })?;
         if !output.status.success() {
             return Err(utils::process::command_output_detail(&output)
-                .unwrap_or_else(|| format!("bun add 退出码为 {}", output.status))
+                .unwrap_or_else(|| {
+                    utils::ui_text!(
+                        "bun add exited with status {}",
+                        "bun add 退出码为 {}",
+                        output.status
+                    )
+                })
                 .into());
         }
     }
@@ -163,22 +198,41 @@ pub async fn uninstall(
     cache_dir: PathBuf,
     name: String,
 ) -> Result<OpenCodePluginSummaryView, super::NativeError> {
-    let _guard = PLUGIN_OPERATION
-        .try_lock()
-        .map_err(|_| "另一个 OpenCode 插件操作正在进行".to_string())?;
+    let _guard = PLUGIN_OPERATION.try_lock().map_err(|_| {
+        utils::ui_text!(
+            "Another OpenCode plugin operation is in progress",
+            "另一个 OpenCode 插件操作正在进行"
+        )
+    })?;
     if name.starts_with("@opencode-ai/") {
-        return Err("不能卸载 OpenCode 内部插件".into());
+        return Err(utils::ui_text!(
+            "OpenCode internal plugins cannot be uninstalled",
+            "不能卸载 OpenCode 内部插件"
+        )
+        .into());
     }
     let current = check_plugins(&config_path, &cache_dir)?;
     if !current.plugins.iter().any(|plugin| plugin.name == name) {
-        return Err("插件未在 opencode.json 中声明".into());
+        return Err(utils::ui_text!(
+            "Plugin is not declared in opencode.json",
+            "插件未在 opencode.json 中声明"
+        )
+        .into());
     }
     let config_path = PathBuf::from(&current.config_path);
-    let original_config = tokio::fs::read(&config_path)
-        .await
-        .map_err(|error| format!("读取 OpenCode 配置失败：{error}"))?;
-    let mut document: serde_json::Value = serde_json::from_slice(&original_config)
-        .map_err(|error| format!("解析 OpenCode 配置失败：{error}"))?;
+    let original_config = tokio::fs::read(&config_path).await.map_err(|error| {
+        utils::ui_text!(
+            "Failed to read OpenCode configuration: {error}",
+            "读取 OpenCode 配置失败：{error}"
+        )
+    })?;
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&original_config).map_err(|error| {
+            utils::ui_text!(
+                "Failed to parse OpenCode configuration: {error}",
+                "解析 OpenCode 配置失败：{error}"
+            )
+        })?;
     if let Some(plugins) = document
         .get_mut("plugin")
         .and_then(serde_json::Value::as_array_mut)
@@ -199,8 +253,15 @@ pub async fn uninstall(
         command.current_dir(&cache_dir).kill_on_drop(true);
         let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
             .await
-            .map_err(|_| "bun remove 超时并已终止".to_string())?
-            .map_err(|error| format!("启动 bun 失败：{error}"))?;
+            .map_err(|_| {
+                utils::ui_text!(
+                    "bun remove timed out and was terminated",
+                    "bun remove 超时并已终止"
+                )
+            })?
+            .map_err(|error| {
+                utils::ui_text!("Failed to start bun: {error}", "启动 bun 失败：{error}")
+            })?;
         if output.status.success() {
             return Ok(());
         }
@@ -208,7 +269,12 @@ pub async fn uninstall(
         if detail.contains("not found") {
             Ok(())
         } else if detail.is_empty() {
-            Err(format!("bun remove 退出码为 {}", output.status).into())
+            Err(utils::ui_text!(
+                "bun remove exited with status {}",
+                "bun remove 退出码为 {}",
+                output.status
+            )
+            .into())
         } else {
             Err(detail.into())
         }
@@ -218,7 +284,12 @@ pub async fn uninstall(
         if let Err(rollback) =
             super::write_bytes_document(&config_path, &original_config, false).await
         {
-            return Err(format!("{error}；恢复 opencode.json 失败：{}", rollback.message).into());
+            return Err(utils::ui_text!(
+                "{error}; failed to restore opencode.json: {}",
+                "{error}；恢复 opencode.json 失败：{}",
+                rollback.message
+            )
+            .into());
         }
         return Err(error);
     }
@@ -230,17 +301,26 @@ pub async fn add_plugin(
     cache_dir: PathBuf,
     spec: String,
 ) -> Result<OpenCodePluginSummaryView, super::NativeError> {
-    let _guard = PLUGIN_OPERATION
-        .try_lock()
-        .map_err(|_| "另一个 OpenCode 插件操作正在进行".to_string())?;
+    let _guard = PLUGIN_OPERATION.try_lock().map_err(|_| {
+        utils::ui_text!(
+            "Another OpenCode plugin operation is in progress",
+            "另一个 OpenCode 插件操作正在进行"
+        )
+    })?;
     let spec = normalize_add_spec(&spec)?;
     let mut document = if config_path.exists() {
-        serde_json::from_slice(
-            &tokio::fs::read(&config_path)
-                .await
-                .map_err(|error| format!("读取 OpenCode 配置失败：{error}"))?,
-        )
-        .map_err(|error| format!("解析 OpenCode 配置失败：{error}"))?
+        serde_json::from_slice(&tokio::fs::read(&config_path).await.map_err(|error| {
+            utils::ui_text!(
+                "Failed to read OpenCode configuration: {error}",
+                "读取 OpenCode 配置失败：{error}"
+            )
+        })?)
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to parse OpenCode configuration: {error}",
+                "解析 OpenCode 配置失败：{error}"
+            )
+        })?
     } else {
         serde_json::json!({
             "$schema": "https://opencode.ai/config.json",
@@ -255,25 +335,46 @@ pub async fn add_plugin(
         plugins.push(serde_json::Value::String(spec.clone()));
     }
     if let Some(parent) = config_path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|error| format!("创建 OpenCode 配置目录失败：{error}"))?;
+        tokio::fs::create_dir_all(parent).await.map_err(|error| {
+            utils::ui_text!(
+                "Failed to create OpenCode configuration directory: {error}",
+                "创建 OpenCode 配置目录失败：{error}"
+            )
+        })?;
     }
     super::write_json_document(&config_path, &document, false).await?;
     if should_bun_add(&spec) {
         tokio::fs::create_dir_all(&cache_dir)
             .await
-            .map_err(|error| format!("创建 OpenCode 缓存目录失败：{error}"))?;
+            .map_err(|error| {
+                utils::ui_text!(
+                    "Failed to create OpenCode cache directory: {error}",
+                    "创建 OpenCode 缓存目录失败：{error}"
+                )
+            })?;
         let bun = resolve_bun(&cache_dir)?;
         let mut command = utils::process::new_hidden_tokio_command(&bun, ["add", spec.as_str()]);
         command.current_dir(&cache_dir).kill_on_drop(true);
         let output = tokio::time::timeout(PLUGIN_OPERATION_TIMEOUT, command.output())
             .await
-            .map_err(|_| "bun add 超时并已终止".to_string())?
-            .map_err(|error| format!("启动 bun 失败：{error}"))?;
+            .map_err(|_| {
+                utils::ui_text!(
+                    "bun add timed out and was terminated",
+                    "bun add 超时并已终止"
+                )
+            })?
+            .map_err(|error| {
+                utils::ui_text!("Failed to start bun: {error}", "启动 bun 失败：{error}")
+            })?;
         if !output.status.success() {
             return Err(utils::process::command_output_detail(&output)
-                .unwrap_or_else(|| format!("bun add 退出码为 {}", output.status))
+                .unwrap_or_else(|| {
+                    utils::ui_text!(
+                        "bun add exited with status {}",
+                        "bun add 退出码为 {}",
+                        output.status
+                    )
+                })
                 .into());
         }
     }
@@ -322,7 +423,11 @@ fn normalize_add_spec(spec: &str) -> Result<String, super::NativeError> {
     {
         return Ok(spec.to_string());
     }
-    Err("仅支持 npm 包、GitHub 仓库或本地路径".into())
+    Err(utils::ui_text!(
+        "Only npm packages, GitHub repositories, and local paths are supported",
+        "仅支持 npm 包、GitHub 仓库或本地路径"
+    )
+    .into())
 }
 
 fn display_spec(spec: &str) -> Option<(String, String)> {
@@ -359,7 +464,10 @@ fn resolve_bun(cache_dir: &std::path::Path) -> Result<PathBuf, super::NativeErro
         return Ok(bundled);
     }
     which::which("bun").map_err(|_| {
-        super::NativeError::from("未找到 bun；OpenCode 缓存中的 bun 与系统 PATH 均不可用")
+        super::NativeError::from(utils::ui_text!(
+            "bun was not found in the OpenCode cache or on the system PATH",
+            "未找到 bun；OpenCode 缓存中的 bun 与系统 PATH 均不可用"
+        ))
     })
 }
 
@@ -384,12 +492,19 @@ async fn pin_latest_specs(current: &OpenCodePluginSummaryView) -> Result<(), sup
         return Ok(());
     }
     let config_path = PathBuf::from(&current.config_path);
-    let mut document: serde_json::Value = serde_json::from_slice(
-        &tokio::fs::read(&config_path)
-            .await
-            .map_err(|error| format!("读取 OpenCode 配置失败：{error}"))?,
-    )
-    .map_err(|error| format!("解析 OpenCode 配置失败：{error}"))?;
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&tokio::fs::read(&config_path).await.map_err(|error| {
+            utils::ui_text!(
+                "Failed to read OpenCode configuration: {error}",
+                "读取 OpenCode 配置失败：{error}"
+            )
+        })?)
+        .map_err(|error| {
+            utils::ui_text!(
+                "Failed to parse OpenCode configuration: {error}",
+                "解析 OpenCode 配置失败：{error}"
+            )
+        })?;
     if let Some(plugins) = document
         .get_mut("plugin")
         .and_then(serde_json::Value::as_array_mut)
