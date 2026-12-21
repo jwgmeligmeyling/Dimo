@@ -43,6 +43,7 @@ import type { WindowManager } from './windows';
 
 export interface IpcContext {
   appVersion: string;
+  systemLocale?: string;
   windows: WindowManager;
   sidecar: SidecarManager;
   assetScope: PreviewAssetScope;
@@ -257,6 +258,7 @@ export function registerIpcHandlers(context: IpcContext): void {
     const payload: BootstrapPayload = {
       windowLabel,
       platform: process.platform,
+      systemLocale: context.systemLocale,
       ...(rawHostname ? { hostname: rawHostname } : {}),
       appVersion,
       backend: includeLocalSidecar ? sidecar.getConnectionOrNull() : null,

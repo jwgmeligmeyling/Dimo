@@ -171,7 +171,6 @@ impl HeadlessServer {
         mut config: ServerBootstrapConfig,
     ) -> Result<Self, ServerBootstrapError> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        utils::ui_locale::refresh_from_settings(&utils::assets::settings_path());
         if config.desktop_mode {
             config.server = config.server.with_desktop_mode(true);
         }
@@ -184,6 +183,8 @@ impl HeadlessServer {
                 "could not apply pending backup restore before opening database"
             );
         }
+        // After the restore, which may replace settings.json.
+        utils::ui_locale::refresh_from_settings(&utils::assets::settings_path());
         if config.server.host_id.trim().is_empty() {
             config.server.host_id = utils::assets::load_or_create_host_id(&config.data_dir)
                 .map_err(|error| ServerBootstrapError::HostIdentity(error.to_string()))?;

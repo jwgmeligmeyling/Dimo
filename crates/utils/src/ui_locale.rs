@@ -43,6 +43,7 @@ impl UiLocale {
         system: impl IntoIterator<Item = &'a str>,
     ) -> Self {
         preference
+            .filter(|tag| matches!(*tag, "en" | "zh-CN"))
             .into_iter()
             .chain(system)
             .find(|tag| !tag.trim().is_empty())
@@ -79,7 +80,11 @@ pub fn refresh(preference: Option<&str>) {
 /// [`refresh`] from the settings document on disk. A missing or malformed file
 /// counts as "no preference".
 pub fn refresh_from_settings(path: &std::path::Path) {
-    let preference = std::fs::read_to_string(path)
+    refresh(read_preference(path).as_deref());
+}
+
+fn read_preference(path: &std::path::Path) -> Option<String> {
+    std::fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .and_then(|document| {
@@ -87,8 +92,7 @@ pub fn refresh_from_settings(path: &std::path::Path) {
                 .pointer("/frontend/language")?
                 .as_str()
                 .map(str::to_owned)
-        });
-    refresh(preference.as_deref());
+        })
 }
 
 /// Formats user-visible text in the current UI language:
@@ -111,6 +115,35 @@ mod tests {
     fn preference_wins_over_system_locale() {
         assert_eq!(UiLocale::resolve(Some("en"), ["zh_CN.UTF-8"]), UiLocale::En);
         assert_eq!(UiLocale::resolve(Some("zh-CN"), ["en-US"]), UiLocale::ZhCn);
+    }
+
+    #[test]
+    fn settings_preference_is_optional_and_only_accepts_supported_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert_eq!(read_preference(&path), None);
+        for (raw, expected) in [
+            (r#"{"frontend":{"language":"en"}}"#, Some("en")),
+            (r#"{"frontend":{"language":"zh-CN"}}"#, Some("zh-CN")),
+            (r#"{"language":"zh-CN"}"#, None),
+            (r#"{"frontend":{"language":null}}"#, None),
+            (r#"{"frontend":{"language":42}}"#, None),
+            ("{", None),
+        ] {
+            std::fs::write(&path, raw).unwrap();
+            assert_eq!(read_preference(&path).as_deref(), expected);
+        }
+        for invalid in ["", "bogus", "zh-TW"] {
+            let raw = serde_json::json!({"frontend": {"language": invalid}});
+            std::fs::write(&path, raw.to_string()).unwrap();
+            let preference = read_preference(&path);
+            for system in ["zh-CN", "en"] {
+                assert_eq!(
+                    UiLocale::resolve(preference.as_deref(), [system]),
+                    UiLocale::from_tag(system)
+                );
+            }
+        }
     }
 
     #[test]

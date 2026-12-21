@@ -508,7 +508,10 @@ if (!gotLock) {
         visualStore,
       });
 
-      const systemLocale = app.getPreferredSystemLanguages()[0] ?? app.getLocale();
+      const systemLocale =
+        app.getPreferredSystemLanguages().find((tag) => tag.trim()) ||
+        app.getLocale().trim() ||
+        'en';
       const sidecarStartPromise = sidecar.start({
         env: { ...process.env, [SYSTEM_LOCALE_ENV]: systemLocale },
         repoRoot,
@@ -650,6 +653,7 @@ if (!gotLock) {
 
       registerIpcHandlers({
         appVersion,
+        systemLocale,
         windows,
         sidecar,
         assetScope,

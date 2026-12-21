@@ -51,7 +51,7 @@ export const DESKTOP_CHROME_COPY: Record<DesktopLanguage, DesktopChromeCopy> = {
 };
 
 export function desktopLanguageFromTag(tag: string | undefined): DesktopLanguage {
-  return /^zh(?:[-_]|$)/i.test(tag?.trim() ?? '') ? 'zh-CN' : 'en';
+  return /^zh(?:[-_.]|$)/i.test(tag?.trim() ?? '') ? 'zh-CN' : 'en';
 }
 
 /**

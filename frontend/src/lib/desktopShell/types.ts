@@ -284,6 +284,7 @@ export type ElectronSidecarStatus =
  */
 export interface ElectronDesktopBridge {
   readonly platform?: string;
+  readonly systemLocale?: string;
   readonly hostname?: string;
   readonly isDev?: boolean;
   isDeveloperMode?: () => boolean;

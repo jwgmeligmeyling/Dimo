@@ -214,6 +214,7 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
     const mainSender = createFakeSender(100);
     const settingsSender = createFakeSender(101);
     const remoteSender = createFakeSender(102);
+    const setLanguage = vi.fn();
     const labels = new Map<unknown, string>([
       [mainSender, 'main'],
       [settingsSender, 'settings'],
@@ -231,6 +232,7 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
     const openOrFocusHostWindow = vi.fn();
 
     const context = {
+      systemLocale: 'zh-TW',
       appVersion: '0.5.4',
       windows: {
         getLabelForWebContents: (wc: unknown) => labels.get(wc) ?? 'main',
@@ -261,7 +263,7 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
       assetScope: {},
       toast: {},
       deeplinks: {},
-      chrome: {},
+      chrome: { setLanguage },
       browser: {},
       browserRpc: {},
       updater: {},
@@ -271,6 +273,8 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
     registerIpcHandlers(context);
 
     return {
+      labels,
+      setLanguage,
       mainSender,
       settingsSender,
       remoteSender,
@@ -309,6 +313,7 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
 
     const mainEvent = { sender: mainSender, returnValue: undefined as unknown };
     bootstrapHandler!(mainEvent);
+    expect((mainEvent.returnValue as BootstrapPayload).systemLocale).toBe('zh-TW');
     expect((mainEvent.returnValue as BootstrapPayload).capabilities).toEqual(
       cachedCaps
     );
@@ -389,6 +394,34 @@ describe('registerIpcHandlers Host RPC proxy & bootstrap capabilities', () => {
     expect(
       (wrongOriginEvent.returnValue as BootstrapPayload).backend
     ).toBeNull();
+  });
+
+  it('restricts set_ui_language to trusted local desktop windows', async () => {
+    const { mainSender, remoteSender, labels, setLanguage } = setupIpcHarness(null);
+    const remoteSettings = createFakeSender(103);
+    const toast = createFakeSender(104);
+    const webview = createFakeSender(105, { type: 'webview' });
+    labels.set(remoteSettings, 'settings-host-remote-1');
+    labels.set(toast, 'desktop-toast');
+    labels.set(webview, 'main');
+    const invoke = handleHandlers.get(IPC_CHANNELS.SHELL_INVOKE)!;
+    const changeLanguage = (event: Electron.IpcMainInvokeEvent) =>
+      invoke(event, 'set_ui_language', { language: 'zh-CN' });
+
+    for (const event of [
+      createInvokeEvent({ sender: remoteSender }),
+      createInvokeEvent({ sender: remoteSettings }),
+      createInvokeEvent({ sender: toast }),
+      createInvokeEvent({ sender: webview }),
+      createInvokeEvent({ sender: createFakeSender(106) }),
+      createInvokeEvent({ sender: mainSender, frameParent: {} }),
+      createInvokeEvent({ sender: mainSender, frameUrl: 'https://example.org' }),
+    ]) {
+      await expect(changeLanguage(event)).rejects.toThrow(/restricted|not permitted/);
+    }
+    expect(setLanguage).not.toHaveBeenCalled();
+    await changeLanguage(createInvokeEvent({ sender: mainSender }));
+    expect(setLanguage).toHaveBeenCalledWith('zh-CN');
   });
 
   it('enforces trusted local sender on HOST_CAPABILITIES and forwards forceRefresh', async () => {

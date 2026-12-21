@@ -33,6 +33,19 @@ describe('getUiLanguage', () => {
     expect(getUiLanguage()).toBe('en');
   });
 
+  it('uses the desktop system locale when Chromium reports another language', () => {
+    setSystemLanguages('zh-CN');
+    const original = window.dimoDesktop;
+    try {
+      window.dimoDesktop = { systemLocale: 'en-US' } as NonNullable<
+        typeof original
+      >;
+      expect(getUiLanguage()).toBe('en');
+    } finally {
+      window.dimoDesktop = original;
+    }
+  });
+
   it('keeps an explicit saved preference ahead of the system language', () => {
     setSystemLanguages('zh-CN');
     localStorage.setItem(LANGUAGE_KEY, 'en' satisfies UiLanguage);

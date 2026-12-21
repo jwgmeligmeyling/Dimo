@@ -610,6 +610,7 @@ function detachDragDropListeners(): void {
 
 const dimoDesktopBridge = {
   platform: bootstrap.platform,
+  systemLocale: bootstrap.systemLocale,
   hostname: bootstrap.hostname,
   isDev: Boolean(bootstrap.isDev),
   isDeveloperMode: (): boolean => currentDeveloperMode,
