@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import {
   parseSpaceSessions,
   type SidebarSessionPayload,
@@ -951,7 +952,16 @@ export function buildCollabDmBootstrapPrompt(input: {
   spaceId?: string | null;
   creatorName?: string | null;
   isMaster?: boolean;
+  language?: string;
 }): string {
+  const isZh = (
+    input.language ??
+    i18n.resolvedLanguage ??
+    i18n.language ??
+    'en'
+  )
+    .toLowerCase()
+    .startsWith('zh');
   const persona = input.personaPrompt?.trim() ?? '';
   const isMaster =
     Boolean(input.isMaster) ||
@@ -967,11 +977,17 @@ export function buildCollabDmBootstrapPrompt(input: {
     )
       ? rawCreator
       : '';
-  const body = isMaster
-    ? '你刚被设为用户的总管 Bot。请用一两句简短的话向用户打个招呼：说明你会帮用户统筹管理 Bot 团队，有需要决策的事都可以找你；再用一个简短的问题询问最想先让团队帮什么忙。\n如果人设另有说明，以人设为准。'
-    : creator
-      ? `${creator} 刚为用户创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问从哪里开始，保持简短。\n如果人设另有说明，以人设为准。`
-      : '用户刚创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问接下来重点做什么。\n如果人设另有说明，以人设为准。';
+  const body = isZh
+    ? isMaster
+      ? '你刚被设为用户的总管 Bot。请用一两句简短的话向用户打个招呼：说明你会帮用户统筹管理 Bot 团队，有需要决策的事都可以找你；再用一个简短的问题询问最想先让团队帮什么忙。\n如果人设另有说明，以人设为准。'
+      : creator
+        ? `${creator} 刚为用户创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问从哪里开始，保持简短。\n如果人设另有说明，以人设为准。`
+        : '用户刚创建了你。请用一句简短的话向用户打个招呼，再用一个简短的问题询问接下来重点做什么。\n如果人设另有说明，以人设为准。'
+    : isMaster
+      ? "You have just been appointed as the user's Supervisor Bot. Greet the user in 1–2 concise sentences: explain that you coordinate and manage their Bot team and are ready whenever they need decisions or delegation, then ask one brief question about what they would like the team to tackle first.\nIf your persona specifies otherwise, follow your persona."
+      : creator
+        ? `${creator} just created you for the user. Greet the user in one concise sentence, then ask one brief question about where to start. Keep it brief.\nIf your persona specifies otherwise, follow your persona.`
+        : 'The user just created you. Greet the user in one concise sentence, then ask one brief question about what to focus on next.\nIf your persona specifies otherwise, follow your persona.';
   return `${COLLAB_DM_BOOTSTRAP_PREFIX}\n${body}\n${COLLAB_DM_BOOTSTRAP_SUFFIX}`;
 }
 
@@ -1083,4 +1099,3 @@ export function spaceSessionReducer(
       return state;
   }
 }
-

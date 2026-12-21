@@ -33,6 +33,14 @@ import {
 import { PANEL_IDS } from '@/stores/useLayoutStore';
 import { installDockviewPointerTabDnd } from '@/utils/dockviewPointerTabDnd';
 import WorkspaceBotsDockPanel from './WorkspaceBotsDockPanel';
+import {
+  resolveMigratedMasterPersona,
+  syncDefaultMasterBotPersona,
+} from './workspaceBotsDockHelpers';
+import {
+  DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+  DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+} from './spaceModel';
 import WorkspaceCollaborationStagePanel, {
   botCollaborationPanelId,
   groupCollaborationPanelId,
@@ -196,10 +204,12 @@ function createTransport(
         case 'bot_v2.chat_switch_session': {
           const botId = String(args.botId ?? 'bot-release');
           const conversationId = String(args.conversationId ?? '');
-          botSessionsState[botId] = (botSessionsState[botId] ?? []).map((s) => ({
-            ...s,
-            isActive: s.conversationId === conversationId,
-          }));
+          botSessionsState[botId] = (botSessionsState[botId] ?? []).map(
+            (s) => ({
+              ...s,
+              isActive: s.conversationId === conversationId,
+            })
+          );
           return {
             botId,
             conversationId,
@@ -405,7 +415,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
       const botDialog = await within(stageHost).findByRole('dialog');
       expect(stageHost.contains(botDialog)).toBe(true);
       expect(container.contains(botDialog)).toBe(false);
-      const botOverlay = stageHost.querySelector('[data-dialog-scope="container"]');
+      const botOverlay = stageHost.querySelector(
+        '[data-dialog-scope="container"]'
+      );
       expect(botOverlay).not.toBeNull();
       expect(botOverlay?.className).toContain('collaboration-thread-overlay');
       expect(botOverlay?.className).toContain('absolute');
@@ -496,8 +508,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
 
   it('switches WorkspaceCollaborationStagePanel between frameless Bot and Group stages with glass capsules', async () => {
     const { transport } = createTransport([MOCK_BOT], [MOCK_GROUP]);
-    let paramListener: ((next: WorkspaceCollaborationStageParams) => void) | null =
-      null;
+    let paramListener:
+      | ((next: WorkspaceCollaborationStageParams) => void)
+      | null = null;
 
     const mockApi = {
       onDidParametersChange: vi.fn(
@@ -527,9 +540,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
       'false'
     );
     // Frameless inside Dockview tab: no nested bordered card shell or sidebar
-    expect(
-      screen.getByTestId('bot-workbench-shell').className
-    ).not.toContain('rounded-lg');
+    expect(screen.getByTestId('bot-workbench-shell').className).not.toContain(
+      'rounded-lg'
+    );
     expect(stage.querySelector('aside')).toBeNull();
 
     await act(async () => {
@@ -603,9 +616,7 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     await waitFor(() => {
       expect(screen.queryByTestId(`dock-bot-row-${MOCK_BOT.id}`)).toBeNull();
     });
-    expect(
-      screen.getByTestId(`dock-group-row-${MOCK_GROUP.id}`)
-    ).toBeTruthy();
+    expect(screen.getByTestId(`dock-group-row-${MOCK_GROUP.id}`)).toBeTruthy();
 
     // Second click on Type toggles to Bots only
     await user.click(screen.getByTestId('collaboration-filter-type'));
@@ -1196,7 +1207,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
       `dock-collapsed-count-bot-${MOCK_BOT.id}`
     );
     expect(countBadge).toHaveTextContent('1');
-    expect(countBadge.closest('.collaboration-contact-name-line')).not.toBeNull();
+    expect(
+      countBadge.closest('.collaboration-contact-name-line')
+    ).not.toBeNull();
     expect(countBadge.closest('.workspace-session-meta-idle')).toBeNull();
     expect(countBadge.querySelector('svg')).toBeNull();
 
@@ -1475,9 +1488,7 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
 
     renderWithProviders(<WorkspaceBotsDockPanel />, transport);
 
-    const doomedRow = await screen.findByTestId(
-      `dock-bot-row-${doomedBot.id}`
-    );
+    const doomedRow = await screen.findByTestId(`dock-bot-row-${doomedBot.id}`);
     // Group initially shows 2 members
     await waitFor(() => {
       expect(
@@ -1522,9 +1533,7 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     });
 
     // Open CreateGroupDialog -> Doomed Bot must NOT appear as a selectable member
-    await user.click(
-      screen.getByRole('button', { name: /create|新建/i })
-    );
+    await user.click(screen.getByRole('button', { name: /create|新建/i }));
     await user.click(
       await screen.findByRole('menuitem', { name: /group|群组/i })
     );
@@ -2012,7 +2021,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     );
     expect(runningBotSessionDot.tagName.toLowerCase()).toBe('svg');
     expect(runningBotSessionDot).toHaveAttribute('data-status', 'inprogress');
-    expect(runningBotSessionDot.getAttribute('class')).toContain('animate-spin');
+    expect(runningBotSessionDot.getAttribute('class')).toContain(
+      'animate-spin'
+    );
 
     // Non-executing Bot child session renders a static status dot span
     const reviewBotSessionDot = await screen.findByTestId(
@@ -2203,7 +2214,9 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
           spaceId: squadGroup.id,
         },
       });
-      event.api.getPanel(botCollaborationPanelId(masterBot.id))?.api.setActive();
+      event.api
+        .getPanel(botCollaborationPanelId(masterBot.id))
+        ?.api.setActive();
     };
 
     const { container } = renderWithProviders(
@@ -2412,9 +2425,7 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     expect(
       await screen.findByTestId(`bot-header-avatar-${secondBot.id}`)
     ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId(`bot-header-avatar-${firstBot.id}`)
-    ).toBeNull();
+    expect(screen.queryByTestId(`bot-header-avatar-${firstBot.id}`)).toBeNull();
 
     await waitFor(() => {
       const groupCapsule = screen.getByTestId('group-glass-capsule');
@@ -2461,10 +2472,7 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
     expect(
       screen.queryByTestId(`dock-group-rename-input-${MOCK_GROUP.id}`)
     ).toBeNull();
-    expect(call).not.toHaveBeenCalledWith(
-      'group_v2.update',
-      expect.anything()
-    );
+    expect(call).not.toHaveBeenCalledWith('group_v2.update', expect.anything());
 
     // Confirm saves the new name and exits rename mode
     await user.click(
@@ -2491,4 +2499,165 @@ describe('WorkspaceBotsDockPanel & WorkspaceCollaborationStagePanel', () => {
       ).toBeNull();
     });
   });
+
+  it('seeds the default Master bot with the active UI language persona when bootstrapping in English', async () => {
+    const previousLang = i18n.language;
+    localStorage.removeItem('dimo.botV2.masterBootstrapped');
+    await i18n.changeLanguage('en');
+    try {
+      const { transport, call } = createTransport([], []);
+      renderWithProviders(<WorkspaceBotsDockPanel />, transport);
+
+      await waitFor(() => {
+        expect(call).toHaveBeenCalledWith(
+          'bot_v2.create',
+          expect.objectContaining({
+            request: expect.objectContaining({
+              slug: 'master',
+              isSupervisor: true,
+              soulMarkdown: DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+            }),
+          })
+        );
+      });
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLang);
+      });
+    }
+  });
+
+  it('migrates an existing unedited default Master persona to the active UI language without touching edited personas', async () => {
+    expect(
+      resolveMigratedMasterPersona(DEFAULT_MASTER_BOT_PERSONA_PROMPT, 'en')
+    ).toBe(DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN);
+    expect(
+      resolveMigratedMasterPersona(
+        DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+        'zh-CN'
+      )
+    ).toBe(DEFAULT_MASTER_BOT_PERSONA_PROMPT);
+    expect(
+      resolveMigratedMasterPersona(
+        `${DEFAULT_MASTER_BOT_PERSONA_PROMPT}\nCustom note`,
+        'en'
+      )
+    ).toBeNull();
+
+    // Exact match -> writes new language default
+    const writeCalls: Array<Record<string, unknown>> = [];
+    const transportUnedited = {
+      call: vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === 'bot_v2.home_read_file') {
+          return {
+            relativePath: 'SOUL.md',
+            content: DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+          };
+        }
+        if (cmd === 'bot_v2.home_write_file') {
+          writeCalls.push(args ?? {});
+          return {
+            relativePath: 'SOUL.md',
+            content: args?.content ?? '',
+          };
+        }
+        return null;
+      }),
+    };
+    const migrated = await syncDefaultMasterBotPersona(
+      transportUnedited as unknown as Pick<BackendTransport, 'call'>,
+      'bot-master',
+      'en'
+    );
+    expect(migrated).toBe(true);
+    expect(writeCalls).toEqual([
+      {
+        botId: 'bot-master',
+        relativePath: 'SOUL.md',
+        content: DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+      },
+    ]);
+
+    // Edited persona -> untouched
+    const transportEdited = {
+      call: vi.fn(async (cmd: string) => {
+        if (cmd === 'bot_v2.home_read_file') {
+          return {
+            relativePath: 'SOUL.md',
+            content: '# Master\nCustom edited instructions',
+          };
+        }
+        return null;
+      }),
+    };
+    const migratedEdited = await syncDefaultMasterBotPersona(
+      transportEdited as unknown as Pick<BackendTransport, 'call'>,
+      'bot-master',
+      'en'
+    );
+    expect(migratedEdited).toBe(false);
+    expect(transportEdited.call).not.toHaveBeenCalledWith(
+      'bot_v2.home_write_file',
+      expect.anything()
+    );
+  });
+
+  it.each([
+    ['desktop', true],
+    ['web', false],
+  ] as const)(
+    'only lets the owning desktop rewrite an unedited Master persona (%s)',
+    async (environment, rewrites) => {
+      const previousLang = i18n.language;
+      await i18n.changeLanguage('en');
+      try {
+        const { transport, call } = createTransport(
+          [{ ...MOCK_BOT, slug: 'master', name: 'Master' }],
+          []
+        );
+        const base = call.getMockImplementation() as (
+          command: string,
+          args?: Record<string, unknown>
+        ) => Promise<unknown>;
+        call.mockImplementation((async (
+          command: string,
+          args?: Record<string, unknown>
+        ) =>
+          command === 'bot_v2.home_read_file'
+            ? {
+                relativePath: 'SOUL.md',
+                content: DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+              }
+            : base(command, args)) as never);
+        renderWithProviders(<WorkspaceBotsDockPanel />, {
+          ...transport,
+          environment,
+        } as typeof transport);
+
+        await screen.findAllByText('Master');
+        if (rewrites) {
+          await waitFor(() =>
+            expect(call).toHaveBeenCalledWith(
+              'bot_v2.home_write_file',
+              expect.objectContaining({
+                content: DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+              })
+            )
+          );
+        } else {
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          });
+          expect(call).not.toHaveBeenCalledWith(
+            'bot_v2.home_write_file',
+            expect.anything()
+          );
+        }
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage(previousLang);
+        });
+      }
+    }
+  );
 });

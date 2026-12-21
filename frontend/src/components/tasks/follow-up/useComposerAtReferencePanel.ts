@@ -84,10 +84,15 @@ function atReferenceItemToToken(
 ): ChatComposerToken {
   if (item.tab === 'member') {
     const cleanName = item.label.replace(/^@+/, '').trim();
+    const normalizedName = cleanName.toLowerCase();
     const mentionAll =
       Boolean(item.mentionAll) ||
       (!item.memberAvatar &&
-        (cleanName === '全体成员' || cleanName === '全体'));
+        (cleanName === '全体成员' ||
+          cleanName === '全体' ||
+          normalizedName === 'all' ||
+          normalizedName === 'everyone' ||
+          normalizedName === 'all members'));
     return toSessionComposerChatToken({
       kind: 'member_mention',
       type: '@',

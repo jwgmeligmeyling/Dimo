@@ -272,8 +272,10 @@ function CanvasNodeContextMenuPopover({
         (paramConversationId ? `direct:${paramConversationId}` : null) ||
         'default-space';
       const detailTitle = paramConversationId
-        ? '助手详情'
-        : `${panelTitle || '协作空间'} · 详情信息`;
+        ? t('tabCreation.assistantDetails')
+        : t('tabCreation.spaceDetailsTitle', {
+            title: panelTitle || t('tabCreation.collaborationSpaceDefault'),
+          });
       openOrFocusPanelNode?.({
         id: `space-collection-${spaceId}`,
         component: 'space-collection',
@@ -294,6 +296,7 @@ function CanvasNodeContextMenuPopover({
     panelParams?.conversationId,
     panelParams?.spaceId,
     panelTitle,
+    t,
   ]);
 
   const openSession = useCallback(
@@ -345,7 +348,7 @@ function CanvasNodeContextMenuPopover({
               ? `${PANEL_IDS.SESSION_DETAILS}-${sessionId}`
               : PANEL_IDS.SESSION_DETAILS,
             component: PANEL_IDS.SESSION_DETAILS,
-            title: labels.sessionDetails ?? '会话详情',
+            title: labels.sessionDetails ?? t('tabCreation.sessionDetails'),
             params: {
               sessionId: sessionId ?? null,
               workspaceId: workspaceId ?? activeWorktreeId ?? null,
@@ -361,7 +364,7 @@ function CanvasNodeContextMenuPopover({
               ? `${PANEL_IDS.PROCESSES}-${sessionId}`
               : PANEL_IDS.PROCESSES,
             component: PANEL_IDS.PROCESSES,
-            title: labels.processes ?? '执行进程',
+            title: labels.processes ?? t('tabCreation.processes'),
             params: {
               sessionId: sessionId ?? null,
               workspaceId: workspaceId ?? activeWorktreeId ?? null,
@@ -460,6 +463,7 @@ function CanvasNodeContextMenuPopover({
     pluginPanels,
     queryClient,
     removeCard,
+    t,
     sessionId,
     shells,
     sortCanvasNodes,

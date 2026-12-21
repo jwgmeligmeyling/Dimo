@@ -7,6 +7,12 @@ import type {
 import type { ContactListSort } from '@/features/collaboration/contactChrome';
 import type { MemberBotAvatarConfig } from '@/features/bots/api/botAvatarStore';
 import { formatCompactRelativeTime } from '@/features/bots/api/botFormatters';
+import {
+  DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+  DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN,
+  getDefaultMasterBotPersonaPrompt,
+} from '@/features/collaboration/spaceModel';
+import type { BackendTransport } from '@/lib/transport';
 
 export const DOCK_CHROME_SCOPE = 'global-bot-v2';
 export const BOT_DRAG_MIME = 'application/x-dimo-bot-id';
@@ -59,6 +65,48 @@ export function formatCompactAge(
   t: TFunction<'bots'>
 ): string {
   return formatCompactRelativeTime(iso, t);
+}
+
+/**
+ * If a Master bot's stored SOUL.md is byte-identical to the built-in default
+ * persona of the OTHER language, returns the current language's default so
+ * existing installs migrate cleanly. Returns `null` when the persona already
+ * matches the current language or has been edited by the user.
+ */
+export function resolveMigratedMasterPersona(
+  storedContent: string,
+  language?: string
+): string | null {
+  const target = getDefaultMasterBotPersonaPrompt(language);
+  const otherDefault =
+    target === DEFAULT_MASTER_BOT_PERSONA_PROMPT
+      ? DEFAULT_MASTER_BOT_PERSONA_PROMPT_EN
+      : DEFAULT_MASTER_BOT_PERSONA_PROMPT;
+  return storedContent === otherDefault ? target : null;
+}
+
+export async function syncDefaultMasterBotPersona(
+  transport: Pick<BackendTransport, 'call'>,
+  botId: string,
+  language?: string
+): Promise<boolean> {
+  const file = (await transport.call('bot_v2.home_read_file', {
+    botId,
+    relativePath: 'SOUL.md',
+  })) as { content?: unknown } | null;
+  if (typeof file?.content !== 'string') {
+    return false;
+  }
+  const nextPersona = resolveMigratedMasterPersona(file.content, language);
+  if (nextPersona === null) {
+    return false;
+  }
+  await transport.call('bot_v2.home_write_file', {
+    botId,
+    relativePath: 'SOUL.md',
+    content: nextPersona,
+  });
+  return true;
 }
 
 export function compareEntriesByName(
@@ -132,4 +180,3 @@ export function partitionChatSessions(
   );
   return { primarySession, childSessions };
 }
-

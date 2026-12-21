@@ -277,7 +277,17 @@
     "splitRight": "向右拆分",
     "new": "新建",
     "sort": "排序",
-    "sortByName": "按名称排序"
+    "sortByName": "按名称排序",
+    "featuresGroup": "功能",
+    "basicGroup": "基础",
+    "duplicateTerminal": "复制Terminal",
+    "spaceDetails": "详情信息",
+    "newAssistant": "新助手",
+    "newGroupChat": "新群聊",
+    "session": "会话",
+    "assistantDetails": "助手详情",
+    "spaceDetailsTitle": "{{title}} · 详情信息",
+    "collaborationSpaceDefault": "协作空间"
   },
   "kanbanPanel": {
     "backToBoard": "返回看板",
@@ -324,7 +334,9 @@
     "cloneRepoDesc": "从 Git 远端地址克隆仓库并打开",
     "dropFolderHint": "支持将本地项目文件夹直接拖入窗口打开",
     "enterGlobalProject": "进入全局临时空间（无需绑定代码目录）",
-    "manageLinkedProjects": "管理关联项目…"
+    "manageLinkedProjects": "管理关联项目…",
+    "zeroStageSubtitleRemote": "打开主机上的已有代码目录、创建新项目或克隆远端仓库。",
+    "remoteFolderHint": "通过上方“选择文件夹”浏览主机目录"
   },
   "canvasSessionList": {
     "hide": "隐藏会话列表",
@@ -417,7 +429,10 @@
     "offline": "离线",
     "pairingDetected": "已从配对码识别主机地址",
     "connectCodePlaceholder": "8 位连接码或配对串",
-    "refreshHosts": "刷新主机列表"
+    "refreshHosts": "刷新主机列表",
+    "toggleCollaborationSpaces": "显示/隐藏协作空间列表",
+    "toggleCollaborationThread": "显示/隐藏消息区",
+    "toggleCollaborationPreview": "显示/隐藏预览区"
   },
   "branchInfo": {
     "notInWorktree": "当前未处于 Worktree 中，请手动切换目标分支。",
@@ -472,7 +487,8 @@
     "reorderHint": "拖动以调整顺序",
     "unsplitLeftDock": "取消分割",
     "moveSidebarRight": "将侧边栏移到右侧",
-    "moveSidebarLeft": "将侧边栏移到左侧"
+    "moveSidebarLeft": "将侧边栏移到左侧",
+    "dragPanelHandle": "按住拖拽面板换位，或拖至页面另一侧"
   },
   "workspaceSessionList": {
     "title": "会话列表",
@@ -1121,7 +1137,12 @@
     "dismissReply": "取消回复",
     "openPrivateChat": "进入私聊",
     "openSession": "打开会话",
-    "backToBottom": "回到消息底部"
+    "backToBottom": "回到消息底部",
+    "saveToCollection": "收藏到本空间",
+    "distillMemory": "提炼为记忆",
+    "delivered": "已送达",
+    "sent": "已发送",
+    "membersRepliedProgress": "{{completed}}/{{total}} 成员已回复"
   },
   "spaceTag": {
     "none": "无标签",
@@ -1363,7 +1384,8 @@
       "sessionSettings": "会话配置",
       "chooseAnAgentFirst": "请先选择 Agent",
       "defaultSessionSettings": "默认会话配置",
-      "cancel": "取消"
+      "cancel": "取消",
+      "defaultAgentRoleName": "{{agent}} · 默认配置"
     },
     "collab": {
       "openBotMembername": "打开助手 {{memberName}}"
@@ -1581,7 +1603,10 @@
       "videoTooLargeMac": "当前文件过大（≥20MB），请通过访达查看",
       "unsupportedFormat": "当前文件格式暂不支持预览",
       "openInFolder": "在文件夹中打开",
-      "selectAFileFromThe": "从文件树中选择要预览的文件"
+      "selectAFileFromThe": "从文件树中选择要预览的文件",
+      "openInFolderFailed": "无法在文件夹中打开",
+      "confirmDiscardNamed": "文件 “{{name}}” 有未保存的修改，确定放弃并关闭吗？",
+      "confirmDiscard": "放弃未保存的文件修改？"
     },
     "merge": {
       "ours": "我方",
@@ -1648,6 +1673,43 @@
     },
     "workflow": {
       "workflowRun": "工作流运行"
+    },
+    "memory": {
+      "assetCategory": "资产分类",
+      "tabMemory": "记忆",
+      "tabTopics": "主题",
+      "tabCollection": "收藏",
+      "changeLog": "变更记录",
+      "add": "添加",
+      "new": "新建",
+      "factAria": "记忆内容",
+      "factPlaceholder": "输入长期记忆或协作偏好…",
+      "scopePrivate": "私聊",
+      "scopeGlobal": "全局",
+      "scopeGroup": "本群",
+      "save": "保存",
+      "topicSlugAria": "主题标识",
+      "topicSlugPlaceholder": "标识 (如 mail-templates)",
+      "topicTitleAria": "主题标题",
+      "topicTitlePlaceholder": "标题 (可选)",
+      "topicContentAria": "主题内容",
+      "topicContentPlaceholder": "输入主题内容…",
+      "noChangesYet": "暂无变更记录",
+      "editFactInputAria": "编辑记忆内容",
+      "saveFactEditAria": "保存记忆修改",
+      "cancelEditAria": "取消修改",
+      "editFactAria": "编辑记忆",
+      "deleteFactAria": "删除记忆",
+      "noMemoriesYet": "暂无记忆",
+      "charCount": "{{count}} 字",
+      "editTopicAria": "编辑主题",
+      "deleteTopicAria": "删除主题",
+      "noTopicsYet": "暂无主题",
+      "selectItemAria": "选择 {{name}}",
+      "indexedTooltip": "已同步至记忆索引，点击取消",
+      "notIndexedTooltip": "点击加入记忆索引",
+      "indexed": "已索引",
+      "index": "索引"
     }
   },
   "pulseDeck": {
@@ -1663,7 +1725,11 @@
     "openWorkflowStudioCta": "Workflow 编辑器",
     "refreshAria": "刷新自动化任务",
     "retry": "重试",
-    "modes": { "off": "关闭", "observe": "观察", "auto": "自动" },
+    "modes": {
+      "off": "关闭",
+      "observe": "观察",
+      "auto": "自动"
+    },
     "sources": {
       "feishu": "飞书",
       "jira": "Jira",
@@ -1867,7 +1933,11 @@
           "dailyDigestDesc": "每个工作日 09:30 自动汇总过去 24h 提交与风险并推送给你",
           "prReviewGateTitle": "PR 自动审查与人工放行",
           "prReviewGateDesc": "新 PR 先由审查 Bot 与隔离测试核验，经你批准后再发表放行评论"
-        }
+        },
+        "noProjectError": "当前没有可用项目，请先打开或创建一个项目后再由 Agent 编排自动化。",
+        "sessionTitleCreatePrefix": "新建自动化 · ",
+        "sessionTitleEditStepPrefix": "修改节点({{stepId}}) · ",
+        "sessionTitleEditPrefix": "修改自动化 · "
       },
       "tasks": {
         "searchPlaceholder": "搜索任务…",
@@ -2025,7 +2095,10 @@
       "windowAggregator": "窗口聚合器",
       "directReflex": "直连触发"
     },
-    "mailbox": { "fifoSerial": "FIFO 串行", "coalesceBatch": "合并批处理" },
+    "mailbox": {
+      "fifoSerial": "FIFO 串行",
+      "coalesceBatch": "合并批处理"
+    },
     "groupDispatch": {
       "specificSeat": "指定席位 · {{member}}",
       "mentionSeats": "提及席位 ({{count}})",
@@ -2171,5 +2244,15 @@
     "errLoad": "加载 Bot 任务失败。",
     "errDelete": "删除 Bot 任务失败。",
     "errPromote": "批准观察命中失败。"
+  },
+  "filePreviewPopover": {
+    "imagePreview": "图片预览",
+    "noLinesSelected": "未选择行",
+    "closePreview": "关闭预览",
+    "loadingFile": "正在加载文件...",
+    "imagePreviewUnavailable": "图片预览不可用",
+    "selectionHints": "选择提示",
+    "clearSelection": "清除选择",
+    "addToChat": "添加到聊天"
   }
 }

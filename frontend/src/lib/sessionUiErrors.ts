@@ -20,11 +20,25 @@ export function getSessionUiErrorMessage(
     /^(Bad request|Internal error|Not found|Conflict):\s*/i,
     ''
   );
+  const isZhUi = (i18n.resolvedLanguage ?? i18n.language ?? '')
+    .toLowerCase()
+    .startsWith('zh');
   if (
-    cleanMessage.startsWith('\u5f53\u524d\u5206\u652f') &&
-    cleanMessage.includes('\u672a\u63d0\u4ea4\u66f4\u6539')
+    cleanMessage.startsWith('当前分支') &&
+    cleanMessage.includes('未提交更改')
   ) {
-    return cleanMessage;
+    return isZhUi
+      ? cleanMessage
+      : i18n.t('app:sessionErrors.uncommittedChangesCannotSwitch');
+  }
+  const cleanLowered = cleanMessage.toLowerCase();
+  if (
+    cleanLowered.startsWith('current branch') &&
+    cleanLowered.includes('uncommitted changes')
+  ) {
+    return isZhUi
+      ? i18n.t('app:sessionErrors.uncommittedChangesCannotSwitch')
+      : cleanMessage;
   }
   if (
     lowered.includes('local changes') &&

@@ -313,50 +313,51 @@ export function MultiAgentSettings({
   terminology?: 'role' | 'template';
 }) {
   const { t } = useTranslation('settings');
+  const { t: tPanels } = useTranslation('panels');
   const isTemplateMode = terminology === 'template';
   const copy = useMemo(
     () => ({
       listLabel: isTemplateMode
-        ? i18n.t('panels:ui.multiAgent.assistantTemplates', {
+        ? tPanels('ui.multiAgent.assistantTemplates', {
             defaultValue: '助手模板',
           })
-        : i18n.t('panels:ui.multiAgent.customRoles'),
+        : tPanels('ui.multiAgent.customRoles'),
       createAction: isTemplateMode
-        ? i18n.t('panels:ui.multiAgent.newTemplate', {
+        ? tPanels('ui.multiAgent.newTemplate', {
             defaultValue: '新建模板',
           })
-        : i18n.t('panels:ui.multiAgent.newRole'),
+        : tPanels('ui.multiAgent.newRole'),
       editDialogTitle: isTemplateMode
-        ? i18n.t('panels:ui.multiAgent.editTemplate', {
+        ? tPanels('ui.multiAgent.editTemplate', {
             defaultValue: '编辑模板',
           })
-        : i18n.t('panels:ui.multiAgent.editRole'),
+        : tPanels('ui.multiAgent.editRole'),
       editNameAria: (name: string) =>
         isTemplateMode
-          ? i18n.t('panels:ui.multiAgent.editTemplateName', {
+          ? tPanels('ui.multiAgent.editTemplateName', {
               name,
               defaultValue: `编辑模板 ${name}`,
             })
-          : i18n.t('panels:ui.multiAgent.editRoleName', { name }),
+          : tPanels('ui.multiAgent.editRoleName', { name }),
       deleteNameAria: (name: string) =>
         isTemplateMode
-          ? i18n.t('panels:ui.multiAgent.deleteTemplateName', {
+          ? tPanels('ui.multiAgent.deleteTemplateName', {
               name,
               defaultValue: `删除模板 ${name}`,
             })
-          : i18n.t('panels:ui.multiAgent.deleteRoleName', { name }),
+          : tPanels('ui.multiAgent.deleteRoleName', { name }),
       nameLabel: isTemplateMode
-        ? i18n.t('panels:ui.multiAgent.templateName', {
+        ? tPanels('ui.multiAgent.templateName', {
             defaultValue: '模板名称',
           })
-        : i18n.t('panels:ui.multiAgent.roleName'),
+        : tPanels('ui.multiAgent.roleName'),
       chooseAgentAria: isTemplateMode
-        ? i18n.t('panels:ui.multiAgent.chooseTemplateAgent', {
+        ? tPanels('ui.multiAgent.chooseTemplateAgent', {
             defaultValue: '选择模板 Agent',
           })
-        : i18n.t('panels:ui.multiAgent.chooseRoleAgent'),
+        : tPanels('ui.multiAgent.chooseRoleAgent'),
     }),
-    [isTemplateMode]
+    [isTemplateMode, tPanels]
   );
   const portalContainer = usePortalContainer();
   const managedOptions = useManagedAgentOptions(undefined, true);
@@ -522,7 +523,7 @@ export function MultiAgentSettings({
     const matchedBackendIds = new Set<string>();
     const defaultRoles: CustomRole[] = availableAgents.map((agent) => {
       const normalizedKey = agent.value.trim().toLowerCase();
-      const defaultName = i18n.t('panels:ui.multiAgent.defaultAgentRoleName', {
+      const defaultName = tPanels('ui.multiAgent.defaultAgentRoleName', {
         agent: agent.label,
         defaultValue: `${agent.label} · 默认配置`,
       });
@@ -569,7 +570,7 @@ export function MultiAgentSettings({
       }));
 
     return [...defaultRoles, ...userCustomRoles];
-  }, [availableAgents, defaultRolePersonas, roles, storedDefaults]);
+  }, [availableAgents, defaultRolePersonas, roles, storedDefaults, tPanels]);
 
   const openCreateRoleDialog = () => {
     setEditingRoleId('');

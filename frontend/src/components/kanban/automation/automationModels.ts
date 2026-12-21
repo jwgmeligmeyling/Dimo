@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import i18n from '@/i18n';
 import type {
   JsonValue,
   WorkflowDefinition,
@@ -140,6 +141,10 @@ const FRIENDLY_EVENT_TYPE_LABELS: Record<string, { zh: string; en: string }> = {
   },
 };
 
+function defaultUiLanguage(): string {
+  return i18n.resolvedLanguage ?? i18n.language ?? 'en';
+}
+
 export function humanizeEventTriggerSummary(input: {
   customTitle?: string | null;
   sourceKind: EventSourceKind;
@@ -150,7 +155,7 @@ export function humanizeEventTriggerSummary(input: {
   t: TFunction<'panels'>;
   language?: string;
 }): string {
-  const isZh = (input.language ?? 'zh-CN').startsWith('zh');
+  const isZh = (input.language ?? defaultUiLanguage()).startsWith('zh');
   const cleanedCustom = stripTemplateNoise(input.customTitle);
   if (
     cleanedCustom &&
@@ -217,7 +222,7 @@ function mapCallbackKindToOutbox(
 
 export function convertRuleSpecToStudioWorkflow(
   spec: PulseRuleSpec,
-  outputLanguage = 'zh-CN'
+  outputLanguage = defaultUiLanguage()
 ): StudioWorkflowDefinition {
   const sourceKind: EventSourceKind =
     spec.filter.sourceKinds[0] ?? (spec.temporal ? 'time_cron' : 'github');
@@ -355,7 +360,7 @@ export function extractSemanticChain(
     language?: string;
   }
 ): TaskSemanticChain {
-  const language = options.language ?? 'zh-CN';
+  const language = options.language ?? defaultUiLanguage();
   const isZh = language.startsWith('zh');
   const triggerStep = studio.steps.find(
     (step): step is Extract<StudioWorkflowStep, { kind: 'trigger' }> =>
@@ -488,7 +493,7 @@ export function extractSemanticChain(
 function parseStudioFromSummary(
   summary: WorkflowDefinitionSummary,
   linkedRule: PulseRuleView | null,
-  language = 'zh-CN'
+  language = defaultUiLanguage()
 ): StudioWorkflowDefinition {
   if (summary.latestNormalizedJson) {
     try {
@@ -561,7 +566,7 @@ export function unifyAutomationTasks(
     language?: string;
   }
 ): UnifiedAutomationTask[] {
-  const language = options.language ?? 'zh-CN';
+  const language = options.language ?? defaultUiLanguage();
   const workflowRulesByWorkflowId = new Map<string, PulseRuleView>();
   const standaloneRules: PulseRuleView[] = [];
 

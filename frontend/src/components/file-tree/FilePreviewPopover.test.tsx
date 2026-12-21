@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import i18n from '@/i18n';
 import { FilePreviewPopover } from './FilePreviewPopover';
 
 const shikiMock = vi.hoisted(() => {
@@ -148,5 +149,30 @@ describe('FilePreviewPopover', () => {
     expect(token.getAttribute('style')).toContain(
       '--shiki-token-dark: rgb(238 238 238)'
     );
+  });
+
+  it('renders English labels with no Han characters when UI language is English', async () => {
+    const previousLang = i18n.language;
+    await i18n.changeLanguage('en');
+    try {
+      const { container } = render(
+        <FilePreviewPopover {...defaultProps} content="" />
+      );
+      expect(screen.getByText('No lines selected')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Close preview' })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Clear selection' })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Add to chat' })
+      ).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/[\u3400-\u9fff]/);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLang);
+      });
+    }
   });
 });

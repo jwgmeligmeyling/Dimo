@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import {
   CARD_GAP,
   CARD_HEIGHT,
@@ -254,17 +255,50 @@ export function isSessionNode(node: SessionCanvasNode): boolean {
   return node.kind !== 'group';
 }
 
+const BUILTIN_DEFAULT_GROUP_NAMES = ['分组', 'Group'] as const;
+
+function defaultGroupName(): string {
+  return i18n.t('tasks:hubCanvas.defaultGroupName', { defaultValue: 'Group' });
+}
+
+/**
+ * Localizes a stored default group name (from either zh-CN or en, including
+ * auto-suffixed names like `分组_1` / `Group_1`) into the active UI language.
+ * User-edited names are returned verbatim.
+ */
+export function resolveDisplayGroupName(
+  storedName: string,
+  currentDefault = defaultGroupName()
+): string {
+  const trimmed = storedName.trim();
+  if (!trimmed) return currentDefault;
+  for (const builtin of BUILTIN_DEFAULT_GROUP_NAMES) {
+    if (trimmed === builtin) {
+      return currentDefault;
+    }
+    if (trimmed.startsWith(`${builtin}_`)) {
+      const suffix = trimmed.slice(builtin.length + 1);
+      if (/^\d+$/.test(suffix)) {
+        return `${currentDefault}_${suffix}`;
+      }
+    }
+  }
+  return storedName;
+}
+
 export function uniqueGroupName(
   base: string,
   nodes: readonly SessionCanvasNode[],
   exceptId?: string
 ): string {
-  const trimmed = base.trim() || '分组';
-  const taken = new Set(
-    nodes
-      .filter((node) => isGroupNode(node) && node.id !== exceptId)
-      .map((node) => node.name)
-  );
+  const currentDefault = defaultGroupName();
+  const trimmed = base.trim() || currentDefault;
+  const taken = new Set<string>();
+  for (const node of nodes) {
+    if (!isGroupNode(node) || node.id === exceptId) continue;
+    taken.add(node.name);
+    taken.add(resolveDisplayGroupName(node.name, currentDefault));
+  }
   if (!taken.has(trimmed)) return trimmed;
   let index = 1;
   while (taken.has(`${trimmed}_${index}`)) index += 1;
@@ -910,7 +944,7 @@ export function relayoutAncestors(
 export function createEmptyGroup(
   nodes: readonly SessionCanvasNode[],
   position: { x: number; y: number },
-  name = '分组'
+  name = defaultGroupName()
 ): SessionCanvasNode[] {
   const size = emptyGroupFootprint();
   const group: SessionCanvasNode = {
@@ -997,7 +1031,7 @@ export function canGroupSelection(
 export function groupSelection(
   nodes: readonly SessionCanvasNode[],
   selectedIds: ReadonlySet<string>,
-  name = '分组'
+  name = defaultGroupName()
 ): SessionCanvasNode[] {
   const roots = selectedRoots(nodes, selectedIds);
   if (roots.length < 2) return [...nodes];
@@ -1157,7 +1191,6 @@ export function dropOnTarget(
   }
   return groupSelection(next, new Set([draggedId, targetId]));
 }
-
 
 export function isDetachedSessionWindow(node: SessionCanvasNode): boolean {
   return (

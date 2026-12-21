@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   Check,
   Code2,
@@ -88,6 +89,7 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
   silentOnError = false,
   onShowSource,
 }: InlineVisualBlockProps) {
+  const { t } = useTranslation('conversation');
   const panelActions = useOptionalPanelActionsContext();
   const queryClient = useContext(QueryClientContext);
   const theme = useVisualTheme();
@@ -188,7 +190,10 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
         title: suppliedTitle ?? fileName,
       };
     }
-    const generated = buildGeneratedVisualPath(suppliedCode ?? '', workspacePath);
+    const generated = buildGeneratedVisualPath(
+      suppliedCode ?? '',
+      workspacePath
+    );
     return {
       ...generated,
       title: suppliedTitle?.trim() || generated.title,
@@ -263,7 +268,11 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
   );
 
   useEffect(() => {
-    if (!needsAsyncImageInlining || !hasBeenVisible || fileLoadState !== 'ready') {
+    if (
+      !needsAsyncImageInlining ||
+      !hasBeenVisible ||
+      fileLoadState !== 'ready'
+    ) {
       return;
     }
 
@@ -272,7 +281,8 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
       html: rawHtml,
       htmlFilePath: suppliedFilePath,
       workspacePath,
-      loadAsset: (path, maxBytes) => fileTreeApi.readBinaryAsset(path, maxBytes),
+      loadAsset: (path, maxBytes) =>
+        fileTreeApi.readBinaryAsset(path, maxBytes),
     }).then((result) => {
       if (cancelled) return;
       setFilePrepared({
@@ -330,7 +340,11 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       const node = shellRef.current as PopoverCapableElement | null;
-      if (node && typeof node.hidePopover === 'function' && node.hasAttribute('popover')) {
+      if (
+        node &&
+        typeof node.hidePopover === 'function' &&
+        node.hasAttribute('popover')
+      ) {
         try {
           node.hidePopover();
         } catch {
@@ -421,9 +435,15 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
   }, []);
 
   const cacheKey = useMemo(() => {
-    const base = suppliedFilePath || resolvedMeta.filePath || resolvedMeta.title;
+    const base =
+      suppliedFilePath || resolvedMeta.filePath || resolvedMeta.title;
     return `${base}:${rawHtml.length}`;
-  }, [rawHtml.length, resolvedMeta.filePath, resolvedMeta.title, suppliedFilePath]);
+  }, [
+    rawHtml.length,
+    resolvedMeta.filePath,
+    resolvedMeta.title,
+    suppliedFilePath,
+  ]);
 
   if (fileLoadState === 'error' && !rawHtml.trim()) {
     if (silentOnError) {
@@ -437,14 +457,16 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
         data-file-path={resolvedMeta.filePath}
       >
         <div className="conv-visual-status" role="status">
-          <span>无法读取视图文件：{resolvedMeta.displayPath}</span>
+          <span>
+            {t('visual.loadFileFailed', { path: resolvedMeta.displayPath })}
+          </span>
           <button
             type="button"
             className="conv-visual-action-btn"
             onClick={handleReload}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>重试</span>
+            <span>{t('visual.retry')}</span>
           </button>
         </div>
       </figure>
@@ -473,7 +495,7 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
         <div
           className="conv-visual-toolbar"
           role="toolbar"
-          aria-label="视图操作栏"
+          aria-label={t('visual.toolbarAria')}
           data-testid="visual-toolbar"
         >
           <div className="conv-visual-toolbar-meta">
@@ -486,11 +508,11 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
             {activeCspMode === 'isolated' ? (
               <span
                 className="conv-visual-isolated-badge"
-                title="已内联本地图片，启用严格隔离模式"
+                title={t('visual.isolatedTooltip')}
                 data-testid="visual-isolated-badge"
               >
                 <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                <span>隔离</span>
+                <span>{t('visual.isolated')}</span>
               </span>
             ) : null}
           </div>
@@ -500,12 +522,12 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
                 type="button"
                 className="conv-visual-action-btn"
                 onClick={onShowSource}
-                title="查看源码"
-                aria-label="查看源码"
+                title={t('visual.viewSource')}
+                aria-label={t('visual.viewSource')}
                 data-testid="visual-toggle-source"
               >
                 <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>源码</span>
+                <span>{t('visual.source')}</span>
               </button>
             ) : null}
             {suppliedFilePath ? (
@@ -513,8 +535,8 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
                 type="button"
                 className="conv-visual-action-btn"
                 onClick={handleReload}
-                title="刷新视图"
-                aria-label="刷新视图"
+                title={t('visual.refreshView')}
+                aria-label={t('visual.refreshView')}
                 data-testid="visual-reload"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -524,8 +546,8 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
               type="button"
               className="conv-visual-action-btn"
               onClick={() => void handleOpenInTab()}
-              title="在标签页打开"
-              aria-label="在标签页打开"
+              title={t('visual.openInTab')}
+              aria-label={t('visual.openInTab')}
               data-testid="visual-open-tab"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -534,8 +556,12 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
               type="button"
               className={`conv-visual-action-btn${copied ? ' is-active' : ''}`}
               onClick={() => void handleCopyPath()}
-              title={copied ? '已复制路径' : '复制绝对路径'}
-              aria-label={copied ? '已复制路径' : '复制绝对路径'}
+              title={
+                copied ? t('visual.pathCopied') : t('visual.copyAbsolutePath')
+              }
+              aria-label={
+                copied ? t('visual.pathCopied') : t('visual.copyAbsolutePath')
+              }
               data-testid="visual-copy-path"
             >
               {copied ? (
@@ -548,8 +574,16 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
               type="button"
               className={`conv-visual-action-btn${fullscreen ? ' is-active' : ''}`}
               onClick={handleToggleFullscreen}
-              title={fullscreen ? '退出全屏' : '全屏展开'}
-              aria-label={fullscreen ? '退出全屏' : '全屏展开'}
+              title={
+                fullscreen
+                  ? t('visual.exitFullscreen')
+                  : t('visual.enterFullscreen')
+              }
+              aria-label={
+                fullscreen
+                  ? t('visual.exitFullscreen')
+                  : t('visual.enterFullscreen')
+              }
               aria-pressed={fullscreen}
               data-testid="visual-toggle-fullscreen"
             >
@@ -565,12 +599,12 @@ export const InlineVisualBlock = memo(function InlineVisualBlock({
         <div className="conv-visual-canvas">
           {!isPreparedReady || !prepared ? (
             <div className="conv-visual-status" role="status">
-              正在加载视图...
+              {t('visual.loadingView')}
             </div>
           ) : (
             <VisualSandboxFrame
               html={prepared.html}
-              title={resolvedMeta.title || 'HTML 视图'}
+              title={resolvedMeta.title || t('visual.htmlViewTitle')}
               cacheKey={cacheKey}
               cspMode={prepared.cspMode}
               staticAllowedLinks={prepared.staticAllowedLinks}

@@ -1,7 +1,4 @@
-import type {
-  ExecutorProfileId,
-  LinkedWorktreeRepoInput,
-} from 'shared/types';
+import type { ExecutorProfileId, LinkedWorktreeRepoInput } from 'shared/types';
 import type { SessionStatus } from '@/lib/api';
 import { getAgentName } from '@/components/agents/AgentIcon';
 import type { KanbanProjectSessionRecord } from '@/hooks/useKanbanProjectSessions';
@@ -73,11 +70,30 @@ export const SESSION_STATUS_ORDER: ActiveSessionStatus[] = [
   'inreview',
   'done',
 ];
+const SESSION_STATUS_LABEL_KEYS: Record<ActiveSessionStatus, string> = {
+  todo: 'tasks:hubUtils.statusTodo',
+  inprogress: 'tasks:hubUtils.statusInProgress',
+  inreview: 'tasks:hubUtils.statusInReview',
+  done: 'tasks:hubUtils.statusDone',
+};
+
+export function getSessionStatusLabel(status: ActiveSessionStatus): string {
+  return i18n.t(SESSION_STATUS_LABEL_KEYS[status]);
+}
+
 export const SESSION_STATUS_LABELS: Record<ActiveSessionStatus, string> = {
-  todo: i18n.t('tasks:hubUtils.statusTodo'),
-  inprogress: i18n.t('tasks:hubUtils.statusInProgress'),
-  inreview: i18n.t('tasks:hubUtils.statusInReview'),
-  done: i18n.t('tasks:hubUtils.statusDone'),
+  get todo() {
+    return getSessionStatusLabel('todo');
+  },
+  get inprogress() {
+    return getSessionStatusLabel('inprogress');
+  },
+  get inreview() {
+    return getSessionStatusLabel('inreview');
+  },
+  get done() {
+    return getSessionStatusLabel('done');
+  },
 };
 export const SESSION_STATUS_LIGHT_COLORS: Record<ActiveSessionStatus, string> =
   {

@@ -1471,7 +1471,15 @@
     "confirmUpdate": "确认更新",
     "updatesAvailable": "插件有可用更新",
     "viewUpdates": "查看更新",
-    "updatesAvailableCount": "{{count}} 个插件有可用更新"
+    "updatesAvailableCount": "{{count}} 个插件有可用更新",
+    "triggerModeAuto": "自动触发 (auto)",
+    "triggerModeManual": "仅手动快捷键 (manual)",
+    "pressShortcutPlaceholder": "请按下快捷键组合 (Esc 取消)...",
+    "CancelRecordShortcut": "取消录制",
+    "addTokenPlaceholder": "输入热词后按 Enter 添加…",
+    "addTokenButton": "添加热词",
+    "addTokenShort": "添加",
+    "removeTokenAria": "移除 {{token}}"
   },
   "webService": {
     "title": "远程连接",
@@ -1766,7 +1774,32 @@
     "headlessTunnelConnecting": "正在连接…",
     "headlessTunnelDisconnected": "未连接",
     "headlessTunnelDisabled": "已停用",
-    "pairingDetected": "已从配对码识别主机地址"
+    "pairingDetected": "已从配对码识别主机地址",
+    "copyFailed": "复制失败",
+    "e2eeBadge": "端到端加密",
+    "cloudModePromptTitle": "是否使用「云服务 Beta」进行远程连接？",
+    "cloudModePromptDescription": "开启云服务可跨网络连接；若不使用云服务则采用局域网直连，请确保手机和电脑处于同一个局域网下。",
+    "useCloudServiceBeta": "使用云服务 Beta",
+    "useLanDirect": "使用局域网直连",
+    "lanDirectReminder": "当前为局域网直连模式：请确保手机和电脑处于同一个局域网（同一 Wi-Fi）下。",
+    "autoConnectLabel": "同账号与已配对设备免确认直连",
+    "autoConnectDescription": "两端登录同一 Dimo 账号或手机已配对时，免确认直连并显示 4 位连接码供对比",
+    "screenPermOpenedToast": "已打开「屏幕录制」授权设置，勾选 Dimo 后点击重新检测",
+    "accessibilityPermOpenedToast": "已打开「辅助功能」授权设置，勾选 Dimo 后即可启用远程操控",
+    "connectRequestApprovedToast": "已允许移动设备「{{deviceName}}」连接",
+    "pendingConnectRequestsTitle": "待确认连接请求",
+    "connectCodeLabel": "连接码 {{code}}",
+    "connectAction": "连接",
+    "ignoreAction": "忽略",
+    "remoteScreenPermissionsTitle": "远程屏幕与操控权限（本机）",
+    "recheckPermissions": "重新检测",
+    "screenRecordingLabel": "屏幕录制",
+    "screenRecordingDescription": "用于手机端实时查看电脑桌面与单窗口画面",
+    "accessibilityLabel": "辅助功能",
+    "accessibilityDescription": "用于手机端触控板鼠标移动、点击拖拽与键盘输入",
+    "permissionGranted": "已授权",
+    "grantPermission": "去授权",
+    "ed25519KeyBoundTooltip": "已绑定 Ed25519 设备硬件公钥"
   },
   "instructions": {
     "title": "快捷指令",
@@ -2291,6 +2324,11 @@
         "productivity": "生产力",
         "communication": "通信",
         "design": "设计"
+      },
+      "browseAllConnectors": "浏览全部连接器",
+      "loadMore": "加载更多",
+      "builtinDescriptions": {
+        "github": "议题、拉取请求和代码"
       }
     },
     "savePluginTargets": "保存 MCP 目标",
@@ -3727,7 +3765,16 @@
     "regionChina": "中国",
     "regionGlobal": "全球",
     "regionAmsterdam": "阿姆斯特丹",
-    "regionSingapore": "新加坡"
+    "regionSingapore": "新加坡",
+    "tailActionsAria": "Agent 控制与翻页",
+    "providerPresetNames": {
+      "volcengineAgentPlan": "火山 Agent Plan",
+      "volcengineCodingPlan": "火山 Coding Plan",
+      "qwenAiPlatform": "千问AI平台",
+      "qwenAiCodingPlan": "千问AI平台 Coding Plan",
+      "qwenAiTokenPlan": "千问AI平台 Token Plan",
+      "moark": "模力方舟"
+    }
   },
   "system": {
     "jsonTitle": "配置文件",
@@ -4211,7 +4258,15 @@
     "renameAction": "重命名",
     "createDialogTitle": "新增 {{agent}} 实例",
     "createDialogDescription": "创建独立隔离的纯净配置实例，创建后可单独配置鉴权与供应商。",
-    "renameDialogTitle": "重命名实例"
+    "renameDialogTitle": "重命名实例",
+    "createdSuccess": "已创建实例 {{name}}",
+    "createFailed": "创建实例失败",
+    "renamedSuccess": "已重命名实例为 {{name}}",
+    "renameFailed": "重命名实例失败",
+    "setDefaultSuccess": "已设为默认实例",
+    "setDefaultFailed": "设置默认实例失败",
+    "deletedSuccess": "已删除实例",
+    "deleteFailed": "删除实例失败"
   },
   "databaseHealth": {
     "title": "数据库健康",

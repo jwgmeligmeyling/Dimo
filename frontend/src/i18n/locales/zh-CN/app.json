@@ -206,6 +206,10 @@
     },
     "generic": {
       "title": "无法加载{{subject}}。"
+    },
+    "ghSetupRequired": {
+      "title": "暂无法加载 {{subject}}：需要安装并登录 GitHub CLI (gh)",
+      "hint": "请检查或安装 GitHub CLI (gh)，并完成 GitHub 账号登录后即可查看。"
     }
   },
   "workspaceBranch": {
@@ -326,5 +330,21 @@
     "failed": "上下文压缩失败",
     "duration": "{{value}} 秒",
     "contextTokens": "{{value}} tokens"
+  },
+  "mobileConnectBanner": {
+    "regionAria": "可用移动设备连接请求",
+    "connectedDevice": "已连接移动设备「{{deviceName}}」",
+    "sameAccount": "同账号 · {{accountName}}",
+    "verifyCodeTitle": "可与手机端显示的 4 位连接码对比核验",
+    "compareCodeTitle": "请对比手机端显示的 4 位连接码",
+    "codeLabel": "连接码 {{code}}",
+    "disconnect": "断开",
+    "discoveredDevice": "发现可用移动设备「{{deviceName}}」",
+    "connect": "连接",
+    "ignoreRequestAria": "忽略连接请求",
+    "ignore": "忽略",
+    "pairedOffline": "已配对手机「{{deviceName}}」尚未连接",
+    "viewConnection": "查看连接",
+    "ignoreOfflineAria": "忽略未连接提醒"
   }
 }

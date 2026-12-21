@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import { getSessionUiErrorMessage } from './sessionUiErrors';
 
 describe('getSessionUiErrorMessage', () => {
@@ -73,5 +74,29 @@ describe('getSessionUiErrorMessage', () => {
         '创建会话失败，请稍后重试。'
       )
     ).toBe('custom failure');
+  });
+
+  it('localizes uncommitted-changes checkout errors in English without leaking Chinese', async () => {
+    const previousLang = i18n.language;
+    await i18n.changeLanguage('en');
+    try {
+      const mapped = getSessionUiErrorMessage(
+        'Bad request: 当前分支feature-a中存在未提交更改，无法切换到main分支，请先提交或放弃更改。',
+        'fallback'
+      );
+      expect(mapped).not.toMatch(/[\u3400-\u9fff]/);
+      expect(mapped).toContain('uncommitted changes');
+
+      expect(
+        getSessionUiErrorMessage(
+          'Bad request: Current branch feature-a has uncommitted changes and cannot switch to main.',
+          'fallback'
+        )
+      ).toBe(
+        'Current branch feature-a has uncommitted changes and cannot switch to main.'
+      );
+    } finally {
+      await i18n.changeLanguage(previousLang);
+    }
   });
 });

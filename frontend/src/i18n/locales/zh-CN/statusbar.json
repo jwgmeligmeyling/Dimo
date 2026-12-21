@@ -197,7 +197,8 @@
       "browser_navigate": "导航到地址",
       "browser_close_tab": "关闭标签页",
       "browser_eval": "运行页面脚本"
-    }
+    },
+    "manageConnector": "管理连接器配置"
   },
   "versionMenu": {
     "triggerAria": "应用版本 {{version}}",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import {
   getCreatedSessionProfileMemoryUpdate,
   getComposerSessionId,
@@ -216,6 +217,26 @@ describe('session composer session helpers', () => {
       '\u4f1a\u8bddAl'
     );
     expect(truncateComposerSessionLabel('', 8)).toBe('\u4f1a\u8bdd');
+  });
+
+  it('uses English default session labels when UI language is English', async () => {
+    const previousLang = i18n.language;
+    await i18n.changeLanguage('en');
+    try {
+      expect(truncateComposerSessionLabel('', 8)).toBe('Session');
+      expect(
+        getComposerSessionLabels({
+          sessions: [{ id: 's1', displayName: 'Alpha' }],
+          selectedSessionId: undefined,
+          isNewSessionMode: true,
+        })
+      ).toEqual({
+        selectedSessionLabel: 'Session2',
+        compactSessionLabel: 'Session2',
+      });
+    } finally {
+      await i18n.changeLanguage(previousLang);
+    }
   });
 
   it('preserves and persists pre-selected controls across in-workspace new-session auto-creation while resetting on session/executor switches', async () => {

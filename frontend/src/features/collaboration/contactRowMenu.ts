@@ -237,7 +237,10 @@ export function buildContactRowMenuItems({
         { type: 'separator', id: 'sep-step-down' },
         {
           id: 'step-down-supervisor',
-          label: copy.stepDownSupervisor ?? '卸任主管',
+          label:
+            copy.stepDownSupervisor ??
+            CONTACT_ROW_MENU_COPY.stepDownSupervisor ??
+            '',
           icon: UserMinus,
           onSelect: onStepDownSupervisor,
         }

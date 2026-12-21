@@ -233,7 +233,7 @@ export function buildWorkspaceTabContextMenu(
   const newSessionSubmenu: ProductContextMenuItem = {
     type: 'submenu',
     id: 'new-session',
-    label: labels.session ?? '会话',
+    label: labels.session ?? i18n.t('panels:tabCreation.session'),
     onSelect: actions.openSession
       ? () => actions.openSession?.(agentList[0]?.id)
       : undefined,
@@ -253,12 +253,12 @@ export function buildWorkspaceTabContextMenu(
     const basicHeader: ProductContextMenuItem = {
       type: 'label',
       id: 'group-basic',
-      label: labels.basicGroup ?? '基础',
+      label: labels.basicGroup ?? i18n.t('panels:tabCreation.basicGroup'),
     };
     const newHeader: ProductContextMenuItem = {
       type: 'label',
       id: 'group-new',
-      label: labels.newGroup ?? labels.new ?? '新建',
+      label: labels.newGroup ?? labels.new ?? i18n.t('panels:tabCreation.new'),
     };
     const newSeparator: ProductContextMenuItem = {
       type: 'separator',
@@ -277,14 +277,16 @@ export function buildWorkspaceTabContextMenu(
       if (actions.openProcesses) {
         items.push({
           id: 'new-processes',
-          label: labels.processes ?? '执行进程',
+          label: labels.processes ?? i18n.t('panels:tabCreation.processes'),
           onSelect: actions.openProcesses,
         });
       }
       if (actions.openSessionDetails) {
         items.push({
           id: 'new-session-details',
-          label: labels.sessionDetails ?? '会话详情',
+          label:
+            labels.sessionDetails ??
+            i18n.t('panels:tabCreation.sessionDetails'),
           onSelect: actions.openSessionDetails,
         });
       }
@@ -310,14 +312,16 @@ export function buildWorkspaceTabContextMenu(
         basicHeader,
         {
           id: 'refresh',
-          label: labels.refresh ?? '刷新',
+          label: labels.refresh ?? i18n.t('panels:tabCreation.refresh'),
           onSelect: () => actions.refresh?.(),
         },
         closeSubmenu,
         splitSubmenu,
         {
           id: 'duplicate-terminal',
-          label: labels.duplicateTerminal ?? '复制Terminal',
+          label:
+            labels.duplicateTerminal ??
+            i18n.t('panels:tabCreation.duplicateTerminal'),
           onSelect: () => actions.duplicateTerminal?.(),
         },
         newSeparator,
@@ -339,7 +343,7 @@ export function buildWorkspaceTabContextMenu(
       basicHeader,
       {
         id: 'space-details',
-        label: labels.spaceDetails ?? '详情信息',
+        label: labels.spaceDetails ?? i18n.t('panels:tabCreation.spaceDetails'),
         onSelect: () => actions.openSpaceDetails?.(),
       },
       closeSubmenu,
@@ -348,12 +352,12 @@ export function buildWorkspaceTabContextMenu(
       newHeader,
       {
         id: 'new-assistant',
-        label: labels.newAssistant ?? '新助手',
+        label: labels.newAssistant ?? i18n.t('panels:tabCreation.newAssistant'),
         onSelect: () => actions.openNewAssistant?.(),
       },
       {
         id: 'new-group-chat',
-        label: labels.newGroupChat ?? '新群聊',
+        label: labels.newGroupChat ?? i18n.t('panels:tabCreation.newGroupChat'),
         onSelect: () => actions.openNewGroupChat?.(),
       },
       newSessionSubmenu,
@@ -391,7 +395,8 @@ export function buildWorkspaceTabContextMenu(
   if (actions.openSessionDetails) {
     newItems.push({
       id: 'new-session-details',
-      label: labels.sessionDetails ?? '会话详情',
+      label:
+        labels.sessionDetails ?? i18n.t('panels:tabCreation.sessionDetails'),
       onSelect: actions.openSessionDetails,
     });
   }
@@ -399,7 +404,7 @@ export function buildWorkspaceTabContextMenu(
   if (actions.openProcesses) {
     newItems.push({
       id: 'new-processes',
-      label: labels.processes ?? '进程',
+      label: labels.processes ?? i18n.t('panels:tabCreation.processes'),
       onSelect: actions.openProcesses,
     });
   }
@@ -410,7 +415,7 @@ export function buildWorkspaceTabContextMenu(
   return finish([
     {
       id: 'refresh',
-      label: labels.refresh ?? '刷新',
+      label: labels.refresh ?? i18n.t('panels:tabCreation.refresh'),
       onSelect: () => actions.refresh?.(),
     },
     closeSubmenu,

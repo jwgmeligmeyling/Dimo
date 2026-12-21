@@ -1,5 +1,6 @@
 import { useMemo, useCallback, useEffect } from 'react';
 import { useQueries } from '@tanstack/react-query';
+import i18n from '@/i18n';
 import { attemptsApi, executionProcessesApi } from '@/lib/api';
 import {
   useStopToastSuppression,
@@ -87,7 +88,7 @@ export function useAttemptExecution(
       if (sessionId) {
         await conversationApi.cancel({
           conversationId: sessionId,
-          reason: '用户请求停止',
+          reason: i18n.t('conversation:stopReason.userRequested'),
         });
         return;
       }

@@ -49,12 +49,7 @@ function FolderPickerBody({
   multiSelect = false,
 }: FolderPickerDialogProps & { multiSelect?: boolean }) {
   const modal = useModal();
-  const { t, i18n: i18nInstance } = useTranslation(['dialogs', 'common']);
-  const isZh = (
-    i18nInstance.resolvedLanguage ??
-    i18nInstance.language ??
-    ''
-  ).startsWith('zh');
+  const { t } = useTranslation(['dialogs', 'common']);
   const [currentPath, setCurrentPath] = useState<string>('');
   const [entries, setEntries] = useState<DirectoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -394,9 +389,9 @@ function FolderPickerBody({
               }
             >
               {multiSelect && selectedPaths.length > 0
-                ? isZh
-                  ? `导入已选 (${selectedPaths.length})`
-                  : `Select (${selectedPaths.length})`
+                ? t('folderPicker.selectCount', {
+                    count: selectedPaths.length,
+                  })
                 : t('folderPicker.selectPath')}
             </Button>
           </DialogFooter>

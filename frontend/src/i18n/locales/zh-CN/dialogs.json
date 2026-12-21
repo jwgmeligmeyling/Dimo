@@ -98,7 +98,8 @@
     "searchLabel": "搜索当前目录:",
     "selectCurrent": "选择当前",
     "gitRepo": "git 仓库",
-    "selectPath": "选择路径"
+    "selectPath": "选择路径",
+    "selectCount": "导入已选 ({{count}})"
   },
   "disclaimer": {
     "title": "安全提示",

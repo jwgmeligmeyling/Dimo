@@ -21144,7 +21144,7 @@ html[data-gpu-mode='software']
 }
 
 .tab-bar-drop-zone.is-drag-over::after {
-  content: '拖放到此打开标签页';
+  content: 'Drop here to open tab';
   position: absolute;
   top: 50%;
   left: 50%;
@@ -21158,6 +21158,10 @@ html[data-gpu-mode='software']
   z-index: 1000;
   white-space: nowrap;
   font-weight: 500;
+}
+
+:lang(zh) .tab-bar-drop-zone.is-drag-over::after {
+  content: '拖放到此打开标签页';
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

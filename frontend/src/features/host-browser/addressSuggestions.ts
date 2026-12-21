@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { completeBrowserAddress } from './completeAddress';
 
 export const ADDRESS_HISTORY_KEY = 'dimo.host-browser.address-history';
@@ -151,20 +152,28 @@ export function recordBrowserAddressVisit(
 /** Popup starts at 3 characters so a short accidental keypress stays quiet. */
 export const ADDRESS_QUERY_MIN_LENGTH = 3;
 
+const HAN_QUERY_RE = /[\u3400-\u9fff]/;
+
+type KnownSite = {
+  host: string;
+  title: string;
+  zhTitle?: string;
+};
+
 /**
  * Sites the bar can offer before they have been visited. Order is popularity
  * within the same match quality: `git` / `gith` must surface GitHub and Gitee
  * without waiting for the rest of the name.
  */
-const KNOWN_SITES: readonly { host: string; title: string }[] = [
+const KNOWN_SITES: readonly KnownSite[] = [
   { host: 'github.com', title: 'GitHub' },
   { host: 'gitee.com', title: 'Gitee' },
   { host: 'gitlab.com', title: 'GitLab' },
   { host: 'gitbook.com', title: 'GitBook' },
   { host: 'google.com', title: 'Google' },
   { host: 'bing.com', title: 'Bing' },
-  { host: 'baidu.com', title: '百度' },
-  { host: 'bilibili.com', title: '哔哩哔哩' },
+  { host: 'baidu.com', title: 'Baidu', zhTitle: '百度' },
+  { host: 'bilibili.com', title: 'Bilibili', zhTitle: '哔哩哔哩' },
   { host: 'youtube.com', title: 'YouTube' },
   { host: 'wikipedia.org', title: 'Wikipedia' },
   { host: 'stackoverflow.com', title: 'Stack Overflow' },
@@ -174,12 +183,12 @@ const KNOWN_SITES: readonly { host: string; title: string }[] = [
   { host: 'apple.com', title: 'Apple' },
   { host: 'amazon.com', title: 'Amazon' },
   { host: 'reddit.com', title: 'Reddit' },
-  { host: 'zhihu.com', title: '知乎' },
-  { host: 'weibo.com', title: '微博' },
-  { host: 'taobao.com', title: '淘宝' },
-  { host: 'jd.com', title: '京东' },
+  { host: 'zhihu.com', title: 'Zhihu', zhTitle: '知乎' },
+  { host: 'weibo.com', title: 'Weibo', zhTitle: '微博' },
+  { host: 'taobao.com', title: 'Taobao', zhTitle: '淘宝' },
+  { host: 'jd.com', title: 'JD.com', zhTitle: '京东' },
   { host: 'qq.com', title: 'QQ' },
-  { host: 'douyin.com', title: '抖音' },
+  { host: 'douyin.com', title: 'Douyin', zhTitle: '抖音' },
   { host: 'tiktok.com', title: 'TikTok' },
   { host: 'openai.com', title: 'OpenAI' },
   { host: 'x.com', title: 'X' },
@@ -189,9 +198,26 @@ const KNOWN_SITES: readonly { host: string; title: string }[] = [
   { host: 'figma.com', title: 'Figma' },
   { host: 'vercel.com', title: 'Vercel' },
   { host: 'csdn.net', title: 'CSDN' },
-  { host: 'juejin.cn', title: '掘金' },
+  { host: 'juejin.cn', title: 'Juejin', zhTitle: '掘金' },
   { host: 'v2ex.com', title: 'V2EX' },
 ];
+
+function isChineseUiLanguage(): boolean {
+  const lang = (i18n.resolvedLanguage ?? i18n.language ?? '')
+    .trim()
+    .toLowerCase();
+  return lang.startsWith('zh');
+}
+
+function siteDisplayTitle(site: KnownSite, isZh: boolean): string {
+  return isZh ? (site.zhTitle ?? site.title) : site.title;
+}
+
+function siteMatchesTitle(site: KnownSite, needle: string): boolean {
+  if (site.title.toLowerCase().includes(needle)) return true;
+  if (site.zhTitle && site.zhTitle.toLowerCase().includes(needle)) return true;
+  return false;
+}
 
 const SECOND_LEVEL_SUFFIXES = new Set([
   'com',
@@ -337,7 +363,9 @@ export function suggestBrowserAddresses(
   const query = raw.trim();
   if (!query || /\s/.test(query)) return [];
   const needle = meaningfulQuery(query);
-  if (needle.length < ADDRESS_QUERY_MIN_LENGTH) return [];
+  const minLength = HAN_QUERY_RE.test(needle) ? 2 : ADDRESS_QUERY_MIN_LENGTH;
+  if (needle.length < minLength) return [];
+  const isZh = isChineseUiLanguage();
 
   const visited = history
     .filter((entry) => entryMatches(entry, needle))
@@ -388,11 +416,12 @@ export function suggestBrowserAddresses(
     }
   }
 
+  const hostNeedle = hostPart(needle);
   const catalog = KNOWN_SITES.map((site, index) => ({
     site,
     index,
-    rank: rankHost(hostPart(needle), site.host),
-    titleRank: site.title.toLowerCase().includes(hostPart(needle)) ? 1 : null,
+    rank: rankHost(hostNeedle, site.host),
+    titleRank: siteMatchesTitle(site, hostNeedle) ? 1 : null,
   }))
     .map((item) => ({
       ...item,
@@ -412,7 +441,7 @@ export function suggestBrowserAddresses(
     suggestions.push({
       kind: 'completion',
       url,
-      title: item.site.title,
+      title: siteDisplayTitle(item.site, isZh),
       favicon: faviconForAddress(url),
     });
     seen.add(canonicalUrl(url));
@@ -426,7 +455,7 @@ export function suggestBrowserAddresses(
     suggestions.push({
       kind: 'completion',
       url: completed,
-      title: known?.title ?? hostnameOf(completed),
+      title: known ? siteDisplayTitle(known, isZh) : hostnameOf(completed),
       favicon: faviconForAddress(completed),
     });
   }

@@ -75,7 +75,7 @@ export const BUILTIN_CONNECTOR_CATALOG: readonly ConnectorCatalogEntry[] = [
     providerId: 'official_registry',
     serverId: 'github',
     name: 'GitHub',
-    description: '议题、拉取请求和代码',
+    description: 'Issues, pull requests, and code',
     category: 'developer_tools',
     kind: 'mcp',
     verified: true,

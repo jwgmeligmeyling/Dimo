@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Check, ChevronDown, Copy } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,6 +109,7 @@ export function MarkdownTable({
   children,
   ...props
 }: ComponentPropsWithoutRef<'table'>) {
+  const { t } = useTranslation('conversation');
   const scrollRegionId = useId();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
@@ -292,9 +294,13 @@ export function MarkdownTable({
               type="button"
               className={`conv-md-table-copy${copied ? ' is-copied' : ''}`}
               title={
-                copied ? `已复制 (${copiedFormat.toUpperCase()})` : '复制表格'
+                copied
+                  ? t('markdownTable.copiedFormat', {
+                      format: copiedFormat.toUpperCase(),
+                    })
+                  : t('markdownTable.copyTable')
               }
-              aria-label="复制表格"
+              aria-label={t('markdownTable.copyTable')}
             >
               {copied ? (
                 <Check className="h-3 w-3" />

@@ -21,6 +21,15 @@ import type {
   ProviderCatalogTemplateView,
 } from './providerCatalogTypes';
 
+const BUILTIN_PROVIDER_NAME_KEYS: Record<string, string> = {
+  '火山 Agent Plan': 'agents.providerPresetNames.volcengineAgentPlan',
+  '火山 Coding Plan': 'agents.providerPresetNames.volcengineCodingPlan',
+  千问AI平台: 'agents.providerPresetNames.qwenAiPlatform',
+  '千问AI平台 Coding Plan': 'agents.providerPresetNames.qwenAiCodingPlan',
+  '千问AI平台 Token Plan': 'agents.providerPresetNames.qwenAiTokenPlan',
+  模力方舟: 'agents.providerPresetNames.moark',
+};
+
 /**
  * Built-in presets for the Agent, followed by templates contributed through
  * enabled `provider.model.catalog` plugins.
@@ -138,8 +147,37 @@ export function useProviderCatalogList(agentId: string, enabled: boolean) {
     t,
   ]);
 
+  const localizedCatalog = useMemo<ProviderCatalogListView | null>(() => {
+    if (!catalog) return null;
+    const localizeName = (raw: string): string => {
+      const key = BUILTIN_PROVIDER_NAME_KEYS[raw];
+      return key ? t(key, { defaultValue: raw }) : raw;
+    };
+    return {
+      ...catalog,
+      templates: catalog.templates.map((template) => {
+        const nextName = localizeName(template.name);
+        const nextDisplayName =
+          typeof template.display_name === 'string'
+            ? localizeName(template.display_name)
+            : template.display_name;
+        if (
+          nextName === template.name &&
+          nextDisplayName === template.display_name
+        ) {
+          return template;
+        }
+        return {
+          ...template,
+          name: nextName,
+          display_name: nextDisplayName,
+        };
+      }),
+    };
+  }, [catalog, t]);
+
   return {
-    catalog,
+    catalog: localizedCatalog,
     catalogError,
     catalogGeneration,
     hasPresetCatalog,

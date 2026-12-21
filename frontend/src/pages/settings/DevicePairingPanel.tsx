@@ -201,8 +201,8 @@ export function DevicePairingPanel({
         });
         toast.info(
           permission === 'screen'
-            ? '已打开「屏幕录制」授权设置，勾选 Dimo 后点击重新检测'
-            : '已打开「辅助功能」授权设置，勾选 Dimo 后即可启用远程操控'
+            ? t('webService.screenPermOpenedToast')
+            : t('webService.accessibilityPermOpenedToast')
         );
       } catch (err) {
         toast.error(getErrorMessage(err));
@@ -210,7 +210,7 @@ export function DevicePairingPanel({
         setRequestingPerm(null);
       }
     },
-    [transport]
+    [t, transport]
   );
   const resolvedUrls = startedUrls ?? hostUrls;
   const resolvedReachability =
@@ -281,7 +281,11 @@ export function DevicePairingPanel({
         notifyConnectRequestsChanged();
         void loadDevices();
         if (approve) {
-          toast.success(`已允许移动设备「${request.device_name}」连接`);
+          toast.success(
+            t('webService.connectRequestApprovedToast', {
+              deviceName: request.device_name,
+            })
+          );
         }
       } catch (error) {
         const message = getErrorMessage(error);
@@ -584,7 +588,7 @@ export function DevicePairingPanel({
         >
           <div className="settings-pairing-addresses__header">
             <span className="settings-pairing-addresses__label">
-              待确认连接请求
+              {t('webService.pendingConnectRequestsTitle')}
             </span>
             <span className="settings-pairing-devices__count">
               {pendingRequests.length}
@@ -603,7 +607,7 @@ export function DevicePairingPanel({
                       {req.device_name}
                     </span>
                     <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-foreground">
-                      连接码 {req.sas_code}
+                      {t('webService.connectCodeLabel', { code: req.sas_code })}
                     </span>
                     {req.ip_address ? (
                       <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
@@ -619,7 +623,7 @@ export function DevicePairingPanel({
                       onClick={() => void respondConnectRequest(req, true)}
                     >
                       <Check className="mr-1 h-3.5 w-3.5" />
-                      连接
+                      {t('webService.connectAction')}
                     </Button>
                     <Button
                       variant="outline"
@@ -629,7 +633,7 @@ export function DevicePairingPanel({
                       onClick={() => void respondConnectRequest(req, false)}
                     >
                       <X className="mr-1 h-3.5 w-3.5" />
-                      忽略
+                      {t('webService.ignoreAction')}
                     </Button>
                   </div>
                 </div>
@@ -810,7 +814,7 @@ export function DevicePairingPanel({
         <div className="settings-pairing-block flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
-              远程屏幕与操控权限（本机）
+              {t('webService.remoteScreenPermissionsTitle')}
             </span>
             <Button
               variant="ghost"
@@ -822,7 +826,7 @@ export function DevicePairingPanel({
               {checkingScreenPerms ? (
                 <Loader2 className="mr-1 h-3 w-3 animate-spin" />
               ) : null}
-              重新检测
+              {t('webService.recheckPermissions')}
             </Button>
           </div>
           <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-background/60">
@@ -837,15 +841,15 @@ export function DevicePairingPanel({
                   )}
                 />
                 <span className="text-xs font-medium text-foreground">
-                  屏幕录制
+                  {t('webService.screenRecordingLabel')}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  用于手机端实时查看电脑桌面与单窗口画面
+                  {t('webService.screenRecordingDescription')}
                 </span>
               </div>
               {screenPerms.screenRecordingGranted ? (
                 <span className="shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  已授权
+                  {t('webService.permissionGranted')}
                 </span>
               ) : (
                 <Button
@@ -858,7 +862,7 @@ export function DevicePairingPanel({
                   {requestingPerm === 'screen' ? (
                     <Loader2 className="mr-1 h-3 w-3 animate-spin" />
                   ) : null}
-                  去授权
+                  {t('webService.grantPermission')}
                 </Button>
               )}
             </div>
@@ -873,15 +877,15 @@ export function DevicePairingPanel({
                   )}
                 />
                 <span className="text-xs font-medium text-foreground">
-                  辅助功能
+                  {t('webService.accessibilityLabel')}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  用于手机端触控板鼠标移动、点击拖拽与键盘输入
+                  {t('webService.accessibilityDescription')}
                 </span>
               </div>
               {screenPerms.accessibilityGranted ? (
                 <span className="shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  已授权
+                  {t('webService.permissionGranted')}
                 </span>
               ) : (
                 <Button
@@ -896,7 +900,7 @@ export function DevicePairingPanel({
                   {requestingPerm === 'accessibility' ? (
                     <Loader2 className="mr-1 h-3 w-3 animate-spin" />
                   ) : null}
-                  去授权
+                  {t('webService.grantPermission')}
                 </Button>
               )}
             </div>
@@ -964,7 +968,7 @@ export function DevicePairingPanel({
                         {device.public_key_ed25519 ? (
                           <span
                             className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
-                            title="已绑定 Ed25519 设备硬件公钥"
+                            title={t('webService.ed25519KeyBoundTooltip')}
                           >
                             Ed25519
                           </span>

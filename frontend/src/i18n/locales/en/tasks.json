@@ -9,6 +9,10 @@
     "attachments": "Attachments",
     "attachFiles": "Attach files",
     "dropFiles": "Drop files here",
+    "compactContext": "Compact context",
+    "enhancePrompt": "Enhance prompt",
+    "stopEnhancePrompt": "Stop enhancing prompt",
+    "defaultSessionLabel": "Session",
     "queueMessage": "Queue",
     "steerQueuedInstead": "Turn ended; queued for the next turn",
     "steerPluginBlocked": "Plugin actions cannot run as in-turn steering. Queue them instead.",
@@ -62,7 +66,9 @@
   },
   "sessionConversationView": {
     "backToBottom": "Back to bottom",
-    "loadingSession": "Loading session..."
+    "loadingSession": "Loading session...",
+    "workspaceLoadFailed": "Unable to load workspace. Please select the session again.",
+    "workspaceMissing": "No session content to display."
   },
   "hubListItem": {
     "running": "In progress",
@@ -178,7 +184,12 @@
     "zoomOut": "Zoom out",
     "resetZoom": "Reset to 100%",
     "showSessionList": "Show session list",
-    "hideSessionList": "Hide session list"
+    "hideSessionList": "Hide session list",
+    "handleTop": "Top connector",
+    "handleRight": "Right connector",
+    "handleBottom": "Bottom connector",
+    "handleLeft": "Left connector",
+    "defaultGroupName": "Group"
   },
   "sessionCreation": {
     "title": "New Session",

@@ -69,7 +69,7 @@ export function buildMessageBubbleMenuItems({
   if (onForward) {
     items.push({
       id: 'forward',
-      label: copy.forwardTo ?? '转发至',
+      label: copy.forwardTo ?? MESSAGE_BUBBLE_MENU_COPY.forwardTo ?? '',
       icon: Forward,
       onSelect: onForward,
     });
@@ -80,7 +80,10 @@ export function buildMessageBubbleMenuItems({
     if (onSaveToCollection) {
       items.push({
         id: 'save-to-collection',
-        label: copy.saveToCollection ?? '收藏到本空间',
+        label:
+          copy.saveToCollection ??
+          MESSAGE_BUBBLE_MENU_COPY.saveToCollection ??
+          '',
         icon: BookmarkPlus,
         onSelect: onSaveToCollection,
       });
@@ -88,7 +91,8 @@ export function buildMessageBubbleMenuItems({
     if (onDistillMemory) {
       items.push({
         id: 'distill-memory',
-        label: copy.distillMemory ?? '提炼为记忆',
+        label:
+          copy.distillMemory ?? MESSAGE_BUBBLE_MENU_COPY.distillMemory ?? '',
         icon: Brain,
         onSelect: onDistillMemory,
       });

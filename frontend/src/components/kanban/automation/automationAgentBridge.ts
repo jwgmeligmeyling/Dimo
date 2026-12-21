@@ -1,5 +1,7 @@
 import type { WorkflowDefinition } from 'shared/types';
 
+import i18n from '@/i18n';
+
 import type {
   StudioWorkflowDefinition,
   StudioWorkflowStep,
@@ -203,9 +205,21 @@ export interface DispatchedAutomationAgentSession {
   title: string;
 }
 
+function isZhUiLanguage(language?: string): boolean {
+  const resolved = (
+    language ??
+    i18n.resolvedLanguage ??
+    i18n.language ??
+    'en'
+  ).toLowerCase();
+  return resolved.startsWith('zh');
+}
+
 export function buildAutomationAgentPrompt(
-  input: AutomationAgentDispatchInput
+  input: AutomationAgentDispatchInput,
+  language?: string
 ): string {
+  const isZh = isZhUiLanguage(language);
   const activeSources = (input.sources ?? []).filter(
     (src) => !src.id.startsWith('placeholder-')
   );
@@ -217,7 +231,9 @@ export function buildAutomationAgentPrompt(
               `${src.title} (id=${src.id}, kind=${src.kind}, enabled=${src.enabled})`
           )
           .join('; ')
-      : '尚未连接真实外部事件源（可先按平台类型配置默认 filter）';
+      : isZh
+        ? '尚未连接真实外部事件源（可先按平台类型配置默认 filter）'
+        : 'No external event source connected yet (configure default filters by platform type first)';
 
   const agentsLine =
     (input.agentOptions ?? []).length > 0
@@ -233,31 +249,55 @@ export function buildAutomationAgentPrompt(
           .join(', ')
       : 'triage-bot, release-bot, reviewer-bot';
 
-  const lines: string[] = [
-    '请使用 `pulse-workflow-author` 与 `pulse-automation-architect` 技能处理以下自动化编排请求。',
-    '',
-    `## 用户诉求`,
-    input.instruction.trim(),
-    '',
-    `## 当前可用上下文`,
-    `- 已连接事件源: ${sourcesLine}`,
-    `- 可用编码 Agent: ${agentsLine}`,
-    `- 可用持久 Bot: ${botsLine}`,
-    `- 标准范例参考: examples/workflows/*.dimo-workflow.json`,
-  ];
+  const lines: string[] = isZh
+    ? [
+        '请使用 `pulse-workflow-author` 与 `pulse-automation-architect` 技能处理以下自动化编排请求。',
+        '',
+        '## 用户诉求',
+        input.instruction.trim(),
+        '',
+        '## 当前可用上下文',
+        `- 已连接事件源: ${sourcesLine}`,
+        `- 可用编码 Agent: ${agentsLine}`,
+        `- 可用持久 Bot: ${botsLine}`,
+        '- 标准范例参考: examples/workflows/*.dimo-workflow.json',
+      ]
+    : [
+        'Use the `pulse-workflow-author` and `pulse-automation-architect` skills to handle the following automation workflow request.',
+        '',
+        '## User Request',
+        input.instruction.trim(),
+        '',
+        '## Available Context',
+        `- Connected event sources: ${sourcesLine}`,
+        `- Available coding agents: ${agentsLine}`,
+        `- Available persistent bots: ${botsLine}`,
+        '- Reference examples: examples/workflows/*.dimo-workflow.json',
+      ];
 
   if (input.mode !== 'create' && input.currentDefinition) {
     const backendDef = toBackendWorkflowDefinition(input.currentDefinition);
     lines.push(
       '',
-      '## 目标工作流上下文',
-      `- workflow definitionId: ${input.definitionId ?? '(尚未持久化草稿，首次发布后自动生成)'}`,
+      isZh ? '## 目标工作流上下文' : '## Target Workflow Context',
+      `- workflow definitionId: ${
+        input.definitionId ??
+        (isZh
+          ? '(尚未持久化草稿，首次发布后自动生成)'
+          : '(unsaved draft; assigned automatically on first publish)')
+      }`,
       ...(input.sourceRuleId
-        ? [`- 关联存量 PulseRule ID: ${input.sourceRuleId}`]
+        ? [
+            isZh
+              ? `- 关联存量 PulseRule ID: ${input.sourceRuleId}`
+              : `- Linked PulseRule ID: ${input.sourceRuleId}`,
+          ]
         : []),
       ...(input.targetStepId
         ? [
-            `- 用户指定重点修改节点 stepId: ${input.targetStepId}（除非满足诉求必须调整上下游连线，否则保持其余节点稳定）`,
+            isZh
+              ? `- 用户指定重点修改节点 stepId: ${input.targetStepId}（除非满足诉求必须调整上下游连线，否则保持其余节点稳定）`
+              : `- Focused step to modify (stepId): ${input.targetStepId} (keep other steps stable unless fulfilling the request requires adjusting upstream or downstream edges)`,
           ]
         : []),
       '```json',
@@ -268,10 +308,19 @@ export function buildAutomationAgentPrompt(
 
   lines.push(
     '',
-    '## 执行要求',
-    '1. 统一以标准 WorkflowDefinition 表达任务（哪怕只有 2~3 个节点），在 `[vibex-studio:v1]` 元数据中填写简洁自然的人类语言标题与一句话摘要，不要把原始 `{{payload.*}}` 暴露在卡片标题中。',
-    '2. 调用 `workflow_publish` 发布工作流（修改已有工作流时务必传入原 `definitionId`），并同步调用 `pulse_rule_propose_or_save` 更新 `taskKind: "workflow_trigger"` 触发路由（外部平台事件需保留 `not_bot_actor` 防环条件）。',
-    '3. 完成后用两三句话简明告知已创建或更新的自动化链路摘要。'
+    ...(isZh
+      ? [
+          '## 执行要求',
+          '1. 统一以标准 WorkflowDefinition 表达任务（哪怕只有 2~3 个节点），在 `[vibex-studio:v1]` 元数据中填写简洁自然的人类语言标题与一句话摘要，不要把原始 `{{payload.*}}` 暴露在卡片标题中。',
+          '2. 调用 `workflow_publish` 发布工作流（修改已有工作流时务必传入原 `definitionId`），并同步调用 `pulse_rule_propose_or_save` 更新 `taskKind: "workflow_trigger"` 触发路由（外部平台事件需保留 `not_bot_actor` 防环条件）。',
+          '3. 完成后用两三句话简明告知已创建或更新的自动化链路摘要。',
+        ]
+      : [
+          '## Execution Requirements',
+          '1. Express the workflow using a standard WorkflowDefinition (even if it only has 2–3 steps). Fill in concise, natural human-readable titles and a one-sentence summary in the `[vibex-studio:v1]` metadata, and do not expose raw `{{payload.*}}` placeholders in card titles.',
+          '2. Call `workflow_publish` to publish the workflow (always pass the original `definitionId` when updating an existing workflow), and call `pulse_rule_propose_or_save` to update the `taskKind: "workflow_trigger"` trigger route (keep the `not_bot_actor` anti-loop condition for external platform events).',
+          '3. When finished, summarize the created or updated automation chain in 2–3 concise sentences.',
+        ])
   );
 
   return lines.join('\n');
@@ -286,9 +335,7 @@ export async function dispatchAutomationAgentRequest(
     resolvedProjectId = projects[0]?.id ?? '';
   }
   if (!resolvedProjectId) {
-    throw new Error(
-      '当前没有可用项目，请先打开或创建一个项目后再由 Agent 编排自动化。'
-    );
+    throw new Error(i18n.t('panels:pulseDeck.workbench.agent.noProjectError'));
   }
 
   const executor = (input.agentId || 'claude-code')
@@ -297,10 +344,15 @@ export async function dispatchAutomationAgentRequest(
     .replace(/-/g, '_');
   const titlePrefix =
     input.mode === 'create'
-      ? '新建自动化 · '
+      ? i18n.t('panels:pulseDeck.workbench.agent.sessionTitleCreatePrefix')
       : input.targetStepId
-        ? `修改节点(${input.targetStepId}) · `
-        : '修改自动化 · ';
+        ? i18n.t(
+            'panels:pulseDeck.workbench.agent.sessionTitleEditStepPrefix',
+            {
+              stepId: input.targetStepId,
+            }
+          )
+        : i18n.t('panels:pulseDeck.workbench.agent.sessionTitleEditPrefix');
   const sessionTitle = `${titlePrefix}${input.instruction.trim()}`.slice(0, 60);
   const fullPrompt = buildAutomationAgentPrompt(input);
 

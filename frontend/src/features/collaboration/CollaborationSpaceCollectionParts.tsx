@@ -1,8 +1,4 @@
-import {
-  useEffect,
-  useState,
-  type CSSProperties,
-} from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import '@/components/previews/markdownFileProse.css';
 import { useOptionalPanelActionsContext } from '@/contexts/PanelActionsContext';
 import { hostFileSrc, releaseHostFileSrc } from '@/lib/hostAsset';
@@ -234,9 +230,9 @@ export function fileToBase64(file: File): Promise<string> {
 }
 
 export function formatScopeLabel(scope: string): string {
-  if (scope === 'global') return '全局';
-  if (scope === 'private') return '私聊';
-  if (scope.startsWith('thread:')) return '本群';
+  if (scope === 'global') return i18n.t('panels:ui.memory.scopeGlobal');
+  if (scope === 'private') return i18n.t('panels:ui.memory.scopePrivate');
+  if (scope.startsWith('thread:')) return i18n.t('panels:ui.memory.scopeGroup');
   return scope;
 }
 
@@ -283,4 +279,3 @@ export function SpaceCollectionImagePreview({
     </div>
   );
 }
-

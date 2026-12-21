@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ZoomableImagePreview } from '@/components/previews/ZoomableImagePreview';
 import {
   getShikiTokenStyle,
@@ -72,6 +73,7 @@ export function FilePreviewPopover({
   isLoading = false,
   error = null,
 }: FilePreviewPopoverProps) {
+  const { t } = useTranslation('panels');
   const isImagePreview = previewKind === 'image';
   const lines = useMemo(
     () => (isImagePreview ? [] : content.split('\n')),
@@ -89,8 +91,9 @@ export function FilePreviewPopover({
   const selectionLabel = selection
     ? `Lines ${selection.start + 1}-${selection.end + 1}`
     : isImagePreview
-      ? '\u56fe\u7247\u9884\u89c8'
-      : '\u672a\u9009\u62e9\u884c';
+      ? t('filePreviewPopover.imagePreview')
+      : t('filePreviewPopover.noLinesSelected');
+  const closePreviewLabel = t('filePreviewPopover.closePreview');
 
   return (
     <div className="file-preview-popover popover-surface" style={style}>
@@ -103,15 +106,15 @@ export function FilePreviewPopover({
           type="button"
           className="icon-button file-preview-close"
           onClick={onClose}
-          aria-label={'\u5173\u95ed\u9884\u89c8'}
-          title={'\u5173\u95ed\u9884\u89c8'}
+          aria-label={closePreviewLabel}
+          title={closePreviewLabel}
         >
           <X size={14} aria-hidden />
         </button>
       </div>
       {isLoading ? (
         <div className="file-preview-status">
-          {'\u6b63\u5728\u52a0\u8f7d\u6587\u4ef6...'}
+          {t('filePreviewPopover.loadingFile')}
         </div>
       ) : error ? (
         <div className="file-preview-status file-preview-error">{error}</div>
@@ -132,7 +135,7 @@ export function FilePreviewPopover({
             </div>
           ) : (
             <div className="file-preview-status file-preview-error">
-              {'\u56fe\u7247\u9884\u89c8\u4e0d\u53ef\u7528'}
+              {t('filePreviewPopover.imagePreviewUnavailable')}
             </div>
           )}
         </div>
@@ -144,7 +147,7 @@ export function FilePreviewPopover({
               {selectionHints.length > 0 ? (
                 <div
                   className="file-preview-hints"
-                  aria-label={'\u9009\u62e9\u63d0\u793a'}
+                  aria-label={t('filePreviewPopover.selectionHints')}
                 >
                   {selectionHints.map((hint) => (
                     <span key={hint} className="file-preview-hint">
@@ -161,7 +164,7 @@ export function FilePreviewPopover({
                 onClick={onClearSelection}
                 disabled={!selection}
               >
-                {'\u6e05\u9664\u9009\u62e9'}
+                {t('filePreviewPopover.clearSelection')}
               </button>
               <button
                 type="button"
@@ -169,7 +172,7 @@ export function FilePreviewPopover({
                 onClick={onAddSelection}
                 disabled={!selection}
               >
-                {'\u6dfb\u52a0\u5230\u804a\u5929'}
+                {t('filePreviewPopover.addToChat')}
               </button>
             </div>
           </div>

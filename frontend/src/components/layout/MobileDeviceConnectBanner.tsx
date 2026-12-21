@@ -1,5 +1,6 @@
 import { Check, Smartphone, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import {
   type HostPairedDevice,
@@ -158,6 +159,7 @@ interface ConnectedMobileNotice {
 }
 
 export function MobileDeviceConnectBanner() {
+  const { t } = useTranslation('app');
   const [requests, setRequests] = useState<PendingDeviceConnectRequest[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null);
@@ -361,7 +363,7 @@ export function MobileDeviceConnectBanner() {
     >
       <div
         role="region"
-        aria-label="可用移动设备连接请求"
+        aria-label={t('mobileConnectBanner.regionAria')}
         className="pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-3 rounded-full border border-border bg-secondary/95 px-4 py-2 text-sm text-foreground shadow-lg backdrop-blur-md transition-all duration-150"
       >
         {connectedNotice && !active ? (
@@ -370,19 +372,25 @@ export function MobileDeviceConnectBanner() {
               <Check className="h-4 w-4" />
             </span>
             <span className="truncate font-semibold">
-              已连接移动设备「{connectedNotice.deviceName}」
+              {t('mobileConnectBanner.connectedDevice', {
+                deviceName: connectedNotice.deviceName,
+              })}
             </span>
             {connectedNotice.accountDisplayName ? (
               <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                同账号 · {connectedNotice.accountDisplayName}
+                {t('mobileConnectBanner.sameAccount', {
+                  accountName: connectedNotice.accountDisplayName,
+                })}
               </span>
             ) : null}
             {connectedNotice.sasCode ? (
               <span
                 className="shrink-0 rounded-md border border-border/70 bg-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-foreground"
-                title="可与手机端显示的 4 位连接码对比核验"
+                title={t('mobileConnectBanner.verifyCodeTitle')}
               >
-                连接码 {connectedNotice.sasCode}
+                {t('mobileConnectBanner.codeLabel', {
+                  code: connectedNotice.sasCode,
+                })}
               </span>
             ) : null}
             {connectedNotice.issuedDeviceId ? (
@@ -396,7 +404,7 @@ export function MobileDeviceConnectBanner() {
                 }}
                 className="ml-1 inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-[var(--surface-control-hover)] hover:text-destructive disabled:opacity-50"
               >
-                断开
+                {t('mobileConnectBanner.disconnect')}
               </button>
             ) : null}
           </>
@@ -410,18 +418,22 @@ export function MobileDeviceConnectBanner() {
               <Smartphone className="h-4 w-4" />
             </span>
             <span className="truncate text-sm font-semibold text-foreground">
-              发现可用移动设备「{active.device_name}」
+              {t('mobileConnectBanner.discoveredDevice', {
+                deviceName: active.device_name,
+              })}
             </span>
             {active.account_display_name ? (
               <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                同账号 · {active.account_display_name}
+                {t('mobileConnectBanner.sameAccount', {
+                  accountName: active.account_display_name,
+                })}
               </span>
             ) : null}
             <span
               className="shrink-0 rounded-md border border-border/70 bg-card px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-foreground"
-              title="请对比手机端显示的 4 位连接码"
+              title={t('mobileConnectBanner.compareCodeTitle')}
             >
-              连接码 {active.sas_code}
+              {t('mobileConnectBanner.codeLabel', { code: active.sas_code })}
             </span>
             {requests.length > 1 ? (
               <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
@@ -435,17 +447,17 @@ export function MobileDeviceConnectBanner() {
                 onClick={() => void handleRespond(active, true)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:opacity-50"
               >
-                连接
+                {t('mobileConnectBanner.connect')}
               </button>
               <button
                 type="button"
                 disabled={busyId === active.request_id}
                 onClick={() => void handleRespond(active, false)}
-                aria-label="忽略连接请求"
+                aria-label={t('mobileConnectBanner.ignoreRequestAria')}
                 className="inline-flex h-8 items-center rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-[var(--surface-control-hover)] hover:text-foreground disabled:opacity-50"
               >
                 <X className="h-3.5 w-3.5" />
-                <span className="ml-1">忽略</span>
+                <span className="ml-1">{t('mobileConnectBanner.ignore')}</span>
               </button>
             </div>
           </>
@@ -455,7 +467,9 @@ export function MobileDeviceConnectBanner() {
               <Smartphone className="h-4 w-4" />
             </span>
             <span className="truncate text-sm font-medium text-foreground">
-              已配对手机「{idleDevice.device_name}」尚未连接
+              {t('mobileConnectBanner.pairedOffline', {
+                deviceName: idleDevice.device_name,
+              })}
             </span>
             <div className="ml-1 flex items-center gap-1.5">
               <button
@@ -466,16 +480,16 @@ export function MobileDeviceConnectBanner() {
                 }}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
               >
-                查看连接
+                {t('mobileConnectBanner.viewConnection')}
               </button>
               <button
                 type="button"
                 onClick={dismissIdleReminder}
-                aria-label="忽略未连接提醒"
+                aria-label={t('mobileConnectBanner.ignoreOfflineAria')}
                 className="inline-flex h-8 items-center rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-[var(--surface-control-hover)] hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
-                <span className="ml-1">忽略</span>
+                <span className="ml-1">{t('mobileConnectBanner.ignore')}</span>
               </button>
             </div>
           </>

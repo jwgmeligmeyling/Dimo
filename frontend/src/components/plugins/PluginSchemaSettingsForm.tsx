@@ -4,6 +4,7 @@ import {
   notifyPluginConfigUpdated,
 } from '@dimoai/plugin-sdk';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -117,6 +118,7 @@ export function PluginSchemaSettingsForm({
   description,
   callHost,
 }: PluginSchemaSettingsFormProps) {
+  const { t } = useTranslation('settings');
   const typedSchema = schema as PluginSettingsJsonSchema;
   const properties = useMemo(
     () => typedSchema.properties ?? {},
@@ -414,7 +416,7 @@ export function PluginSchemaSettingsForm({
                           <span>{token}</span>
                           <button
                             type="button"
-                            aria-label={`移除 ${token}`}
+                            aria-label={t('plugins.removeTokenAria', { token })}
                             onClick={() =>
                               updateTokens(tokens.filter((_, i) => i !== idx))
                             }
@@ -428,7 +430,7 @@ export function PluginSchemaSettingsForm({
                         id={fieldId}
                         type="text"
                         placeholder={
-                          prop.placeholder ?? '输入热词后按 Enter 添加…'
+                          prop.placeholder ?? t('plugins.addTokenPlaceholder')
                         }
                         onKeyDown={(e) => {
                           const draft = e.currentTarget.value.trim();

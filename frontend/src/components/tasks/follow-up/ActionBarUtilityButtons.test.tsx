@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import i18n from '@/i18n';
 import { ActionBarUtilityButtons } from './ActionBarUtilityButtons';
 
 function renderUtilityButtons(
@@ -107,5 +108,39 @@ describe('ActionBarUtilityButtons', () => {
     fireEvent.click(screen.getByRole('button', { name: '提示词优化' }));
 
     expect(onEnhancePrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders English button labels when UI language is English', async () => {
+    const previousLang = i18n.language;
+    await i18n.changeLanguage('en');
+    try {
+      const { rerender } = renderUtilityButtons();
+      expect(
+        screen.getByRole('button', { name: 'Compact context' })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Enhance prompt' })
+      ).toBeInTheDocument();
+
+      rerender(
+        <ActionBarUtilityButtons
+          compactContextEnabled={true}
+          canCompactContext={true}
+          isCompactingContext={false}
+          promptEnhancementEnabled={true}
+          isEnhancingPrompt={true}
+          canEnhancePrompt={true}
+          onCompactContext={vi.fn()}
+          onEnhancePrompt={vi.fn()}
+        />
+      );
+      expect(
+        screen.getByRole('button', { name: 'Stop enhancing prompt' })
+      ).toBeInTheDocument();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLang);
+      });
+    }
   });
 });

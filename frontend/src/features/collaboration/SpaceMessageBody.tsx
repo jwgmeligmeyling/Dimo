@@ -1,4 +1,5 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, Forward } from 'lucide-react';
 import { ChatMessage, ChatMessageBubble } from '@astryxdesign/core/Chat';
 import { parseForwardedMessagePayload } from '@/features/bots/chat/forwardedMessage';
@@ -638,15 +639,19 @@ export function MessageDeliveryTicks({
   status: MessageDeliveryTickStatus;
   testId?: string;
 }) {
+  const { t } = useTranslation('panels');
   if (!status) return null;
   const isDelivered = status === 'delivered';
+  const tickLabel = isDelivered
+    ? t('collabCopy.delivered')
+    : t('collabCopy.sent');
   return (
     <span
       className={`collaboration-message-ticks collaboration-message-status-ticks ${isDelivered ? 'is-delivered' : 'is-sent'}`}
       data-testid={testId ?? 'collaboration-message-ticks'}
       data-status={isDelivered ? 'claimed' : 'queued'}
-      aria-label={isDelivered ? '已送达' : '已发送'}
-      title={isDelivered ? '已送达' : '已发送'}
+      aria-label={tickLabel}
+      title={tickLabel}
     >
       <Check
         size={11}
@@ -841,7 +846,10 @@ export const SpaceMessageBody = memo(function SpaceMessageBody({
                         data-testid="forwarded-from-badge"
                         className="mb-1.5 inline-flex items-center gap-1 border-b border-current/15 pb-1 text-[11px] opacity-80"
                       >
-                        <Forward className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <Forward
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
                         <span>
                           {i18n.t('bots:chat.forward.forwardedFrom', {
                             name: forwarded.fromLabel,

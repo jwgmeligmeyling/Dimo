@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { sanitizeMermaidSvg } from '@/lib/conversation-rendering/mermaidSvg';
 
 type MermaidDiagramProps = {
@@ -144,6 +145,7 @@ function useMermaidTheme(): 'default' | 'dark' {
 export const MermaidDiagram = memo(function MermaidDiagram({
   value,
 }: MermaidDiagramProps) {
+  const { t } = useTranslation('conversation');
   const reactId = useId();
   const theme = useMermaidTheme();
   const cacheKey = `${theme}:${value}`;
@@ -181,9 +183,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
         const { svg } = await mermaid.render(diagramId, value, container);
         const sanitized = sanitizeMermaidSvg(svg);
         if (!sanitized) {
-          throw new Error(
-            '\u56fe\u8868 SVG \u65e0\u6cd5\u5b89\u5168\u6e32\u67d3'
-          );
+          throw new Error(t('mermaid.unsafeSvg'));
         }
 
         setCachedMermaidSvg(cacheKey, sanitized);
@@ -197,7 +197,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
             message:
               error instanceof Error && error.message
                 ? error.message
-                : '\u672a\u77e5\u7684 Mermaid \u6e32\u67d3\u9519\u8bef',
+                : t('mermaid.unknownError'),
           });
         }
       } finally {
@@ -212,7 +212,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, diagramId, theme, value]);
+  }, [cacheKey, diagramId, t, theme, value]);
 
   return (
     <figure className="conv-md-mermaid">
@@ -222,7 +222,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
           role="status"
           aria-live="polite"
         >
-          {'\u6b63\u5728\u6e32\u67d3\u56fe\u8868...'}
+          {t('mermaid.rendering')}
         </div>
       ) : null}
 
@@ -230,7 +230,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
         <div
           className="conv-md-mermaid-svg"
           role="img"
-          aria-label={'Mermaid \u56fe\u8868'}
+          aria-label={t('mermaid.diagramAria')}
           dangerouslySetInnerHTML={{ __html: renderState.svg }}
         />
       ) : null}
@@ -238,7 +238,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({
       {renderState.status === 'error' ? (
         <div className="conv-md-mermaid-error" role="alert">
           <div className="conv-md-mermaid-error-title">
-            {'\u56fe\u8868\u6e32\u67d3\u5931\u8d25'}
+            {t('mermaid.renderFailed')}
           </div>
           <div className="conv-md-mermaid-error-detail">
             {renderState.message}

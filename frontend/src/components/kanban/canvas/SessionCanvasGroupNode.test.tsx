@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+import { resolveDisplayGroupName } from './canvasGrouping';
 import { SessionCanvasGroupNode } from './SessionCanvasGroupNode';
 
 vi.mock('@xyflow/react', () => ({
@@ -131,5 +133,77 @@ describe('SessionCanvasGroupNode', () => {
     expect(screen.getByDisplayValue('分组')).toHaveClass(
       'canvas-group-name-input'
     );
+  });
+
+  it('localizes stored default group names from either language while keeping custom names verbatim', async () => {
+    const previousLang = i18n.language;
+    try {
+      await i18n.changeLanguage('en');
+      expect(resolveDisplayGroupName('分组')).toBe('Group');
+      expect(resolveDisplayGroupName('分组_2')).toBe('Group_2');
+      expect(resolveDisplayGroupName('Sprint A')).toBe('Sprint A');
+
+      const { rerender } = render(
+        <SessionCanvasGroupNode
+          id="group-1"
+          data={{
+            instanceId: 'g1',
+            name: '分组',
+            index: 1,
+            count: 2,
+            overflow: 0,
+            showAll: false,
+            collapsed: false,
+          }}
+          selected={false}
+          type="sessionGroup"
+          dragging={false}
+          draggable
+          selectable
+          deletable
+          zIndex={1}
+          isConnectable={false}
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Group' })).toBeInTheDocument();
+
+      await act(async () => {
+        await i18n.changeLanguage('zh-CN');
+      });
+      expect(resolveDisplayGroupName('Group')).toBe('分组');
+      expect(resolveDisplayGroupName('Group_3')).toBe('分组_3');
+
+      rerender(
+        <SessionCanvasGroupNode
+          id="group-1"
+          data={{
+            instanceId: 'g1',
+            name: 'Group',
+            index: 1,
+            count: 2,
+            overflow: 0,
+            showAll: false,
+            collapsed: false,
+          }}
+          selected={false}
+          type="sessionGroup"
+          dragging={false}
+          draggable
+          selectable
+          deletable
+          zIndex={1}
+          isConnectable={false}
+          positionAbsoluteX={0}
+          positionAbsoluteY={0}
+        />
+      );
+      expect(screen.getByRole('button', { name: '分组' })).toBeInTheDocument();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previousLang);
+      });
+    }
   });
 });

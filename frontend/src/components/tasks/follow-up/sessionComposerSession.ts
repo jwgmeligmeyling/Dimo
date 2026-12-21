@@ -1,6 +1,11 @@
 import type { ExecutorProfileId } from 'shared/types';
+import i18n from '@/i18n';
 
-const DEFAULT_SESSION_LABEL = '\u4f1a\u8bdd';
+function getDefaultSessionLabel(): string {
+  return i18n.t('tasks:composer.defaultSessionLabel', {
+    defaultValue: 'Session',
+  });
+}
 
 type SessionLabelLike = {
   id: string;
@@ -94,7 +99,7 @@ export function truncateComposerSessionLabel(
   label: string,
   maxUnits = 8
 ): string {
-  if (!label) return DEFAULT_SESSION_LABEL;
+  if (!label) return getDefaultSessionLabel();
 
   let units = 0;
   let compact = '';
@@ -123,8 +128,9 @@ export function getComposerSessionLabels({
   selectedSessionLabel: string;
   compactSessionLabel: string;
 } {
+  const defaultLabel = getDefaultSessionLabel();
   if (isNewSessionMode) {
-    const label = `${DEFAULT_SESSION_LABEL}${sessions.length + 1}`;
+    const label = `${defaultLabel}${sessions.length + 1}`;
     return {
       selectedSessionLabel: label,
       compactSessionLabel: truncateComposerSessionLabel(label),
@@ -135,9 +141,8 @@ export function getComposerSessionLabels({
     (session) => session.id === selectedSessionId
   );
   const selectedSessionLabel =
-    selectedSessionSummary?.displayName ?? DEFAULT_SESSION_LABEL;
-  const compactSource =
-    selectedSessionSummary?.displayName ?? DEFAULT_SESSION_LABEL;
+    selectedSessionSummary?.displayName ?? defaultLabel;
+  const compactSource = selectedSessionSummary?.displayName ?? defaultLabel;
 
   return {
     selectedSessionLabel,

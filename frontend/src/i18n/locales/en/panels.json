@@ -277,7 +277,17 @@
     "splitRight": "Split right",
     "new": "New",
     "sort": "Sort",
-    "sortByName": "Sort by name"
+    "sortByName": "Sort by name",
+    "featuresGroup": "Features",
+    "basicGroup": "Basic",
+    "duplicateTerminal": "Duplicate Terminal",
+    "spaceDetails": "Details",
+    "newAssistant": "New Bot",
+    "newGroupChat": "New group chat",
+    "session": "Session",
+    "assistantDetails": "Bot details",
+    "spaceDetailsTitle": "{{title}} · Details",
+    "collaborationSpaceDefault": "Collaboration space"
   },
   "kanbanPanel": {
     "backToBoard": "Back to board",
@@ -324,7 +334,9 @@
     "cloneRepoDesc": "Clone from a remote Git repository URL",
     "dropFolderHint": "Drag and drop a local folder anywhere in this window to open",
     "enterGlobalProject": "Enter global scratch space (without binding a folder)",
-    "manageLinkedProjects": "Manage linked projects…"
+    "manageLinkedProjects": "Manage linked projects…",
+    "zeroStageSubtitleRemote": "Open an existing directory on the host, create a new project, or clone a remote repository.",
+    "remoteFolderHint": "Use \"Select Folder\" above to browse directories on the host"
   },
   "canvasSessionList": {
     "hide": "Hide session list",
@@ -417,7 +429,10 @@
     "offline": "Offline",
     "pairingDetected": "Endpoints detected from pairing code",
     "connectCodePlaceholder": "8-char code or pairing string",
-    "refreshHosts": "Refresh Hosts"
+    "refreshHosts": "Refresh Hosts",
+    "toggleCollaborationSpaces": "Show/hide collaboration spaces",
+    "toggleCollaborationThread": "Show/hide message thread",
+    "toggleCollaborationPreview": "Show/hide preview pane"
   },
   "branchInfo": {
     "notInWorktree": "Not currently in a Worktree. Please switch the target branch manually.",
@@ -472,7 +487,8 @@
     "reorderHint": "Drag to reorder",
     "unsplitLeftDock": "Unsplit",
     "moveSidebarRight": "Move sidebar right",
-    "moveSidebarLeft": "Move sidebar left"
+    "moveSidebarLeft": "Move sidebar left",
+    "dragPanelHandle": "Drag to reorder panel, or drag to the other side"
   },
   "workspaceSessionList": {
     "title": "Sessions",
@@ -1121,7 +1137,12 @@
     "dismissReply": "Cancel reply",
     "openPrivateChat": "Open private chat",
     "openSession": "Open session",
-    "backToBottom": "Back to bottom"
+    "backToBottom": "Back to bottom",
+    "saveToCollection": "Save to space collection",
+    "distillMemory": "Distill into memory",
+    "delivered": "Delivered",
+    "sent": "Sent",
+    "membersRepliedProgress": "{{completed}}/{{total}} members replied"
   },
   "spaceTag": {
     "none": "No tag",
@@ -1363,7 +1384,8 @@
       "sessionSettings": "Session settings",
       "chooseAnAgentFirst": "Choose an Agent first",
       "defaultSessionSettings": "Default session settings",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "defaultAgentRoleName": "{{agent}} · Default profile"
     },
     "collab": {
       "openBotMembername": "Open Bot {{memberName}}"
@@ -1577,11 +1599,14 @@
       "imagePreviewIsUnavailable": "Image preview is unavailable",
       "pdfPreviewIsUnavailable": "PDF preview is unavailable",
       "videoPreviewIsUnavailable": "Video preview is unavailable",
-      "videoTooLargeWindows": "当前文件过大（≥20MB），请通过文件资源管理器查看",
-      "videoTooLargeMac": "当前文件过大（≥20MB），请通过访达查看",
-      "unsupportedFormat": "当前文件格式暂不支持预览",
-      "openInFolder": "在文件夹中打开",
-      "selectAFileFromThe": "Select a file from the file tree to preview"
+      "videoTooLargeWindows": "File is too large (≥20MB). Open it in File Explorer.",
+      "videoTooLargeMac": "File is too large (≥20MB). Open it in Finder.",
+      "unsupportedFormat": "Preview is not supported for this file format",
+      "openInFolder": "Open in folder",
+      "selectAFileFromThe": "Select a file from the file tree to preview",
+      "openInFolderFailed": "Could not open in folder",
+      "confirmDiscardNamed": "Discard unsaved changes in \"{{name}}\"?",
+      "confirmDiscard": "Discard unsaved changes?"
     },
     "merge": {
       "ours": "Ours",
@@ -1648,6 +1673,43 @@
     },
     "workflow": {
       "workflowRun": "Workflow run"
+    },
+    "memory": {
+      "assetCategory": "Asset category",
+      "tabMemory": "Memory",
+      "tabTopics": "Topics",
+      "tabCollection": "Saved",
+      "changeLog": "Change log",
+      "add": "Add",
+      "new": "New",
+      "factAria": "Memory content",
+      "factPlaceholder": "Enter long-term memory or collaboration preferences…",
+      "scopePrivate": "DM",
+      "scopeGlobal": "Global",
+      "scopeGroup": "This group",
+      "save": "Save",
+      "topicSlugAria": "Topic slug",
+      "topicSlugPlaceholder": "Slug (e.g. mail-templates)",
+      "topicTitleAria": "Topic title",
+      "topicTitlePlaceholder": "Title (optional)",
+      "topicContentAria": "Topic content",
+      "topicContentPlaceholder": "Enter topic content…",
+      "noChangesYet": "No change log entries yet",
+      "editFactInputAria": "Edit memory content",
+      "saveFactEditAria": "Save memory changes",
+      "cancelEditAria": "Cancel edit",
+      "editFactAria": "Edit memory",
+      "deleteFactAria": "Delete memory",
+      "noMemoriesYet": "No memories yet",
+      "charCount": "{{count}} chars",
+      "editTopicAria": "Edit topic",
+      "deleteTopicAria": "Delete topic",
+      "noTopicsYet": "No topics yet",
+      "selectItemAria": "Select {{name}}",
+      "indexedTooltip": "Synced to memory index; click to remove",
+      "notIndexedTooltip": "Click to add to memory index",
+      "indexed": "Indexed",
+      "index": "Index"
     }
   },
   "pulseDeck": {
@@ -1663,7 +1725,11 @@
     "openWorkflowStudioCta": "Workflow Studio",
     "refreshAria": "Refresh Automation Tasks",
     "retry": "Retry",
-    "modes": { "off": "Off", "observe": "Observe", "auto": "Auto" },
+    "modes": {
+      "off": "Off",
+      "observe": "Observe",
+      "auto": "Auto"
+    },
     "sources": {
       "feishu": "Feishu",
       "jira": "Jira",
@@ -1867,7 +1933,11 @@
           "dailyDigestDesc": "Summarize past 24h commits and risks every weekday at 09:30 and notify you",
           "prReviewGateTitle": "PR Review & Human Sign-Off",
           "prReviewGateDesc": "Run Bot review and isolated checks on new PRs, then wait for your approval"
-        }
+        },
+        "noProjectError": "No project is available. Open or create a project before asking an Agent to build an automation.",
+        "sessionTitleCreatePrefix": "New automation · ",
+        "sessionTitleEditStepPrefix": "Edit step ({{stepId}}) · ",
+        "sessionTitleEditPrefix": "Edit automation · "
       },
       "tasks": {
         "searchPlaceholder": "Filter tasks…",
@@ -2174,5 +2244,15 @@
     "errLoad": "Failed to load bot tasks.",
     "errDelete": "Failed to delete bot task.",
     "errPromote": "Failed to approve observed match."
+  },
+  "filePreviewPopover": {
+    "imagePreview": "Image preview",
+    "noLinesSelected": "No lines selected",
+    "closePreview": "Close preview",
+    "loadingFile": "Loading file...",
+    "imagePreviewUnavailable": "Image preview unavailable",
+    "selectionHints": "Selection hints",
+    "clearSelection": "Clear selection",
+    "addToChat": "Add to chat"
   }
 }

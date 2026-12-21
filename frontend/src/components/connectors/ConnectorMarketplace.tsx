@@ -316,6 +316,29 @@ export function ConnectorMarketplace({
     [t]
   );
 
+  const getEntryDescription = useCallback(
+    (entry: ConnectorCatalogEntry): string =>
+      t(`mcp.marketplace.builtinDescriptions.${entry.id}`, {
+        defaultValue: entry.description,
+      }),
+    [t]
+  );
+
+  const matchesSearchQuery = useCallback(
+    (entry: ConnectorCatalogEntry, normalizedQuery: string): boolean => {
+      const categoryText = getCategoryLabel(entry.category).toLowerCase();
+      const displayDescription = getEntryDescription(entry).toLowerCase();
+      return (
+        entry.name.toLowerCase().includes(normalizedQuery) ||
+        entry.description.toLowerCase().includes(normalizedQuery) ||
+        displayDescription.includes(normalizedQuery) ||
+        entry.serverId.toLowerCase().includes(normalizedQuery) ||
+        categoryText.includes(normalizedQuery)
+      );
+    },
+    [getCategoryLabel, getEntryDescription]
+  );
+
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return catalogEntries.filter((entry) => {
@@ -326,14 +349,8 @@ export function ConnectorMarketplace({
       if (activeCategory !== 'all' && entry.category !== activeCategory) {
         return false;
       }
-      if (q) {
-        const categoryText = getCategoryLabel(entry.category).toLowerCase();
-        const matches =
-          entry.name.toLowerCase().includes(q) ||
-          entry.description.toLowerCase().includes(q) ||
-          entry.serverId.toLowerCase().includes(q) ||
-          categoryText.includes(q);
-        if (!matches) return false;
+      if (q && !matchesSearchQuery(entry, q)) {
+        return false;
       }
       return true;
     });
@@ -343,7 +360,7 @@ export function ConnectorMarketplace({
     connectedOnly,
     activeCategory,
     searchQuery,
-    getCategoryLabel,
+    matchesSearchQuery,
   ]);
 
   const connectedCount = useMemo(() => {
@@ -366,15 +383,7 @@ export function ConnectorMarketplace({
     for (const entry of catalogEntries) {
       const status = getEntryStatus(entry);
       if (connectedOnly && status === 'available') continue;
-      if (q) {
-        const categoryText = getCategoryLabel(entry.category).toLowerCase();
-        const matches =
-          entry.name.toLowerCase().includes(q) ||
-          entry.description.toLowerCase().includes(q) ||
-          entry.serverId.toLowerCase().includes(q) ||
-          categoryText.includes(q);
-        if (!matches) continue;
-      }
+      if (q && !matchesSearchQuery(entry, q)) continue;
       counts[entry.category] = (counts[entry.category] ?? 0) + 1;
     }
     return counts;
@@ -383,7 +392,7 @@ export function ConnectorMarketplace({
     getEntryStatus,
     connectedOnly,
     searchQuery,
-    getCategoryLabel,
+    matchesSearchQuery,
   ]);
 
   const isGroupedView =
@@ -741,7 +750,7 @@ export function ConnectorMarketplace({
               )}
             </div>
             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-              {entry.description}
+              {getEntryDescription(entry)}
             </p>
           </div>
         </div>
@@ -784,9 +793,7 @@ export function ConnectorMarketplace({
     <div
       className={cn(
         'dsh-connector-marketplace flex w-full flex-col text-foreground',
-        embedded
-          ? 'min-h-0'
-          : 'min-h-0 flex-1 overflow-hidden',
+        embedded ? 'min-h-0' : 'min-h-0 flex-1 overflow-hidden',
         mode === 'page' && !embedded && 'h-full'
       )}
     >
@@ -1177,7 +1184,7 @@ export function ConnectorMarketplace({
                       )}
                     </DialogTitle>
                     <DialogDescription className="line-clamp-2 text-xs">
-                      {connectingEntry.description}
+                      {getEntryDescription(connectingEntry)}
                     </DialogDescription>
                   </div>
                 </div>
@@ -1456,4 +1463,3 @@ export function ConnectorMarketplace({
     </div>
   );
 }
-

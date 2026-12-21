@@ -1,4 +1,5 @@
 import { memo, type MouseEvent, type PointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { CANVAS_HANDLE_SIDES, type CanvasHandleSide } from './canvasModel';
 import { useSessionCanvasView } from './CanvasViewContext';
@@ -10,11 +11,11 @@ const HANDLE_POSITION_CLASSES: Record<CanvasHandleSide, string> = {
   left: 'left-0 top-1/2 -translate-x-1/2 -translate-y-1/2',
 };
 
-const HANDLE_LABELS: Record<CanvasHandleSide, string> = {
-  top: '上方连接点',
-  right: '右侧连接点',
-  bottom: '下方连接点',
-  left: '左侧连接点',
+const HANDLE_LABEL_KEYS: Record<CanvasHandleSide, string> = {
+  top: 'hubCanvas.handleTop',
+  right: 'hubCanvas.handleRight',
+  bottom: 'hubCanvas.handleBottom',
+  left: 'hubCanvas.handleLeft',
 };
 
 export const CanvasNodeHandles = memo(function CanvasNodeHandles({
@@ -22,6 +23,7 @@ export const CanvasNodeHandles = memo(function CanvasNodeHandles({
 }: {
   instanceId: string;
 }) {
+  const { t } = useTranslation('tasks');
   const {
     beginHandleConnect,
     completeHandleConnect,
@@ -66,7 +68,7 @@ export const CanvasNodeHandles = memo(function CanvasNodeHandles({
         <button
           key={side}
           type="button"
-          aria-label={HANDLE_LABELS[side]}
+          aria-label={t(HANDLE_LABEL_KEYS[side])}
           data-testid={`canvas-node-handle-${instanceId}-${side}`}
           data-canvas-handle-node-id={instanceId}
           data-canvas-handle-side={side}

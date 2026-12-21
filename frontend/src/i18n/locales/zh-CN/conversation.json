@@ -856,5 +856,50 @@
     "linkedCanRetry": "已将「{{name}}」关联到本会话，现在可以重试。",
     "linkedAndRetrying": "已将「{{name}}」关联到本会话，正在重试…",
     "dismiss": "关闭提示"
+  },
+  "timeline": {
+    "loadEarlier": "更早的消息"
+  },
+  "codeBlock": {
+    "wrap": "自动换行",
+    "unwrap": "取消自动换行",
+    "copied": "已复制",
+    "copyCode": "复制代码"
+  },
+  "markdownTable": {
+    "copiedFormat": "已复制 ({{format}})",
+    "copyTable": "复制表格"
+  },
+  "mermaid": {
+    "unsafeSvg": "图表 SVG 无法安全渲染",
+    "unknownError": "未知的 Mermaid 渲染错误",
+    "rendering": "正在渲染图表...",
+    "diagramAria": "Mermaid 图表",
+    "renderFailed": "图表渲染失败"
+  },
+  "visual": {
+    "htmlPreview": "HTML 预览",
+    "previewHtml": "预览 HTML",
+    "preview": "预览",
+    "loadFileFailed": "无法读取视图文件：{{path}}",
+    "retry": "重试",
+    "toolbarAria": "视图操作栏",
+    "isolatedTooltip": "已内联本地图片，启用严格隔离模式",
+    "isolated": "隔离",
+    "viewSource": "查看源码",
+    "source": "源码",
+    "refreshView": "刷新视图",
+    "openInTab": "在标签页打开",
+    "pathCopied": "已复制路径",
+    "copyAbsolutePath": "复制绝对路径",
+    "exitFullscreen": "退出全屏",
+    "enterFullscreen": "全屏展开",
+    "loadingView": "正在加载视图...",
+    "htmlViewTitle": "HTML 视图",
+    "unexpectedNavigation": "检测到异常导航，已暂停该视图渲染",
+    "reload": "重新加载"
+  },
+  "stopReason": {
+    "userRequested": "用户请求停止"
   }
 }

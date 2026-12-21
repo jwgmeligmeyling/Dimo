@@ -12,6 +12,7 @@ import {
   filterVisibleBotSessions,
   getHideBotSessions,
   isBotCollaborationSession,
+  isCollaborationBootstrapPrompt,
   resetHideBotSessions,
   setHideBotSessions,
   subscribeHideBotSessions,
@@ -85,5 +86,46 @@ describe('hideBotSessions', () => {
         initial_prompt: 'Fix workspace layout bug',
       })
     ).toBe(false);
+  });
+
+  it('matches only exact English backend headers at the start of a line and rejects broad prefixes or mid-line quotes', () => {
+    const exactEnglishHeaders = [
+      '[Space identity and collaboration rules]',
+      '[Collaboration space member identity]',
+      '[Collaboration space direct chat identity]',
+      '[Collaboration space opening]',
+    ];
+    for (const header of exactEnglishHeaders) {
+      expect(isCollaborationBootstrapPrompt(`${header}\nBody`), header).toBe(
+        true
+      );
+      expect(
+        isCollaborationBootstrapPrompt(`Intro line\n${header}\nBody`),
+        `multiline ${header}`
+      ).toBe(true);
+      expect(
+        isCollaborationBootstrapPrompt(`User quoted ${header} mid-line`),
+        `mid-line ${header}`
+      ).toBe(false);
+    }
+
+    // Speculative short prefixes must not match ordinary user prompts
+    expect(
+      isCollaborationBootstrapPrompt('[Collaboration Space] design review')
+    ).toBe(false);
+    expect(isCollaborationBootstrapPrompt('[Space Identity] notes')).toBe(
+      false
+    );
+    expect(isCollaborationBootstrapPrompt('[Space identity] notes')).toBe(
+      false
+    );
+
+    // Legacy Chinese markers keep matching
+    expect(
+      isCollaborationBootstrapPrompt('[协作空间成员身份]\n你叫 Alice')
+    ).toBe(true);
+    expect(isCollaborationBootstrapPrompt('[Space 身份与协作规则]\n规则')).toBe(
+      true
+    );
   });
 });

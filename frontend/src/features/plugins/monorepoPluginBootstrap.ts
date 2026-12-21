@@ -87,7 +87,7 @@ const MONOREPO_PLUGIN_DESCRIPTORS: readonly MonorepoPluginDescriptor[] = [
   },
   {
     dirName: 'voice-input',
-    name: '语音输入',
+    name: 'Voice Input',
     version: '2.0.0',
     loader: () => import('../../../../plugins/voice-input/app/main.js'),
   },

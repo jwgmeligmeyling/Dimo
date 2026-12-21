@@ -1,10 +1,7 @@
 import { Archive, Lightbulb, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
-
-const COMPACT_CONTEXT_LABEL = '\u538b\u7f29\u4e0a\u4e0b\u6587';
-const ENHANCE_PROMPT_LABEL = '\u63d0\u793a\u8bcd\u4f18\u5316';
-const STOP_ENHANCE_PROMPT_LABEL = '\u505c\u6b62\u63d0\u793a\u8bcd\u4f18\u5316';
 
 type ActionBarUtilityButtonsProps = {
   compactContextEnabled: boolean;
@@ -27,6 +24,12 @@ export function ActionBarUtilityButtons({
   onCompactContext,
   onEnhancePrompt,
 }: ActionBarUtilityButtonsProps) {
+  const { t } = useTranslation('tasks');
+  const compactContextLabel = t('composer.compactContext');
+  const enhancePromptLabel = isEnhancingPrompt
+    ? t('composer.stopEnhancePrompt')
+    : t('composer.enhancePrompt');
+
   return (
     <>
       {compactContextEnabled ? (
@@ -36,8 +39,8 @@ export function ActionBarUtilityButtons({
           size="sm"
           variant="ghost"
           className="h-7 w-7 p-0"
-          title={COMPACT_CONTEXT_LABEL}
-          aria-label={COMPACT_CONTEXT_LABEL}
+          title={compactContextLabel}
+          aria-label={compactContextLabel}
         >
           {isCompactingContext ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -54,12 +57,8 @@ export function ActionBarUtilityButtons({
           size="sm"
           variant="ghost"
           className="h-7 w-7 p-0"
-          title={
-            isEnhancingPrompt ? STOP_ENHANCE_PROMPT_LABEL : ENHANCE_PROMPT_LABEL
-          }
-          aria-label={
-            isEnhancingPrompt ? STOP_ENHANCE_PROMPT_LABEL : ENHANCE_PROMPT_LABEL
-          }
+          title={enhancePromptLabel}
+          aria-label={enhancePromptLabel}
           aria-busy={isEnhancingPrompt}
         >
           {isEnhancingPrompt ? (

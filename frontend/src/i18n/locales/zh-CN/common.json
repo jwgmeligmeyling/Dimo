@@ -98,5 +98,9 @@
     "message": "如果 Dimo 帮助到了您，不如在 GitHub 点上 Star？",
     "later": "以后再说",
     "cta": "前往 GitHub 点 Star"
+  },
+  "buttons": {
+    "back": "返回",
+    "cancel": "取消"
   }
 }

@@ -1,9 +1,8 @@
 import { memo, useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Eye } from 'lucide-react';
 import { CodeBlock } from '../CodeBlock';
-import {
-  extractHtmlDocumentTitle,
-} from '@/lib/conversation-rendering/visuals/splitMessageVisualSegments';
+import { extractHtmlDocumentTitle } from '@/lib/conversation-rendering/visuals/splitMessageVisualSegments';
 import { isCompleteHtmlDocument } from '@/lib/conversation-rendering/visuals/visualShell';
 import { InlineVisualBlock } from './InlineVisualBlock';
 
@@ -31,6 +30,7 @@ export const HtmlCodeBlock = memo(function HtmlCodeBlock({
   isStreaming = false,
   deferHighlight = false,
 }: HtmlCodeBlockProps) {
+  const { t } = useTranslation('conversation');
   const [userMode, setUserMode] = useState<'code' | 'preview' | null>(null);
 
   const isCompleteDoc = useMemo(() => isCompleteHtmlDocument(code), [code]);
@@ -42,8 +42,11 @@ export const HtmlCodeBlock = memo(function HtmlCodeBlock({
   const handleShowSource = useCallback(() => setUserMode('code'), []);
 
   const resolvedTitle = useMemo(
-    () => title?.trim() || extractHtmlDocumentTitle(code) || 'HTML 预览',
-    [code, title]
+    () =>
+      title?.trim() ||
+      extractHtmlDocumentTitle(code) ||
+      t('visual.htmlPreview'),
+    [code, t, title]
   );
 
   if (effectiveMode === 'preview') {
@@ -72,12 +75,12 @@ export const HtmlCodeBlock = memo(function HtmlCodeBlock({
             type="button"
             className="conv-md-codeblock-action conv-md-codeblock-preview-btn"
             onClick={handleShowPreview}
-            title="预览 HTML"
-            aria-label="预览 HTML"
+            title={t('visual.previewHtml')}
+            aria-label={t('visual.previewHtml')}
             data-testid="html-codeblock-preview-toggle"
           >
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>预览</span>
+            <span>{t('visual.preview')}</span>
           </button>
         ) : null
       }

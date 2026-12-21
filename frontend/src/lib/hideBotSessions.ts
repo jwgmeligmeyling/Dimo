@@ -109,12 +109,28 @@ const COLLABORATION_BOOTSTRAP_MARKERS = [
   '[Space 身份与协作规则]',
 ] as const;
 
+const COLLABORATION_BOOTSTRAP_EN_LINE_HEADERS = [
+  '[Space identity and collaboration rules]',
+  '[Collaboration space member identity]',
+  '[Collaboration space direct chat identity]',
+  '[Collaboration space opening]',
+] as const;
+
+function hasLineStartingWith(text: string, header: string): boolean {
+  return text.startsWith(header) || text.includes(`\n${header}`);
+}
+
 export function isCollaborationBootstrapPrompt(
   prompt: string | null | undefined
 ): boolean {
   if (!prompt) return false;
-  return COLLABORATION_BOOTSTRAP_MARKERS.some((marker) =>
-    prompt.includes(marker)
+  if (
+    COLLABORATION_BOOTSTRAP_MARKERS.some((marker) => prompt.includes(marker))
+  ) {
+    return true;
+  }
+  return COLLABORATION_BOOTSTRAP_EN_LINE_HEADERS.some((header) =>
+    hasLineStartingWith(prompt, header)
   );
 }
 

@@ -206,6 +206,10 @@
     },
     "generic": {
       "title": "Failed to load {{subject}}."
+    },
+    "ghSetupRequired": {
+      "title": "Unable to load {{subject}}: GitHub CLI (gh) must be installed and signed in",
+      "hint": "Install or check GitHub CLI (gh) and sign in to your GitHub account to view this."
     }
   },
   "workspaceBranch": {
@@ -326,5 +330,21 @@
     "failed": "Context compaction failed",
     "duration": "{{value}}s",
     "contextTokens": "{{value}} tokens"
+  },
+  "mobileConnectBanner": {
+    "regionAria": "Available mobile device connection requests",
+    "connectedDevice": "Connected to mobile device \"{{deviceName}}\"",
+    "sameAccount": "Same account · {{accountName}}",
+    "verifyCodeTitle": "Verify against the 4-digit code shown on your phone",
+    "compareCodeTitle": "Compare with the 4-digit code shown on your phone",
+    "codeLabel": "Code {{code}}",
+    "disconnect": "Disconnect",
+    "discoveredDevice": "Mobile device \"{{deviceName}}\" found",
+    "connect": "Connect",
+    "ignoreRequestAria": "Ignore connection request",
+    "ignore": "Ignore",
+    "pairedOffline": "Paired phone \"{{deviceName}}\" is not connected",
+    "viewConnection": "View connection",
+    "ignoreOfflineAria": "Dismiss offline reminder"
   }
 }

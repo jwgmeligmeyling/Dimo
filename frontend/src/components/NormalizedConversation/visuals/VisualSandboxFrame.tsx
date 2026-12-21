@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useOpenImagePreview } from '@/hooks/useOpenImagePreview';
 import { openExternalUrl } from '@/lib/desktopShell';
 import {
@@ -75,6 +76,7 @@ export const VisualSandboxFrame = memo(function VisualSandboxFrame({
   fullscreen = false,
   onReloadRequest,
 }: VisualSandboxFrameProps) {
+  const { t } = useTranslation('conversation');
   const openImagePreview = useOpenImagePreview();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -375,14 +377,14 @@ export const VisualSandboxFrame = memo(function VisualSandboxFrame({
         data-testid="visual-frame-retired"
       >
         <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>检测到异常导航，已暂停该视图渲染</span>
+        <span>{t('visual.unexpectedNavigation')}</span>
         <button
           type="button"
           className="conv-visual-action-btn"
           onClick={handleManualReload}
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>重新加载</span>
+          <span>{t('visual.reload')}</span>
         </button>
       </div>
     );

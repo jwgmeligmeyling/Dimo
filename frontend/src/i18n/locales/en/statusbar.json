@@ -197,7 +197,8 @@
       "browser_navigate": "Navigate a tab",
       "browser_close_tab": "Close a tab",
       "browser_eval": "Run page JavaScript"
-    }
+    },
+    "manageConnector": "Manage connector settings"
   },
   "versionMenu": {
     "triggerAria": "App version {{version}}",

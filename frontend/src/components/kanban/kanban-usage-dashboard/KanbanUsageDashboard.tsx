@@ -46,7 +46,12 @@ import { UsageDimensionPanels } from './UsageDimensionPanels';
 import { UsageSessionsPanel } from './UsageSessionsPanel';
 
 export function KanbanUsageDashboard() {
-  const { t } = useTranslation(['tasks', 'common']);
+  const { t, i18n } = useTranslation(['tasks', 'common']);
+  const dateLocale = (i18n.resolvedLanguage ?? i18n.language ?? '')
+    .toLowerCase()
+    .startsWith('zh')
+    ? 'zh-CN'
+    : i18n.resolvedLanguage || i18n.language || 'en-US';
   const queryClient = useQueryClient();
   const { projectId } = useProject();
   const { projects } = useProjects();
@@ -174,12 +179,12 @@ export function KanbanUsageDashboard() {
       if (diffDays === 1) return t('usageDashboard.yesterday');
       if (diffDays < 7) return t('usageDashboard.daysAgo', { count: diffDays });
 
-      return date.toLocaleDateString('zh-CN', {
+      return date.toLocaleDateString(dateLocale, {
         month: 'short',
         day: 'numeric',
       });
     },
-    [t]
+    [dateLocale, t]
   );
 
   const formatRelativeTime = useCallback(

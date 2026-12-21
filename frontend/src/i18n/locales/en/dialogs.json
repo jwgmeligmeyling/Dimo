@@ -98,7 +98,8 @@
     "searchLabel": "Search current directory:",
     "selectCurrent": "Select current",
     "gitRepo": "git repository",
-    "selectPath": "Select path"
+    "selectPath": "Select path",
+    "selectCount": "Select ({{count}})"
   },
   "disclaimer": {
     "title": "Security Notice",

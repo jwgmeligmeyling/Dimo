@@ -36,7 +36,14 @@ export function useCollaborationMemberMention(): CollaborationMemberMentionConte
 
 export function isBroadcastMemberNickname(nickname: string): boolean {
   const clean = nickname.replace(/^@+/, '').trim();
-  return clean === '全体成员' || clean === '全体';
+  const lower = clean.toLowerCase();
+  return (
+    clean === '全体成员' ||
+    clean === '全体' ||
+    lower === 'all' ||
+    lower === 'everyone' ||
+    lower === 'all members'
+  );
 }
 
 export function buildMemberMentionContextValue(

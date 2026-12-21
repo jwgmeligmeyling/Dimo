@@ -27,8 +27,17 @@ const CONNECTION_ERROR_TURN_CODES = new Set<string>([
 
 const GENERIC_BACKEND_CONNECTING_TITLES = new Set([
   '正在连接 Agent…',
-  'Connecting to agent…',
+  'connecting to agent…',
+  'connecting to agent...',
 ]);
+
+function isGenericBackendConnectingTitle(title: string): boolean {
+  const trimmed = title.trim();
+  return (
+    GENERIC_BACKEND_CONNECTING_TITLES.has(trimmed) ||
+    GENERIC_BACKEND_CONNECTING_TITLES.has(trimmed.toLowerCase())
+  );
+}
 
 export type RuntimeStatusPlacement = 'composer' | 'stream';
 
@@ -228,7 +237,7 @@ export function deriveInlineStreamRuntimeStatus(
           };
     const titleOverride =
       reconnectNotice?.title &&
-      !GENERIC_BACKEND_CONNECTING_TITLES.has(reconnectNotice.title)
+      !isGenericBackendConnectingTitle(reconnectNotice.title)
         ? reconnectNotice.title
         : null;
 

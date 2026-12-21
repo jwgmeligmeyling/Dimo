@@ -1,4 +1,5 @@
 import { memo, useCallback, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, Copy, WrapText } from 'lucide-react';
 import FileIcon from '@/components/FileIcon';
 import { useTemporaryFlag } from '@/hooks/useTemporaryFlag';
@@ -158,6 +159,7 @@ export const CodeBlock = memo(function CodeBlock({
   deferHighlight = false,
   headerExtra,
 }: CodeBlockProps) {
+  const { t } = useTranslation('conversation');
   const [copied, triggerCopied] = useTemporaryFlag(1200);
   const [wrapped, setWrapped] = useState(false);
   const languageTag = extractLanguageTag(className);
@@ -212,8 +214,8 @@ export const CodeBlock = memo(function CodeBlock({
             type="button"
             className={`conv-md-codeblock-action${wrapped ? ' is-active' : ''}`}
             onClick={toggleWrap}
-            title={wrapped ? '取消自动换行' : '自动换行'}
-            aria-label={wrapped ? '取消自动换行' : '自动换行'}
+            title={wrapped ? t('codeBlock.unwrap') : t('codeBlock.wrap')}
+            aria-label={wrapped ? t('codeBlock.unwrap') : t('codeBlock.wrap')}
             aria-pressed={wrapped}
           >
             <WrapText className="h-3.5 w-3.5" />
@@ -222,8 +224,10 @@ export const CodeBlock = memo(function CodeBlock({
             type="button"
             className={`conv-md-codeblock-copy${copied ? ' is-copied' : ''}`}
             onClick={handleCopy}
-            title={copied ? '已复制' : '复制代码'}
-            aria-label={copied ? '已复制' : '复制代码'}
+            title={copied ? t('codeBlock.copied') : t('codeBlock.copyCode')}
+            aria-label={
+              copied ? t('codeBlock.copied') : t('codeBlock.copyCode')
+            }
           >
             {copied ? (
               <Check className="h-3.5 w-3.5" />

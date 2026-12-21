@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import i18n from '@/i18n';
 import {
   recordBrowserAddressVisit,
   suggestBrowserAddresses,
@@ -159,6 +160,47 @@ describe('suggestBrowserAddresses', () => {
         favicon: 'https://docs.linear.app/favicon.ico',
       },
     ]);
+  });
+
+  it('shows English brand names in English UI while still matching Chinese names in either language', async () => {
+    const previousLang = i18n.language;
+    try {
+      await i18n.changeLanguage('en');
+      const enByAscii = suggestBrowserAddresses('baidu', []);
+      expect(enByAscii[0]).toMatchObject({
+        url: 'https://baidu.com/',
+        title: 'Baidu',
+      });
+      const enByZh = suggestBrowserAddresses('百度', []);
+      expect(enByZh[0]).toMatchObject({
+        url: 'https://baidu.com/',
+        title: 'Baidu',
+      });
+      const enZhihu = suggestBrowserAddresses('知乎', []);
+      expect(enZhihu[0]).toMatchObject({
+        url: 'https://zhihu.com/',
+        title: 'Zhihu',
+      });
+      const enJuejin = suggestBrowserAddresses('掘金', []);
+      expect(enJuejin[0]).toMatchObject({
+        url: 'https://juejin.cn/',
+        title: 'Juejin',
+      });
+
+      await i18n.changeLanguage('zh-CN');
+      const zhByAscii = suggestBrowserAddresses('baidu', []);
+      expect(zhByAscii[0]).toMatchObject({
+        url: 'https://baidu.com/',
+        title: '百度',
+      });
+      const zhByZh = suggestBrowserAddresses('知乎', []);
+      expect(zhByZh[0]).toMatchObject({
+        url: 'https://zhihu.com/',
+        title: '知乎',
+      });
+    } finally {
+      await i18n.changeLanguage(previousLang);
+    }
   });
 });
 

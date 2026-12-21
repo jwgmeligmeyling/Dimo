@@ -1471,7 +1471,15 @@
     "confirmUpdate": "Confirm update",
     "updatesAvailable": "Plugin updates available",
     "viewUpdates": "View updates",
-    "updatesAvailableCount": "{{count}} plugin updates available"
+    "updatesAvailableCount": "{{count}} plugin updates available",
+    "triggerModeAuto": "Automatic (auto)",
+    "triggerModeManual": "Manual shortcut only (manual)",
+    "pressShortcutPlaceholder": "Press shortcut keys (Esc to cancel)...",
+    "CancelRecordShortcut": "Cancel recording",
+    "addTokenPlaceholder": "Type a hotword and press Enter…",
+    "addTokenButton": "Add hotword",
+    "addTokenShort": "Add",
+    "removeTokenAria": "Remove {{token}}"
   },
   "webService": {
     "title": "Remote connection",
@@ -1766,7 +1774,32 @@
     "headlessTunnelConnecting": "Connecting…",
     "headlessTunnelDisconnected": "Disconnected",
     "headlessTunnelDisabled": "Disabled",
-    "pairingDetected": "Endpoints detected from pairing code"
+    "pairingDetected": "Endpoints detected from pairing code",
+    "copyFailed": "Copy failed",
+    "e2eeBadge": "End-to-end encrypted",
+    "cloudModePromptTitle": "Use \"Cloud Service Beta\" for remote connections?",
+    "cloudModePromptDescription": "Enable Cloud Service to connect across networks; otherwise direct LAN connection is used, requiring your phone and computer to be on the same local network.",
+    "useCloudServiceBeta": "Use Cloud Service Beta",
+    "useLanDirect": "Use LAN Direct",
+    "lanDirectReminder": "Direct LAN mode is active: make sure your phone and computer are on the same local network (same Wi-Fi).",
+    "autoConnectLabel": "Auto-connect same-account and paired devices",
+    "autoConnectDescription": "Automatically connect without prompting when signed into the same Dimo account or already paired, and show a 4-digit code to verify",
+    "screenPermOpenedToast": "Opened \"Screen Recording\" settings. Check Dimo, then click Re-check.",
+    "accessibilityPermOpenedToast": "Opened \"Accessibility\" settings. Check Dimo to enable remote control.",
+    "connectRequestApprovedToast": "Allowed mobile device \"{{deviceName}}\" to connect",
+    "pendingConnectRequestsTitle": "Pending connection requests",
+    "connectCodeLabel": "Code {{code}}",
+    "connectAction": "Connect",
+    "ignoreAction": "Ignore",
+    "remoteScreenPermissionsTitle": "Remote screen & control permissions (this computer)",
+    "recheckPermissions": "Re-check",
+    "screenRecordingLabel": "Screen Recording",
+    "screenRecordingDescription": "Allows your phone to view this desktop and individual windows in real time",
+    "accessibilityLabel": "Accessibility",
+    "accessibilityDescription": "Allows your phone trackpad to move the cursor, click, drag, and type",
+    "permissionGranted": "Granted",
+    "grantPermission": "Grant access",
+    "ed25519KeyBoundTooltip": "Ed25519 hardware public key bound"
   },
   "instructions": {
     "title": "Quick instructions",
@@ -2291,6 +2324,11 @@
         "productivity": "Productivity",
         "communication": "Communication",
         "design": "Design"
+      },
+      "browseAllConnectors": "Browse all connectors",
+      "loadMore": "Load more",
+      "builtinDescriptions": {
+        "github": "Issues, pull requests, and code"
       }
     },
     "savePluginTargets": "Save MCP targets",
@@ -3727,7 +3765,16 @@
     "regionChina": "China",
     "regionGlobal": "Global",
     "regionAmsterdam": "Amsterdam",
-    "regionSingapore": "Singapore"
+    "regionSingapore": "Singapore",
+    "tailActionsAria": "Agent controls and pagination",
+    "providerPresetNames": {
+      "volcengineAgentPlan": "Volcengine Agent Plan",
+      "volcengineCodingPlan": "Volcengine Coding Plan",
+      "qwenAiPlatform": "Qwen AI Platform",
+      "qwenAiCodingPlan": "Qwen AI Platform Coding Plan",
+      "qwenAiTokenPlan": "Qwen AI Platform Token Plan",
+      "moark": "MoArk"
+    }
   },
   "system": {
     "jsonTitle": "Config file",
@@ -4211,7 +4258,15 @@
     "renameAction": "Rename",
     "createDialogTitle": "New {{agent}} instance",
     "createDialogDescription": "Create an isolated instance configuration. You can configure authentication and model providers separately after creation.",
-    "renameDialogTitle": "Rename instance"
+    "renameDialogTitle": "Rename instance",
+    "createdSuccess": "Created instance {{name}}",
+    "createFailed": "Failed to create instance",
+    "renamedSuccess": "Renamed instance to {{name}}",
+    "renameFailed": "Failed to rename instance",
+    "setDefaultSuccess": "Set as default instance",
+    "setDefaultFailed": "Failed to set default instance",
+    "deletedSuccess": "Deleted instance",
+    "deleteFailed": "Failed to delete instance"
   },
   "databaseHealth": {
     "title": "Database health",

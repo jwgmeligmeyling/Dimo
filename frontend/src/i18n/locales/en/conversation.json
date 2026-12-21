@@ -856,5 +856,50 @@
     "linkedCanRetry": "Linked \"{{name}}\" to this session. You can retry now.",
     "linkedAndRetrying": "Linked \"{{name}}\" to this session and retrying…",
     "dismiss": "Dismiss notice"
+  },
+  "timeline": {
+    "loadEarlier": "Load earlier messages"
+  },
+  "codeBlock": {
+    "wrap": "Wrap lines",
+    "unwrap": "Disable line wrap",
+    "copied": "Copied",
+    "copyCode": "Copy code"
+  },
+  "markdownTable": {
+    "copiedFormat": "Copied ({{format}})",
+    "copyTable": "Copy table"
+  },
+  "mermaid": {
+    "unsafeSvg": "Diagram SVG could not be rendered safely",
+    "unknownError": "Unknown Mermaid rendering error",
+    "rendering": "Rendering diagram...",
+    "diagramAria": "Mermaid diagram",
+    "renderFailed": "Failed to render diagram"
+  },
+  "visual": {
+    "htmlPreview": "HTML Preview",
+    "previewHtml": "Preview HTML",
+    "preview": "Preview",
+    "loadFileFailed": "Unable to read view file: {{path}}",
+    "retry": "Retry",
+    "toolbarAria": "View toolbar",
+    "isolatedTooltip": "Local images inlined; strict isolation mode enabled",
+    "isolated": "Isolated",
+    "viewSource": "View source",
+    "source": "Source",
+    "refreshView": "Refresh view",
+    "openInTab": "Open in tab",
+    "pathCopied": "Path copied",
+    "copyAbsolutePath": "Copy absolute path",
+    "exitFullscreen": "Exit fullscreen",
+    "enterFullscreen": "Expand fullscreen",
+    "loadingView": "Loading view...",
+    "htmlViewTitle": "HTML View",
+    "unexpectedNavigation": "Unexpected navigation detected; view rendering paused",
+    "reload": "Reload"
+  },
+  "stopReason": {
+    "userRequested": "Stopped by user"
   }
 }

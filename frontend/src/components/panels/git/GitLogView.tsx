@@ -1,4 +1,5 @@
 import { memo, useMemo, useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Virtuoso } from 'react-virtuoso';
 import {
   GitCommit,
@@ -444,6 +445,7 @@ export const GitLogView = memo(function GitLogView(props: GitLogViewProps) {
     onLoadMore,
     onRefresh,
   } = props;
+  const { t } = useTranslation('panels');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
@@ -971,13 +973,13 @@ export const GitLogView = memo(function GitLogView(props: GitLogViewProps) {
             {loading ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
-              i18n.t('panels:ui.gitLog.loadMoreCommits')
+              t('ui.gitLog.loadMoreCommits')
             )}
           </button>
         </div>
       ),
     };
-  }, [hasMore, onLoadMore, loading]);
+  }, [hasMore, onLoadMore, loading, t]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">

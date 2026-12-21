@@ -412,7 +412,7 @@ export function WebServiceSettings({
               Beta
             </span>
             <span className="inline-flex items-center rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-medium leading-none text-success">
-              端到端加密
+              {t('webService.e2eeBadge')}
             </span>
           </h2>
         </div>
@@ -558,10 +558,10 @@ export function WebServiceSettings({
                   >
                     <div className="flex flex-col gap-1">
                       <span className="font-semibold text-foreground">
-                        是否使用「云服务 Beta」进行远程连接？
+                        {t('webService.cloudModePromptTitle')}
                       </span>
                       <span className="text-muted-foreground">
-                        开启云服务可跨网络连接；若不使用云服务则采用局域网直连，请确保手机和电脑处于同一个局域网下。
+                        {t('webService.cloudModePromptDescription')}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -572,7 +572,7 @@ export function WebServiceSettings({
                         disabled={statusBusy}
                         onClick={() => void selectConnectionMode(true)}
                       >
-                        使用云服务 Beta
+                        {t('webService.useCloudServiceBeta')}
                       </Button>
                       <Button
                         type="button"
@@ -582,7 +582,7 @@ export function WebServiceSettings({
                         disabled={statusBusy}
                         onClick={() => void selectConnectionMode(false)}
                       >
-                        使用局域网直连
+                        {t('webService.useLanDirect')}
                       </Button>
                     </div>
                   </div>
@@ -597,10 +597,7 @@ export function WebServiceSettings({
                       className="h-3.5 w-3.5 shrink-0 text-primary"
                       aria-hidden="true"
                     />
-                    <span>
-                      当前为局域网直连模式：请确保手机和电脑处于同一个局域网（同一
-                      Wi-Fi）下。
-                    </span>
+                    <span>{t('webService.lanDirectReminder')}</span>
                   </div>
                 ) : null}
               </div>
@@ -610,11 +607,10 @@ export function WebServiceSettings({
                   <div className="settings-row">
                     <div>
                       <Label htmlFor="web-service-auto-connect">
-                        同账号与已配对设备免确认直连
+                        {t('webService.autoConnectLabel')}
                       </Label>
                       <p className="settings-row__description">
-                        两端登录同一 Dimo 账号或手机已配对时，免确认直连并显示 4
-                        位连接码供对比
+                        {t('webService.autoConnectDescription')}
                       </p>
                     </div>
                     <Switch

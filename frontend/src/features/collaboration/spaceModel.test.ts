@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 
 import {
   COPY,
@@ -1410,5 +1411,29 @@ describe('DM streaming draft replacement and space event/round helpers', () => {
       ]
     );
     expect(persistedAndStaleDraft.map((m) => m.id)).toEqual(['msg-1', 'msg-2']);
+  });
+});
+
+describe('human person label aliases', () => {
+  it('recognizes You/you/User/Person/你 regardless of active UI language and localizes on display', async () => {
+    const previousLang = i18n.language;
+    const aliases = ['You', 'you', 'User', 'user', 'Person', 'person', '你'];
+    try {
+      await i18n.changeLanguage('zh-CN');
+      for (const alias of aliases) {
+        expect(isHumanPersonLabel(alias), `zh-CN ${alias}`).toBe(true);
+        expect(displayPersonLabel(alias), `zh-CN display ${alias}`).toBe('你');
+      }
+      expect(isHumanPersonLabel('Alice')).toBe(false);
+
+      await i18n.changeLanguage('en');
+      for (const alias of aliases) {
+        expect(isHumanPersonLabel(alias), `en ${alias}`).toBe(true);
+        expect(displayPersonLabel(alias), `en display ${alias}`).toBe('You');
+      }
+      expect(isHumanPersonLabel('Alice')).toBe(false);
+    } finally {
+      await i18n.changeLanguage(previousLang);
+    }
   });
 });

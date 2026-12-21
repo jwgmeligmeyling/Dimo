@@ -2,11 +2,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Bell,
@@ -79,10 +81,11 @@ import {
   type ContactTypeFilter,
 } from '@/features/collaboration/contactChrome';
 import { CONTACT_ROW_MENU_COPY } from '@/features/collaboration/contactRowMenu';
+import { botHomeFilesKeys } from '@/features/bots/home-files/useBotHomeFiles';
 import { DEFAULT_MASTER_BOT_AVATAR } from '@/features/collaboration/MemberBotAvatar';
 import {
   DEFAULT_MASTER_BOT_NAME,
-  DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+  getDefaultMasterBotPersonaPrompt,
 } from '@/features/collaboration/spaceModel';
 import '@/features/collaboration/collaboration.css';
 import {
@@ -99,12 +102,14 @@ import {
 import { dismissCreateSessionOverlays } from '@/lib/requestCreateSession';
 import { canonicalSessionAgentId } from '@/lib/sessionQueryCache';
 import { useBackendTransport } from '@/lib/transport';
+import { ownsLocalDesktopPreferences } from '@/lib/frontendPreferences';
 import { PANEL_IDS } from '@/stores/useLayoutStore';
 
 import {
   BOT_DRAG_MIME,
   DOCK_CHROME_SCOPE,
   sortEntries,
+  syncDefaultMasterBotPersona,
   type ActiveDockTarget,
   type DockListEntry,
   type InlineRenameState,
@@ -114,8 +119,11 @@ import { WorkspaceBotsDockView } from './WorkspaceBotsDockView';
 let masterBootstrapInFlight: Promise<void> | null = null;
 
 export default function WorkspaceBotsDockPanel() {
-  const { t } = useTranslation('bots');
+  const { t, i18n } = useTranslation('bots');
+  const queryClient = useQueryClient();
   const transport = useBackendTransport();
+  const currentLanguage = i18n.resolvedLanguage ?? i18n.language;
+  const syncedMasterPersonaKeyRef = useRef<string | null>(null);
   const panelActions = useOptionalPanelActionsContext();
   const botApi = useBotV2Api();
   const storeVersion = useBotAvatarVersion();
@@ -131,7 +139,8 @@ export default function WorkspaceBotsDockPanel() {
   const updateBotMutation = useUpdateBotMutation();
   const { mutate: updateBotMutate } = updateBotMutation;
   const deleteBotMutation = useDeleteBotMutation();
-  const { mutateAsync: startNewBotSessionAsync } = useNewBotChatSessionMutation();
+  const { mutateAsync: startNewBotSessionAsync } =
+    useNewBotChatSessionMutation();
   const { mutateAsync: switchBotSessionAsync } =
     useSwitchBotChatSessionMutation();
   const { mutateAsync: deleteBotSessionAsync } =
@@ -204,13 +213,19 @@ export default function WorkspaceBotsDockPanel() {
       (storedSupervisorId
         ? (bots.find((bot) => bot.id === storedSupervisorId) ?? null)
         : null) ??
-      (bots.find((bot) => bot.isSupervisor === true) ?? null),
+      bots.find((bot) => bot.isSupervisor === true) ??
+      null,
     [bots, storedSupervisorId]
   );
 
   // Clear stale supervisor ID if the bot was removed externally
   useEffect(() => {
-    if (!loadingBots && storedSupervisorId && !supervisorBot && bots.length > 0) {
+    if (
+      !loadingBots &&
+      storedSupervisorId &&
+      !supervisorBot &&
+      bots.length > 0
+    ) {
       setSupervisorBotId(null);
     }
   }, [bots.length, loadingBots, storedSupervisorId, supervisorBot]);
@@ -263,7 +278,7 @@ export default function WorkspaceBotsDockPanel() {
           defaultModel: null,
           avatarJson: serializeBotAvatarJson(DEFAULT_MASTER_BOT_AVATAR),
           isSupervisor: true,
-          soulMarkdown: DEFAULT_MASTER_BOT_PERSONA_PROMPT,
+          soulMarkdown: getDefaultMasterBotPersonaPrompt(currentLanguage),
           memoryMarkdown: null,
         });
         if (created?.id) {
@@ -282,10 +297,67 @@ export default function WorkspaceBotsDockPanel() {
   }, [
     bots,
     createBotAsync,
+    currentLanguage,
     isBotsSuccess,
     loadingBots,
     updateBotMutate,
     userSystem?.config?.executor_profile?.executor,
+  ]);
+
+  // Keep an unedited default Master bot persona aligned with the host's UI language.
+  // Remote viewers may use another language and must not rewrite the host's files.
+  useEffect(() => {
+    if (
+      loadingBots ||
+      !isBotsSuccess ||
+      !ownsLocalDesktopPreferences(transport.environment)
+    ) {
+      return;
+    }
+    const existingMaster = bots.find(
+      (bot) =>
+        bot.slug.toLowerCase() === 'master' ||
+        bot.name.trim().toLowerCase() === DEFAULT_MASTER_BOT_NAME.toLowerCase()
+    );
+    if (!existingMaster) {
+      return;
+    }
+    const syncKey = `${existingMaster.id}:${currentLanguage}`;
+    if (syncedMasterPersonaKeyRef.current === syncKey) {
+      return;
+    }
+    syncedMasterPersonaKeyRef.current = syncKey;
+
+    let cancelled = false;
+    void syncDefaultMasterBotPersona(
+      transport,
+      existingMaster.id,
+      currentLanguage
+    )
+      .then((migrated) => {
+        if (cancelled || !migrated) return;
+        void queryClient.invalidateQueries({
+          queryKey: botHomeFilesKeys.file(existingMaster.id, 'SOUL.md'),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['bot_v2', 'memory', existingMaster.id],
+        });
+      })
+      .catch(() => {
+        if (syncedMasterPersonaKeyRef.current === syncKey) {
+          syncedMasterPersonaKeyRef.current = null;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    bots,
+    currentLanguage,
+    isBotsSuccess,
+    loadingBots,
+    queryClient,
+    transport,
   ]);
 
   const updateChrome = useCallback(
@@ -449,7 +521,10 @@ export default function WorkspaceBotsDockPanel() {
   );
 
   const handleSelectGroupPrimary = useCallback(
-    (group: GroupSpaceV2Record, primarySession: BotChatSessionSummary | null) => {
+    (
+      group: GroupSpaceV2Record,
+      primarySession: BotChatSessionSummary | null
+    ) => {
       if (primarySession && !primarySession.isActive) {
         void switchGroupSessionAsync({
           groupId: group.id,
@@ -544,9 +619,12 @@ export default function WorkspaceBotsDockPanel() {
     [botApi]
   );
 
-  const handleCopyGroupThreadId = useCallback(async (group: GroupSpaceV2Record) => {
-    await copyText(group.id);
-  }, []);
+  const handleCopyGroupThreadId = useCallback(
+    async (group: GroupSpaceV2Record) => {
+      await copyText(group.id);
+    },
+    []
+  );
 
   const beginRenameBot = useCallback(
     (bot: BotRecord) => {
@@ -581,7 +659,8 @@ export default function WorkspaceBotsDockPanel() {
       const existing = botById.get(inlineRename.id);
       if (
         existing &&
-        (trimmed !== existing.name || serializedAvatar !== (existing.avatarJson ?? ''))
+        (trimmed !== existing.name ||
+          serializedAvatar !== (existing.avatarJson ?? ''))
       ) {
         try {
           await updateBotMutation.mutateAsync({
@@ -743,9 +822,7 @@ export default function WorkspaceBotsDockPanel() {
           bot,
           isSupervisor: bot.id === supervisorBot?.id,
           subtitle:
-            bot.lastMessagePreview?.trim() ||
-            agentLabel ||
-            `@${bot.slug}`,
+            bot.lastMessagePreview?.trim() || agentLabel || `@${bot.slug}`,
         });
       }
     }
@@ -1031,10 +1108,7 @@ export default function WorkspaceBotsDockPanel() {
     }
   };
 
-  const openEntryContextMenu = (
-    event: MouseEvent,
-    entry: DockListEntry
-  ) => {
+  const openEntryContextMenu = (event: MouseEvent, entry: DockListEntry) => {
     event.preventDefault();
     event.stopPropagation();
     const isPinned = chrome.pinned.includes(entry.key);
@@ -1044,7 +1118,9 @@ export default function WorkspaceBotsDockPanel() {
     const items: ProductContextMenuItem[] = [
       {
         id: 'pin',
-        label: isPinned ? CONTACT_ROW_MENU_COPY.unpin : CONTACT_ROW_MENU_COPY.pin,
+        label: isPinned
+          ? CONTACT_ROW_MENU_COPY.unpin
+          : CONTACT_ROW_MENU_COPY.pin,
         icon: isPinned ? PinOff : Pin,
         onSelect: () =>
           updateChrome((prev) => togglePinnedThread(prev, entry.key)),
@@ -1106,7 +1182,9 @@ export default function WorkspaceBotsDockPanel() {
         { type: 'separator', id: 'sep-pulse' },
         {
           id: 'create-pulse-trigger',
-          label: CONTACT_ROW_MENU_COPY.createPulseTrigger ?? t('sidebar.createEventTask'),
+          label:
+            CONTACT_ROW_MENU_COPY.createPulseTrigger ??
+            t('sidebar.createEventTask'),
           icon: Zap,
           onSelect: () =>
             openBot(entry.bot, {
@@ -1116,7 +1194,9 @@ export default function WorkspaceBotsDockPanel() {
         },
         {
           id: 'schedule-pulse',
-          label: CONTACT_ROW_MENU_COPY.schedulePulse ?? t('sidebar.createScheduleTask'),
+          label:
+            CONTACT_ROW_MENU_COPY.schedulePulse ??
+            t('sidebar.createScheduleTask'),
           icon: CalendarClock,
           onSelect: () =>
             openBot(entry.bot, {
@@ -1221,7 +1301,9 @@ export default function WorkspaceBotsDockPanel() {
         { type: 'separator', id: 'sep-pulse' },
         {
           id: 'create-pulse-trigger',
-          label: CONTACT_ROW_MENU_COPY.createPulseTrigger ?? t('sidebar.createEventTask'),
+          label:
+            CONTACT_ROW_MENU_COPY.createPulseTrigger ??
+            t('sidebar.createEventTask'),
           icon: Zap,
           onSelect: () =>
             openBot(bot, {
@@ -1231,7 +1313,9 @@ export default function WorkspaceBotsDockPanel() {
         },
         {
           id: 'schedule-pulse',
-          label: CONTACT_ROW_MENU_COPY.schedulePulse ?? t('sidebar.createScheduleTask'),
+          label:
+            CONTACT_ROW_MENU_COPY.schedulePulse ??
+            t('sidebar.createScheduleTask'),
           icon: CalendarClock,
           onSelect: () =>
             openBot(bot, {
@@ -1242,7 +1326,9 @@ export default function WorkspaceBotsDockPanel() {
         { type: 'separator', id: 'sep-step-down' },
         {
           id: 'step-down-supervisor',
-          label: CONTACT_ROW_MENU_COPY.stepDownSupervisor ?? t('sidebar.stepDownSupervisor'),
+          label:
+            CONTACT_ROW_MENU_COPY.stepDownSupervisor ??
+            t('sidebar.stepDownSupervisor'),
           icon: UserMinus,
           onSelect: () => assignSupervisorBot(null),
         },
@@ -1293,7 +1379,6 @@ export default function WorkspaceBotsDockPanel() {
       ],
     });
   };
-
 
   return (
     <WorkspaceBotsDockView

@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { Brain, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { AgentIcon, getAgentName } from '@/components/agents/AgentIcon';
-import i18n from '@/i18n';
 import { GroupAvatar } from './GroupAvatar';
 import {
   BOT_AVATAR_EXPRESSION_PRESETS,
@@ -88,21 +88,22 @@ function resolveProvisionAvatar(
 
 function resolveProvisionHeaderCopy(
   botCount: number,
-  groupCount: number
+  groupCount: number,
+  t: (key: string, options?: Record<string, unknown>) => string
 ): string {
   if (botCount > 0 && groupCount > 0) {
     return botCount === 1
-      ? i18n.t('panels:collabCopy.provisionThoughtBotsAndGroupOne')
-      : i18n.t('panels:collabCopy.provisionThoughtBotsAndGroup', {
+      ? t('collabCopy.provisionThoughtBotsAndGroupOne')
+      : t('collabCopy.provisionThoughtBotsAndGroup', {
           count: botCount,
         });
   }
   if (botCount > 0) {
     return botCount === 1
-      ? i18n.t('panels:collabCopy.provisionThoughtBotsOne')
-      : i18n.t('panels:collabCopy.provisionThoughtBots', { count: botCount });
+      ? t('collabCopy.provisionThoughtBotsOne')
+      : t('collabCopy.provisionThoughtBots', { count: botCount });
   }
-  return i18n.t('panels:collabCopy.provisionThoughtGroup');
+  return t('collabCopy.provisionThoughtGroup');
 }
 
 export const SupervisorProvisionCard = memo(function SupervisorProvisionCard({
@@ -117,10 +118,11 @@ export const SupervisorProvisionCard = memo(function SupervisorProvisionCard({
   ) => MemberBotAvatarConfig;
   onOpenSpace?: (spaceId: string) => void;
 }) {
+  const { t } = useTranslation('panels');
   const [expanded, setExpanded] = useState(true);
   const { bots, groups } = activity;
 
-  const headerCopy = resolveProvisionHeaderCopy(bots.length, groups.length);
+  const headerCopy = resolveProvisionHeaderCopy(bots.length, groups.length, t);
 
   const botRows = useMemo(
     () =>
@@ -163,11 +165,11 @@ export const SupervisorProvisionCard = memo(function SupervisorProvisionCard({
         const count = Math.max(group.memberCount, group.members.length);
         const botsReadyCopy =
           count === 1
-            ? i18n.t('panels:collabCopy.provisionBotsReadyOne')
-            : i18n.t('panels:collabCopy.provisionBotsReady', { count });
+            ? t('collabCopy.provisionBotsReadyOne')
+            : t('collabCopy.provisionBotsReady', { count });
         return { group, avatars, count, botsReadyCopy };
       }),
-    [bots, getMemberAvatar, groups]
+    [bots, getMemberAvatar, groups, t]
   );
 
   if (bots.length === 0 && groups.length === 0) {
@@ -269,7 +271,7 @@ export const SupervisorProvisionCard = memo(function SupervisorProvisionCard({
                   ) : null}
                   <span className="collaboration-provision-group-copy">
                     <span className="collaboration-provision-group-prefix">
-                      {i18n.t('panels:collabCopy.provisionAssembledGroup')}
+                      {t('collabCopy.provisionAssembledGroup')}
                     </span>
                     <strong className="collaboration-provision-group-name">
                       {group.name}

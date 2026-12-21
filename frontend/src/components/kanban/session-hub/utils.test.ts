@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentKind, type ExecutorProfileId } from 'shared/types';
 import type { KanbanProjectSessionRecord } from '@/hooks/useKanbanProjectSessions';
+import i18n from '@/i18n';
 import type { WorkspaceBranchOption } from '@/lib/workspaceBranchOptions';
 import {
   UNASSIGNED_EXECUTOR,
@@ -13,9 +14,12 @@ import {
   getDisplayedSessionCount,
   getExecutorFilterOptions,
   getSessionMarker,
+  getSessionStatusLabel,
   groupKanbanSessionsByStatus,
   isSessionForkSupported,
+  SESSION_STATUS_LABELS,
   SESSION_STATUS_LIGHT_COLORS,
+  SESSION_STATUS_ORDER,
   sessionAttentionKind,
   sessionCompletesWhenViewed,
   sortSessions,
@@ -679,5 +683,32 @@ describe('getMonitorGridClassName', () => {
     expect(getMonitorGridClassName(2)).toBe('grid-cols-2 grid-rows-1');
     expect(getMonitorGridClassName(3)).toBe('grid-cols-2 grid-rows-2');
     expect(getMonitorGridClassName(4)).toBe('grid-cols-2 grid-rows-2');
+  });
+});
+
+describe('SESSION_STATUS_LABELS dynamic localization', () => {
+  it('resolves status labels dynamically when the UI language changes after module load', async () => {
+    const previousLang = i18n.language;
+    try {
+      await i18n.changeLanguage('en');
+      expect(SESSION_STATUS_LABELS.todo).toBe('To Do');
+      expect(SESSION_STATUS_LABELS.inprogress).toBe('In Progress');
+      expect(SESSION_STATUS_LABELS.inreview).toBe('To Review');
+      expect(SESSION_STATUS_LABELS.done).toBe('Done');
+      for (const status of SESSION_STATUS_ORDER) {
+        expect(getSessionStatusLabel(status)).toBe(
+          SESSION_STATUS_LABELS[status]
+        );
+        expect(SESSION_STATUS_LABELS[status]).not.toMatch(/[\u3400-\u9fff]/);
+      }
+
+      await i18n.changeLanguage('zh-CN');
+      expect(SESSION_STATUS_LABELS.todo).toBe('待开始');
+      expect(SESSION_STATUS_LABELS.inprogress).toBe('进行中');
+      expect(SESSION_STATUS_LABELS.inreview).toBe('待检查');
+      expect(SESSION_STATUS_LABELS.done).toBe('已完成');
+    } finally {
+      await i18n.changeLanguage(previousLang);
+    }
   });
 });

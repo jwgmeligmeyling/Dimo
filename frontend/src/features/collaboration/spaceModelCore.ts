@@ -6,9 +6,7 @@ import type {
   SpaceSystemEvent,
   SpaceTurnProvisionActivity,
 } from './space/types';
-import {
-  COPY,
-} from './spaceModelCopyAndTags';
+import { COPY } from './spaceModelCopyAndTags';
 
 export function uniqueBotsForGroupMemberPicker(input: {
   directMembers?: readonly SpaceMember[];
@@ -84,7 +82,6 @@ export function uniqueBotsForGroupMemberPicker(input: {
     .filter((entry) => !entry.excluded)
     .map((entry) => entry.member);
 }
-
 
 export type SpaceEnvelopeParties = {
   sender?: string;
@@ -577,12 +574,19 @@ export function formatWorkingMembersCopy(
   const nicks = names.map((name) => name.trim()).filter(Boolean);
   if (nicks.length === 0) return '';
   const phrase = suffix.trim();
+  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? '')
+    .toLowerCase()
+    .startsWith('zh');
   const joined =
     nicks.length === 1
       ? nicks[0]
-      : nicks.length === 2
-        ? `${nicks[0]}和${nicks[1]}`
-        : `${nicks.slice(0, -1).join('、')}和${nicks[nicks.length - 1]}`;
+      : isZh
+        ? nicks.length === 2
+          ? `${nicks[0]}和${nicks[1]}`
+          : `${nicks.slice(0, -1).join('、')}和${nicks[nicks.length - 1]}`
+        : nicks.length === 2
+          ? `${nicks[0]} and ${nicks[1]}`
+          : `${nicks.slice(0, -1).join(', ')}, and ${nicks[nicks.length - 1]}`;
   return phrase ? `${joined} ${phrase}` : joined;
 }
 
@@ -656,7 +660,10 @@ export function formatRoundProgress(
     completed,
     total,
     state,
-    label: `${completed}/${total} 成员已回复`,
+    label: i18n.t('panels:collabCopy.membersRepliedProgress', {
+      completed,
+      total,
+    }),
   };
 }
 
@@ -1102,13 +1109,12 @@ export function resolveMemberAgentModelDisplay(
   return { agentId, modelLabel };
 }
 
-const HUMAN_PERSON_LABELS = new Set(['user', 'person', '你']);
+const HUMAN_PERSON_LABELS = new Set(['user', 'person', 'you', '你']);
 
-/** Person / User / 你 are the same human actor in space messages. */
+/** Person / User / You / 你 are the same human actor in space messages. */
 export function isHumanPersonLabel(value: string | null | undefined): boolean {
   const raw = String(value ?? '').trim();
   if (!raw) return false;
-  if (raw === COPY.you) return true;
   return HUMAN_PERSON_LABELS.has(raw.toLowerCase());
 }
 
@@ -1233,4 +1239,3 @@ export function parseSpaceChangedEvent(
     ...(generation !== undefined ? { generation } : {}),
   };
 }
-

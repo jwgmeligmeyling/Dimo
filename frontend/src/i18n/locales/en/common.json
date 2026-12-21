@@ -98,5 +98,9 @@
     "message": "If Dimo has helped you, would you consider giving it a Star on GitHub?",
     "later": "Maybe later",
     "cta": "Star on GitHub"
+  },
+  "buttons": {
+    "back": "Back",
+    "cancel": "Cancel"
   }
 }

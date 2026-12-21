@@ -517,7 +517,7 @@ function TokenListSchemaField({
             <button
               type="button"
               disabled={disabled}
-              aria-label={`移除 ${token}`}
+              aria-label={t('plugins.removeTokenAria', { token })}
               onClick={(event) => {
                 event.stopPropagation();
                 removeTokenAt(index);

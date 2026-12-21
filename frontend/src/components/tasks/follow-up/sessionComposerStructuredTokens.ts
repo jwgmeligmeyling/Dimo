@@ -311,9 +311,15 @@ function parseSpaceMemberMentionAt(
       continue;
     }
     const raw = `@${nick}`;
+    const normalizedNick = nick.toLowerCase();
     const mentionAll =
       Boolean(member.mentionAll) ||
-      (!member.avatar && (nick === '全体成员' || nick === '全体'));
+      (!member.avatar &&
+        (nick === '全体成员' ||
+          nick === '全体' ||
+          normalizedNick === 'all' ||
+          normalizedNick === 'everyone' ||
+          normalizedNick === 'all members'));
     return {
       token: {
         kind: 'member_mention',
