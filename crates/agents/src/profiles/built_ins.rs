@@ -1007,17 +1007,32 @@ pub(super) fn zcode_profile() -> BuiltInProfile {
 
 pub(super) const OMP_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
     "login",
-    "登录 OMP",
-    "在终端里为 OMP 登录模型供应商",
+    text("Sign in to OMP", "登录 OMP"),
+    text(
+        "Sign in to a model provider for OMP in the terminal",
+        "在终端里为 OMP 登录模型供应商",
+    ),
     ProfileManagementActionKind::Login,
     &[program("omp", &["login"])],
 )];
 
-pub(super) const OMP_APPROVAL_MODE_OPTIONS: &[(&str, &str)] = &[
-    ("always-ask", "每次询问"),
-    ("always-ask-cached", "询问并记忆文件/目录"),
-    ("write", "自动允许读写（命令询问）"),
-    ("yolo", "自动允许全部（YOLO）"),
+pub(super) const OMP_APPROVAL_MODE_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("always-ask", text("Ask every time", "每次询问")),
+    (
+        "always-ask-cached",
+        text("Ask and remember files/folders", "询问并记忆文件/目录"),
+    ),
+    (
+        "write",
+        text(
+            "Allow reads and writes (ask for commands)",
+            "自动允许读写（命令询问）",
+        ),
+    ),
+    (
+        "yolo",
+        text("Allow everything (YOLO)", "自动允许全部（YOLO）"),
+    ),
 ];
 
 /// Credentials live in `agent.db` and `models.yml`, not `auth.json`. ACP
@@ -1032,34 +1047,43 @@ pub(super) const OMP_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
     fields: &[
         select_field(
             "omp_approval_mode",
-            "工具审批模式",
-            "控制读写与命令执行工具的默认审批策略",
+            text("Tool approval mode", "工具审批模式"),
+            text(
+                "Default approval policy for read, write, and command tools",
+                "控制读写与命令执行工具的默认审批策略",
+            ),
             &["tools", "approvalMode"],
             OMP_APPROVAL_MODE_OPTIONS,
         ),
         text_field(
             "omp_default_model",
-            "默认模型",
-            "新会话使用的模型",
+            text("Default model", "默认模型"),
+            text("Model used for new sessions", "新会话使用的模型"),
             &["modelRoles", "default"],
         ),
         select_field(
             "omp_theme_dark",
-            "深色主题",
-            "深色模式下使用的主题",
+            text("Dark theme", "深色主题"),
+            text("Theme used in dark mode", "深色模式下使用的主题"),
             &["theme", "dark"],
             PI_THEME_OPTIONS,
         ),
         boolean_field(
             "omp_compaction_enabled",
-            "自动压缩上下文",
-            "上下文接近上限时压缩历史",
+            text("Compact context automatically", "自动压缩上下文"),
+            text(
+                "Compact history when the context is nearly full",
+                "上下文接近上限时压缩历史",
+            ),
             &["compaction", "enabled"],
         ),
         number_field(
             "omp_compaction_reserve_tokens",
-            "压缩预留 Token",
-            "为模型回复预留的 Token 数",
+            text("Compaction reserve tokens", "压缩预留 Token"),
+            text(
+                "Tokens reserved for the model's reply",
+                "为模型回复预留的 Token 数",
+            ),
             &["compaction", "reserveTokens"],
         ),
     ],

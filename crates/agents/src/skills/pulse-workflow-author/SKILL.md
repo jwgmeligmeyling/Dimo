@@ -45,6 +45,8 @@ Scaffold with `{ "op": "apply_preset", "preset": "<kind>", "params": { "agentId"
 
 ## Canonical Examples (`examples/workflows/`)
 
+Use them for structure only. Their titles, prompts, and `outputLanguage` are Chinese: write yours in the user's language.
+
 - `github-ci-autofix.dimo-workflow.json` — GitHub CI failure -> isolated `session` fix -> PR/commit reply.
 - `feishu-mention-triage.dimo-workflow.json` — Feishu `@mention` -> `bot` triage -> `session` check -> Feishu reply.
 - `daily-repo-digest.dimo-workflow.json` — Weekday cron `30 9 * * 1-5` -> `bot` digest -> desktop `notify`.

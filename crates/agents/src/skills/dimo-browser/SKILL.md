@@ -7,32 +7,32 @@ description: Drive Dimo's built-in Browser via the native `dimo browser` CLI (22
 
 Use this Skill whenever the user wants to look at or operate a **web page inside Dimo**, not an external OS browser.
 
-Dimo's built-in browser is driven natively via `dimo browser <subcommand> --json` with no plugin installation required (run `dimo skills get browser` for a concise flag sheet). If a command returns `browser_tools_disabled`, ask the user to enable **设置 → 浏览器 → 智能体浏览器工具**. Do not invent a fallback that opens the OS browser.
+Dimo's built-in browser is driven natively via `dimo browser <subcommand> --json` with no plugin installation required (run `dimo skills get browser` for a concise flag sheet). If a command returns `browser_tools_disabled`, ask the user to enable **Settings → Browser → Agent browser control**. Do not invent a fallback that opens the OS browser.
 
 ## What the built-in browser is
 
-Dimo Browser is a native dock tab next to the editor. Each dock tab is one page (`tabId`). Cookies and sessions stay in the configured browser profile. The user can also open tabs from the right rail or the `+` menu, and configure all browser behavior under **设置 → 浏览器**.
+Dimo Browser is a native dock tab next to the editor. Each dock tab is one page (`tabId`). Cookies and sessions stay in the configured browser profile. The user can also open tabs from the right rail or the `+` menu, and configure all browser behavior under **Settings → Browser**.
 
 You do **not** control the address bar UI. You run `dimo browser` commands with `--json`. New tabs opened with `dimo browser open` appear in the workspace dock.
 
 ## Default share (grant)
 
-New tabs default to **control** (可读可操作): you may list, snapshot, read console, screenshot, click, hover, type, press keys, select options, and run JavaScript (when enabled).
+New tabs default to **control** (Read and act): you may list, snapshot, read console, screenshot, click, hover, type, press keys, select options, and run JavaScript (when enabled).
 
 Grant is a standing setting on that tab. Same-site loads and cross-site navigations keep it. It becomes empty only when:
 
-1. Browser setting **默认共享级别** is `none`, or
-2. The user picked **停止共享** on the tab chrome.
+1. Browser setting **Default share level for new tabs** is `none`, or
+2. The user picked **Stop sharing** on the tab chrome.
 
 Levels:
 
 | UI | `grant.level` | You may run |
 | --- | --- | --- |
-| 停止共享 / empty | missing / `none` | `dimo browser tabs` only (title, URL, `tabId`) |
-| 可读 | `read` | `snapshot`, `console`, `screenshot`, `wait`, `storage ... get`, `cookie list\|get`, `pdf`, `annotations` |
-| 可读可操作 | `control` | all read commands + `prefer`, `click`, `hover`, `type`, `press`, `select`, `upload`, `dialog`, `storage ... set\|clear`, `cookie set\|clear`, `eval` (if enabled) |
+| Stop sharing / empty | missing / `none` | `dimo browser tabs` only (title, URL, `tabId`) |
+| Read | `read` | `snapshot`, `console`, `screenshot`, `wait`, `storage ... get`, `cookie list\|get`, `pdf`, `annotations` |
+| Read and act | `control` | all read commands + `prefer`, `click`, `hover`, `type`, `press`, `select`, `upload`, `dialog`, `storage ... set\|clear`, `cookie set\|clear`, `eval` (if enabled) |
 
-If a command returns `browser_grant_required`, tell the user to share that tab from the address-bar chip. If it returns `browser_control_required`, they shared read-only; ask them to switch to 可读可操作.
+If a command returns `browser_grant_required`, tell the user to share that tab from the address-bar chip. If it returns `browser_control_required`, they shared read-only; ask them to switch to Read and act.
 
 Do not tell the user to paste cookies, passwords, or DevTools protocol endpoints. For sensitive credentials, emit an async masked Vault card via `dimo secret offer --key <field_id> --label "<label>" --reason "<reason>" --json` and pass the returned opaque `secretRef` to `dimo browser type ... --secret-ref <sec_...>`.
 
@@ -103,7 +103,7 @@ Selects an `<option>` by value or visible label on a `<select>` snapshot ref. Re
 
 ### `dimo browser eval <js|@file> [--expect-url <prefix>] [--tab <id>] --json`
 
-Runs JavaScript in the page (accepts inline JS, `@path/to/script.js`, or `-` stdin). Depending on the user's **设置 → 浏览器 → JavaScript 执行审批** setting (`ask` vs `silent`), the Host either prompts the user to approve the snippet or runs it directly on control-shared tabs. Use only when structured commands (`snapshot`, `click`, `type`, `select`) cannot do the job.
+Runs JavaScript in the page (accepts inline JS, `@path/to/script.js`, or `-` stdin). Depending on the user's **Settings → Browser → JavaScript approval mode** setting (`ask` vs `silent`), the Host either prompts the user to approve the snippet or runs it directly on control-shared tabs. Use only when structured commands (`snapshot`, `click`, `type`, `select`) cannot do the job.
 
 ### Extended CLI-Native Browser Operations
 
@@ -138,22 +138,22 @@ All mutating commands (`click`, `type`, `press`, `select`, `eval`, `upload`) als
 
 | Signal | What you do |
 | --- | --- |
-| `browser_tools_disabled` | Ask the user to turn on 智能体浏览器工具 in **设置 → 浏览器**. |
+| `browser_tools_disabled` | Ask the user to turn on Enable Agent browser control in **Settings → Browser**. |
 | `browser_unavailable` | Dimo is running in headless mode without a desktop browser surface; inform the user. |
 | `browser_grant_required` | Ask the user to share the tab (chip next to the URL). |
-| `browser_control_required` | Ask the user to switch the chip to 可读可操作. |
+| `browser_control_required` | Ask the user to switch the chip to Read and act. |
 | `browser_no_such_tab` | Run `dimo browser tabs --json` again; the tab was closed. |
-| `browser_bad_address` / `browser_blocked_by_policy` | Only http(s) allowed and must not match a Block rule in **设置 → 浏览器 → 站点规则**. |
-| `browser_eval_disabled` | Ask the user to enable 运行页面 JavaScript in **设置 → 浏览器**. |
+| `browser_bad_address` / `browser_blocked_by_policy` | Only http(s) allowed and must not match a Block rule in **Settings → Browser → Site rules**. |
+| `browser_eval_disabled` | Ask the user to enable Allow page JavaScript execution in **Settings → Browser**. |
 | `browser_stale_ref` / stale generation | Run `dimo browser snapshot --json` again, then retry the action with the new generation and ref. |
 | Action returned `ok: false` | Snapshot; the control may be disabled, hidden, or inside a closed menu. Do not loop the same ref. |
 
 ## Config the user can change
 
-**设置 → 浏览器**:
+**Settings → Browser**:
 
-- **基础设置 / 链接默认打开方式** (`defaultTarget`): 内置浏览器 or 系统浏览器.
-- **站点规则** (`hostRules`): host/port pattern rules (`builtin`, `system`, `block`) that override the default opener.
-- **智能体浏览器工具** (`toolsEnabled`, `defaultGrant`, `evalEnabled`, `evalApproval`).
-- **运行环境** (`devtools`, `suspendBackgroundTabs`, `signInUserAgent`).
-- **浏览器配置文件** (`profiles`, `newTabProfile`): isolated cookie/storage profiles.
+- **Basic settings / Default link opener** (`defaultTarget`): Built-in browser or Default browser.
+- **Site rules** (`hostRules`): host/port pattern rules (`builtin`, `system`, `block`) that override the default opener.
+- **Agent browser control** (`toolsEnabled`, `defaultGrant`, `evalEnabled`, `evalApproval`).
+- **Basic settings** (`devtools`, `suspendBackgroundTabs`, `signInUserAgent`).
+- **Browser profiles & data isolation** (`profiles`, `newTabProfile`): isolated cookie/storage profiles.

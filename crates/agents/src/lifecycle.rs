@@ -2,7 +2,12 @@
 
 use api_types::AgentId;
 
-pub const BUSY_LIFECYCLE_MESSAGE: &str = "此Agent还有正在执行的进程，暂时无法卸载/移除";
+use crate::LocalizedText;
+
+pub const BUSY_LIFECYCLE_MESSAGE: LocalizedText = LocalizedText::new(
+    "This agent still has running processes, so it can't be uninstalled or removed right now",
+    "此Agent还有正在执行的进程，暂时无法卸载/移除",
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComponentOwnership {

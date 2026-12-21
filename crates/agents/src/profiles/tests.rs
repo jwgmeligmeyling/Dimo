@@ -1,3 +1,5 @@
+use workspace_utils::ui_locale::UiLocale;
+
 use super::*;
 
 #[test]
@@ -12,7 +14,7 @@ fn omp_profile_marks_bun_dependency_as_required_and_repairable() {
         .find(|dep| dep.id == "bun")
         .expect("omp bun dependency");
     assert_eq!(bun.executable, "bun");
-    assert_eq!(bun.requirement, ">=1.3.14");
+    assert_eq!(bun.requirement, LocalizedText::same(">=1.3.14"));
     assert!(bun.required);
     assert!(bun.repairable);
 }
@@ -190,4 +192,33 @@ fn hermes_profile_distinguishes_hermes_and_hermes_acp_launch_args() {
         ),
         &["--version"]
     );
+}
+
+#[test]
+fn profile_text_is_english_for_english_users_and_keeps_the_chinese_wording() {
+    let catalog = BuiltInProfileCatalog::management();
+    let mut texts = Vec::new();
+    for profile in catalog.profiles() {
+        for dependency in profile.dependencies {
+            texts.extend([dependency.label, dependency.requirement]);
+        }
+        for action in profile.management_actions {
+            texts.extend([action.label, action.description]);
+        }
+        for field in profile.native_config.iter().flat_map(|config| config.fields) {
+            texts.extend([field.label, field.description]);
+            texts.extend(field.options.iter().map(|(_, label)| *label));
+        }
+    }
+    for text in &texts {
+        let en = text.pick(UiLocale::En);
+        assert!(
+            !en.chars()
+                .any(|c| matches!(c, '\u{3000}'..='\u{303f}' | '\u{3400}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}')),
+            "Chinese text or punctuation in `{en}`"
+        );
+        assert!(!en.is_empty() && !text.pick(UiLocale::ZhCn).is_empty());
+    }
+    let chinese = |text: &str| texts.iter().any(|item| item.pick(UiLocale::ZhCn) == text);
+    assert!(chinese("推理强度") && chinese("工具审批模式") && chinese("随 Node.js 安装"));
 }

@@ -22,4 +22,4 @@ Use this skill when the user asks to configure, install local models for, troubl
 2. For offline privacy setups, switch `providerProtocol` to `local-model`, ensure the engine is installed (`voice.local.installEngine`), and download or zero-copy link a curated GGUF model (`voice.local.download` / `voice.local.link`).
 3. For users in mainland China experiencing slow HuggingFace downloads, set `hfMirrorUrl` to `https://hf-mirror.com`.
 4. When adding project jargon to `vocabulary`, preserve existing tokens and optionally include aliases (`Canonical = spoken alias`).
-5. Direct users to the status bar voice popover's **本地模型** tab to monitor download progress or **设备测试** tab to test microphones without cloud upload.
+5. Direct users to the status bar voice popover's **Local models** (本地模型) tab to monitor download progress or **Device test** (设备测试) tab to test microphones without cloud upload.

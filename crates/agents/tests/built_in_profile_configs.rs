@@ -1,5 +1,6 @@
 use agents::{AgentId, BuiltInProfileCatalog, NativeConfigFieldKind, NativeConfigSurface};
 use api_types::AgentSettingsFeature;
+use workspace_utils::ui_locale::UiLocale;
 
 fn native_field<'a>(
     catalog: &'a BuiltInProfileCatalog,
@@ -498,7 +499,8 @@ fn official_account_evidence_requires_a_live_token_not_residue() {
 fn omp_native_config_exposes_approval_mode_select_field() {
     let catalog = BuiltInProfileCatalog::bundled();
     let field = native_field(&catalog, "omp", "omp_approval_mode");
-    assert_eq!(field.label, "工具审批模式");
+    assert_eq!(field.label.pick(UiLocale::En), "Tool approval mode");
+    assert_eq!(field.label.pick(UiLocale::ZhCn), "工具审批模式");
     assert_eq!(field.path, &["tools", "approvalMode"]);
     assert_eq!(field.kind, NativeConfigFieldKind::Select);
     assert_eq!(field.surface, NativeConfigSurface::Configuration);

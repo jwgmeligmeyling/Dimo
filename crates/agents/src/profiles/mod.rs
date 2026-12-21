@@ -10,6 +10,8 @@
 
 use api_types::{AgentId, AgentKind, AgentSettingsFeature};
 
+use crate::LocalizedText;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileTopology {
     NativeAcp,
@@ -97,10 +99,10 @@ pub struct ProfileExternalCandidate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileDependency {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: LocalizedText,
     pub executable: &'static str,
     pub version_args: &'static [&'static str],
-    pub requirement: &'static str,
+    pub requirement: LocalizedText,
     pub required: bool,
     pub repairable: bool,
 }
@@ -130,8 +132,8 @@ pub struct ProfileManagementProgram {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileManagementAction {
     pub id: &'static str,
-    pub label: &'static str,
-    pub description: &'static str,
+    pub label: LocalizedText,
+    pub description: LocalizedText,
     pub kind: ProfileManagementActionKind,
     pub programs: &'static [ProfileManagementProgram],
     pub url: Option<&'static str>,
@@ -164,11 +166,11 @@ pub enum NativeConfigSurface {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeConfigField {
     pub field_id: &'static str,
-    pub label: &'static str,
-    pub description: &'static str,
+    pub label: LocalizedText,
+    pub description: LocalizedText,
     pub path: &'static [&'static str],
     pub kind: NativeConfigFieldKind,
-    pub options: &'static [(&'static str, &'static str)],
+    pub options: &'static [(&'static str, LocalizedText)],
     /// Some auth stores use a tagged object. When this field is written,
     /// write this sibling value as well (for example `{ type: "api" }`).
     pub object_discriminator: Option<(&'static str, &'static str)>,
@@ -863,12 +865,14 @@ impl BuiltInProfileCatalog {
     }
 }
 
+mod actions;
 mod built_ins;
 mod configs_a;
 mod configs_b;
 #[cfg(test)]
 mod tests;
 
+use actions::*;
 use built_ins::*;
 use configs_a::*;
 use configs_b::*;

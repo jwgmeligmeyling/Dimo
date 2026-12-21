@@ -7,10 +7,10 @@ description: Inspect and operate desktop windows, apps, and clipboard via the Co
 
 Use `dimo x computer <subcommand> --json` to inspect and interact with desktop application windows under OS-level authorization.
 
-- **Always-on while installed**: Installing and enabling the **电脑控制 (Computer Control)** plugin activates desktop control automatically—no per-window sharing step or separate master toggle is required.
+- **Always-on while installed**: Installing and enabling the **Computer Use** (电脑控制) plugin activates desktop control automatically—no per-window sharing step or separate master toggle is required.
 - **Canonical address (collision-free fallback)**: `dimo x dimo/dimo-plugin-computer-use <subcommand> --json` (always works even if another plugin also declares the `computer` namespace).
-- If the plugin is disabled or uninstalled, `dimo x computer ...` exits with code `4` (`NotFound`); ask the user to install or enable **电脑控制 (Computer Control)** in Dimo Settings.
-- **Built-in safety boundaries**: Dimo self-protection and the **Never-Share blocklist** (configured in **Settings → 电脑控制**) are strictly enforced on every call alongside kernel PID/start-time identity verification, activity audit logs, and the global physical Stop shortcut. Never attempt to bypass blocklisted apps (password managers, terminals, etc.).
+- If the plugin is disabled or uninstalled, `dimo x computer ...` exits with code `4` (`NotFound`); ask the user to install or enable **Computer Use** (电脑控制) in Dimo Settings.
+- **Built-in safety boundaries**: Dimo self-protection and the **Never-Share blocklist** (configured in **Settings → Computer Use** (设置 → 电脑控制)) are strictly enforced on every call alongside kernel PID/start-time identity verification, activity audit logs, and the global physical Stop shortcut. Never attempt to bypass blocklisted apps (password managers, terminals, etc.).
 
 ## Workflow
 
@@ -32,7 +32,7 @@ Use `dimo x computer <subcommand> --json` to inspect and interact with desktop a
      - `dimo x computer set-value --target-id w1 --ref 9 --generation 1.2 --value 'text' --json`
      - `dimo x computer invoke-menu --target-id w1 --path File --path Save --json`
      - `dimo x computer restore --target-id w1 --json`
-   - Optional settings-gated commands (enabled in **Settings → 电脑控制**):
+   - Optional settings-gated commands (enabled in **Settings → Computer Use** (设置 → 电脑控制)):
      - `dimo x computer launch-app --name Calculator --json`
      - `dimo x computer set-window-frame --target-id w1 --x 100 --y 100 --width 1280 --height 800 --json`
      - `dimo x computer clipboard-read --json`

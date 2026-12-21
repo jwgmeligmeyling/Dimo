@@ -142,7 +142,7 @@ pub(super) async fn probe_profile_dependencies(
         };
         let version_ok = version
             .as_deref()
-            .map(|version| dependency_version_ok(dependency.requirement, version))
+            .map(|version| dependency_version_ok(dependency.requirement.en(), version))
             .unwrap_or(path.is_some());
         let healthy = path.is_some() && version_ok;
         items.push(AgentPreflightItemView {

@@ -58,7 +58,7 @@ pub fn question_header(text: &str, index: usize) -> String {
     let text = text.trim();
     if text.chars().count() <= 16 {
         return if text.is_empty() {
-            format!("问题 {}", index + 1)
+            workspace_utils::ui_text!("Question {}", "问题 {}", index + 1)
         } else {
             text.to_string()
         };

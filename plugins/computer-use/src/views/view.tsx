@@ -5,10 +5,33 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
 import appCss from '../../runtime/app.css?inline';
 import { retainStyle } from '../styles/retainStyles';
+
+/** Text in the current UI language; the Host keeps `<html lang>` in sync. */
+function tr(en: string, zh: string): string {
+  return /^zh\b/i.test(document.documentElement.lang) ? zh : en;
+}
+
+function subscribeUiLanguage(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['lang'],
+  });
+  return () => observer.disconnect();
+}
+
+/** The UI language; renders the calling component again when it changes. */
+function useUiLanguage(): string {
+  return useSyncExternalStore(
+    subscribeUiLanguage,
+    () => document.documentElement.lang
+  );
+}
 
 // ============================================================================
 // Types matching dimo-computer-helper daemon RPC responses (service.rs)
@@ -306,30 +329,34 @@ const PRETTY_KEY_NAMES: Record<string, string> = {
   Backquote: '`',
 };
 
-const ACTION_LABELS: Record<string, string> = {
-  screenshot: '截图',
-  snapshot: '无障碍快照',
-  verify: '元素校验',
-  click: '点击',
-  drag: '拖拽',
-  scroll: '滚动',
-  type: '输入文本',
-  key: '按键',
-  set_value: '设置值',
-  invoke_menu: '菜单命令',
-  window: '调整窗口',
-  launch: '启动应用',
-  clipboard: '剪贴板',
+const ACTION_LABELS: Record<string, readonly [en: string, zh: string]> = {
+  screenshot: ['Screenshot', '截图'],
+  snapshot: ['Accessibility snapshot', '无障碍快照'],
+  verify: ['Verify element', '元素校验'],
+  click: ['Click', '点击'],
+  drag: ['Drag', '拖拽'],
+  scroll: ['Scroll', '滚动'],
+  type: ['Type text', '输入文本'],
+  key: ['Press key', '按键'],
+  set_value: ['Set value', '设置值'],
+  invoke_menu: ['Menu command', '菜单命令'],
+  window: ['Adjust window', '调整窗口'],
+  launch: ['Launch app', '启动应用'],
+  clipboard: ['Clipboard', '剪贴板'],
 };
 
-const DEFAULT_BLOCK_LABELS: Record<string, string> = {
-  'system-settings': '系统设置 (System Settings)',
-  'credential-prompts': '系统凭据与密码弹窗 (Password prompts)',
-  keychain: '钥匙串访问 (Keychain Access)',
-  seahorse: '密码和密钥 (Passwords and Keys)',
-  kwallet: 'KWallet 密码管理器 (KWallet Manager)',
-  passwords: '密码 (Passwords)',
-};
+const DEFAULT_BLOCK_LABELS: Record<string, readonly [en: string, zh: string]> =
+  {
+    'system-settings': ['System Settings', '系统设置 (System Settings)'],
+    'credential-prompts': [
+      'Password prompts',
+      '系统凭据与密码弹窗 (Password prompts)',
+    ],
+    keychain: ['Keychain Access', '钥匙串访问 (Keychain Access)'],
+    seahorse: ['Passwords and Keys', '密码和密钥 (Passwords and Keys)'],
+    kwallet: ['KWallet Manager', 'KWallet 密码管理器 (KWallet Manager)'],
+    passwords: ['Passwords', '密码 (Passwords)'],
+  };
 
 const OPEN_BROKER_KINDS = new Set([
   'settings_page',
@@ -491,14 +518,14 @@ function formatShortcutParts(
 }
 
 function formatRelativeTime(timestampMs: number): string {
-  if (!Number.isFinite(timestampMs)) return '刚刚';
+  if (!Number.isFinite(timestampMs)) return tr('Just now', '刚刚');
   const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-  if (diffSec < 5) return '刚刚';
-  if (diffSec < 60) return `${diffSec} 秒前`;
+  if (diffSec < 5) return tr('Just now', '刚刚');
+  if (diffSec < 60) return tr(`${diffSec} sec ago`, `${diffSec} 秒前`);
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} 分钟前`;
+  if (diffMin < 60) return tr(`${diffMin} min ago`, `${diffMin} 分钟前`);
   const diffHour = Math.floor(diffMin / 60);
-  return `${diffHour} 小时前`;
+  return tr(`${diffHour} hr ago`, `${diffHour} 小时前`);
 }
 
 // ============================================================================
@@ -698,7 +725,7 @@ function AstryxSearchInput({
   const inputId = idProp ?? `astryx-ti-${generatedId}`;
   const labelId = `astryx-ti-label-${generatedId}`;
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const labelText = ariaLabel || placeholder || '搜索';
+  const labelText = ariaLabel || placeholder || tr('Search', '搜索');
 
   return (
     <div
@@ -754,7 +781,7 @@ function AstryxSearchInput({
           <button
             type="button"
             className="astryx-text-input__clear"
-            aria-label={`清除 ${labelText}`}
+            aria-label={tr(`Clear ${labelText}`, `清除 ${labelText}`)}
             onClick={(e) => {
               e.stopPropagation();
               onChange('');
@@ -1584,7 +1611,7 @@ function LocalAppPickerModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="选择本机拒绝共享的应用"
+        aria-label={tr('Choose local apps to block', '选择本机拒绝共享的应用')}
         className="dialog-surface relative z-[9999] flex w-full max-w-xl flex-col overflow-hidden rounded-xl border"
         style={{
           position: 'relative',
@@ -1613,7 +1640,7 @@ function LocalAppPickerModal({
               color: 'var(--color-text-primary, var(--text-strong))',
             }}
           >
-            选择本机应用
+            {tr('Choose local apps', '选择本机应用')}
           </h3>
           <p
             className="text-xs text-muted-foreground"
@@ -1624,7 +1651,10 @@ function LocalAppPickerModal({
               color: 'var(--color-text-secondary, var(--text-muted))',
             }}
           >
-            扫描本机运行中及已安装的应用，勾选需要加入禁止访问名单的应用。
+            {tr(
+              'Scans running and installed apps on this computer. Select the apps to add to the blocklist.',
+              '扫描本机运行中及已安装的应用，勾选需要加入禁止访问名单的应用。'
+            )}
           </p>
         </div>
 
@@ -1635,8 +1665,11 @@ function LocalAppPickerModal({
           <AstryxSearchInput
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="搜索应用名称、执行文件名 (.exe) 或安装路径..."
-            ariaLabel="搜索本机应用"
+            placeholder={tr(
+              'Search by app name, executable (.exe), or install path...',
+              '搜索应用名称、执行文件名 (.exe) 或安装路径...'
+            )}
+            ariaLabel={tr('Search local apps', '搜索本机应用')}
             className="min-w-0 flex-1"
             style={{ flex: '1 1 200px', minWidth: 0 }}
           />
@@ -1647,7 +1680,7 @@ function LocalAppPickerModal({
             onClick={() => void scanApps()}
             icon={<Icons.Refresh spinning={loading} />}
           >
-            重新扫描
+            {tr('Scan again', '重新扫描')}
           </AstryxButton>
         </div>
 
@@ -1672,13 +1705,18 @@ function LocalAppPickerModal({
         >
           {loading && apps.length === 0 ? (
             <div className="flex items-center justify-center py-12 text-xs text-muted-foreground">
-              正在扫描本机应用列表...
+              {tr('Scanning local apps...', '正在扫描本机应用列表...')}
             </div>
           ) : filteredApps.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center text-xs text-muted-foreground">
-              <p>未找到匹配的本机应用。</p>
+              <p>
+                {tr('No matching local apps found.', '未找到匹配的本机应用。')}
+              </p>
               <p className="mt-1">
-                您也可以通过「选择执行文件」直接定位应用程序的 .exe 文件。
+                {tr(
+                  'You can also use "Choose executable" to locate the app\'s .exe file directly.',
+                  '您也可以通过「选择执行文件」直接定位应用程序的 .exe 文件。'
+                )}
               </p>
             </div>
           ) : (
@@ -1719,7 +1757,7 @@ function LocalAppPickerModal({
                           ) : null}
                           {app.running ? (
                             <span className="agent-registry-status settings-status-pill-success">
-                              运行中
+                              {tr('Running', '运行中')}
                             </span>
                           ) : null}
                         </div>
@@ -1732,7 +1770,7 @@ function LocalAppPickerModal({
                     </div>
                     {already ? (
                       <span className="shrink-0 text-[11px] text-muted-foreground">
-                        已在名单中
+                        {tr('Already on the list', '已在名单中')}
                       </span>
                     ) : null}
                   </label>
@@ -1747,11 +1785,14 @@ function LocalAppPickerModal({
           style={{ flexShrink: 0, padding: '14px 24px' }}
         >
           <span className="text-xs text-muted-foreground">
-            已选择 {selectedKeys.size} 个应用
+            {tr(
+              `${selectedKeys.size} selected`,
+              `已选择 ${selectedKeys.size} 个应用`
+            )}
           </span>
           <div className="flex items-center gap-2">
             <AstryxButton variant="secondary" size="md" onClick={onClose}>
-              取消
+              {tr('Cancel', '取消')}
             </AstryxButton>
             <AstryxButton
               variant="primary"
@@ -1759,7 +1800,7 @@ function LocalAppPickerModal({
               disabled={selectedKeys.size === 0}
               onClick={handleConfirm}
             >
-              确定添加
+              {tr('Add', '确定添加')}
             </AstryxButton>
           </div>
         </div>
@@ -2300,6 +2341,7 @@ export default function ComputerUseSettingsView({
     }
   };
 
+  const uiLanguage = useUiLanguage();
   const unifiedBlocklist = useMemo(() => {
     if (!draft) return [];
     const items: Array<{
@@ -2312,12 +2354,12 @@ export default function ComputerUseSettingsView({
 
     for (const entry of draft.defaultBlocklist ?? []) {
       if (!entry.blocked) continue;
-      const label = DEFAULT_BLOCK_LABELS[entry.key] ?? entry.name;
+      const label = DEFAULT_BLOCK_LABELS[entry.key];
       items.push({
         id: `default:${entry.key}`,
         kind: 'default',
         value: entry.key,
-        title: label,
+        title: label ? tr(...label) : entry.name,
         subtitle: null,
       });
     }
@@ -2344,7 +2386,7 @@ export default function ComputerUseSettingsView({
     }
 
     return items;
-  }, [draft]);
+  }, [draft, uiLanguage]);
 
   const existingBlockedMatchers = useMemo(() => {
     const set = new Set<string>();
@@ -2377,7 +2419,10 @@ export default function ComputerUseSettingsView({
     return (
       <div className="settings-page">
         <div className="settings-content flex items-center justify-center py-16 text-sm text-muted-foreground">
-          正在连接电脑控制守护进程...
+          {tr(
+            'Connecting to the computer control daemon...',
+            '正在连接电脑控制守护进程...'
+          )}
         </div>
       </div>
     );
@@ -2404,39 +2449,50 @@ export default function ComputerUseSettingsView({
           {/* 1. Unified Capability Settings (Stop Key, Delivery, Extended Tools & Blocklist) */}
           <SectionGroup
             icon={<Icons.Shield />}
-            title="能力设置"
-            description="配置全局紧急停止热键、前后台输入投递方式、扩展工具开关及禁止访问应用名单。"
+            title={tr('Capabilities', '能力设置')}
+            description={tr(
+              'Configure the global emergency stop shortcut, foreground/background input delivery, extended tools, and the app blocklist.',
+              '配置全局紧急停止热键、前后台输入投递方式、扩展工具开关及禁止访问应用名单。'
+            )}
           >
             <div className="settings-row">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">全局紧急停止快捷键</span>
+                  <span className="text-sm font-medium">
+                    {tr('Global emergency stop shortcut', '全局紧急停止快捷键')}
+                  </span>
                   {stopKeyStatus?.active ? (
                     <span className="agent-registry-status settings-status-pill-success">
-                      已生效
+                      {tr('Active', '已生效')}
                     </span>
                   ) : stopKeyStatus?.failed ? (
                     <span
                       className="agent-registry-status settings-status-pill-warning"
                       title={stopKeyStatus.detail ?? undefined}
                     >
-                      快捷键被占用
+                      {tr('Shortcut in use', '快捷键被占用')}
                     </span>
                   ) : (
                     <span className="agent-registry-status settings-status-pill-neutral">
-                      未注册
+                      {tr('Not registered', '未注册')}
                     </span>
                   )}
                 </div>
                 <p className="settings-row__description">
-                  按下快捷键立即中断正在执行的电脑控制动作（需至少包含两个修饰键且含 Ctrl 或 Cmd）。
+                  {tr(
+                    'Press the shortcut to interrupt the running computer control action immediately (requires at least two modifier keys, including Ctrl or Cmd).',
+                    '按下快捷键立即中断正在执行的电脑控制动作（需至少包含两个修饰键且含 Ctrl 或 Cmd）。'
+                  )}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {recordingShortcut ? (
                   <span className="rounded-md border border-primary bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                    请按下组合键 (Esc 取消)...
+                    {tr(
+                      'Press a key combination (Esc to cancel)...',
+                      '请按下组合键 (Esc 取消)...'
+                    )}
                   </span>
                 ) : shortcutParts.length > 0 ? (
                   <div className="flex items-center gap-1">
@@ -2450,7 +2506,9 @@ export default function ComputerUseSettingsView({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-xs text-muted-foreground">已停用</span>
+                  <span className="text-xs text-muted-foreground">
+                    {tr('Disabled', '已停用')}
+                  </span>
                 )}
 
                 <AstryxButton
@@ -2458,7 +2516,9 @@ export default function ComputerUseSettingsView({
                   size="compact"
                   onClick={() => setRecordingShortcut((prev) => !prev)}
                 >
-                  {recordingShortcut ? '取消录制' : '录制快捷键'}
+                  {recordingShortcut
+                    ? tr('Cancel recording', '取消录制')
+                    : tr('Record shortcut', '录制快捷键')}
                 </AstryxButton>
                 {draft &&
                 draft.stopShortcut !== draft.defaultStopShortcut ? (
@@ -2473,7 +2533,7 @@ export default function ComputerUseSettingsView({
                       )
                     }
                   >
-                    恢复默认
+                    {tr('Restore default', '恢复默认')}
                   </AstryxButton>
                 ) : null}
                 {draft?.stopShortcut ? (
@@ -2486,7 +2546,7 @@ export default function ComputerUseSettingsView({
                       )
                     }
                   >
-                    停用
+                    {tr('Disable', '停用')}
                   </AstryxButton>
                 ) : null}
               </div>
@@ -2498,10 +2558,16 @@ export default function ComputerUseSettingsView({
             >
               <div>
                 <div className="text-sm font-medium">
-                  允许前台输入投递 (Foreground Delivery)
+                  {tr(
+                    'Allow foreground input delivery',
+                    '允许前台输入投递 (Foreground Delivery)'
+                  )}
                 </div>
                 <p className="settings-row__description">
-                  默认使用无障碍动作与虚拟指针在后台操作窗口；开启后允许在不支持后台投递的应用中将窗口置前操作。
+                  {tr(
+                    'By default, windows are operated in the background with accessibility actions and a virtual pointer. When on, apps that do not support background delivery may be brought to the front.',
+                    '默认使用无障碍动作与虚拟指针在后台操作窗口；开启后允许在不支持后台投递的应用中将窗口置前操作。'
+                  )}
                 </p>
               </div>
               <SwitchControl
@@ -2519,7 +2585,10 @@ export default function ComputerUseSettingsView({
                       : prev
                   )
                 }
-                ariaLabel="允许前台输入投递"
+                ariaLabel={tr(
+                  'Allow foreground input delivery',
+                  '允许前台输入投递'
+                )}
               />
             </div>
 
@@ -2537,26 +2606,38 @@ export default function ComputerUseSettingsView({
                     htmlFor={selectDeliveryId}
                     className="text-sm font-medium"
                   >
-                    默认输入投递模式
+                    {tr('Default input delivery mode', '默认输入投递模式')}
                   </label>
                   <p className="settings-row__description">
-                    当 Agent 调用点击、输入或按键工具未显式指定 delivery 参数时采用的默认方式。
+                    {tr(
+                      'Used when an agent calls a click, type, or key tool without specifying the delivery parameter.',
+                      '当 Agent 调用点击、输入或按键工具未显式指定 delivery 参数时采用的默认方式。'
+                    )}
                   </p>
                 </div>
                 <SettingsSelect<ActDelivery>
                   id={selectDeliveryId}
-                  ariaLabel="默认输入投递模式"
+                  ariaLabel={tr(
+                    'Default input delivery mode',
+                    '默认输入投递模式'
+                  )}
                   width={248}
                   disabled={!draft?.allowForeground}
                   value={draft?.defaultDelivery ?? 'background'}
                   options={[
                     {
                       value: 'background',
-                      label: '后台投递 (Background · 不抢占焦点)',
+                      label: tr(
+                        'Background (does not take focus)',
+                        '后台投递 (Background · 不抢占焦点)'
+                      ),
                     },
                     {
                       value: 'foreground',
-                      label: '前台投递 (Foreground · 置前窗口)',
+                      label: tr(
+                        'Foreground (brings the window to the front)',
+                        '前台投递 (Foreground · 置前窗口)'
+                      ),
                     },
                   ]}
                   onChange={(nextDelivery) =>
@@ -2576,10 +2657,16 @@ export default function ComputerUseSettingsView({
             <div className="settings-row border-t border-[var(--border-subtle,hsl(var(--border)))]">
               <div>
                 <div className="text-sm font-medium">
-                  允许启动应用与调整窗口位置
+                  {tr(
+                    'Allow launching apps and moving windows',
+                    '允许启动应用与调整窗口位置'
+                  )}
                 </div>
                 <p className="settings-row__description">
-                  向 Agent 开放应用启动与窗口调整能力（受禁止访问应用名单约束）。
+                  {tr(
+                    'Lets agents launch apps and adjust windows (subject to the app blocklist).',
+                    '向 Agent 开放应用启动与窗口调整能力（受禁止访问应用名单约束）。'
+                  )}
                 </p>
               </div>
               <SwitchControl
@@ -2589,15 +2676,26 @@ export default function ComputerUseSettingsView({
                     prev ? { ...prev, launchEnabled: next } : prev
                   )
                 }
-                ariaLabel="允许启动应用与调整窗口位置"
+                ariaLabel={tr(
+                  'Allow launching apps and moving windows',
+                  '允许启动应用与调整窗口位置'
+                )}
               />
             </div>
 
             <div className="settings-row border-t border-[var(--border-subtle,hsl(var(--border)))]">
               <div>
-                <div className="text-sm font-medium">允许读写系统剪贴板</div>
+                <div className="text-sm font-medium">
+                  {tr(
+                    'Allow reading and writing the system clipboard',
+                    '允许读写系统剪贴板'
+                  )}
+                </div>
                 <p className="settings-row__description">
-                  向 Agent 开放系统剪贴板读取与写入能力。
+                  {tr(
+                    'Lets agents read from and write to the system clipboard.',
+                    '向 Agent 开放系统剪贴板读取与写入能力。'
+                  )}
                 </p>
               </div>
               <SwitchControl
@@ -2607,7 +2705,10 @@ export default function ComputerUseSettingsView({
                     prev ? { ...prev, clipboardEnabled: next } : prev
                   )
                 }
-                ariaLabel="允许读写系统剪贴板"
+                ariaLabel={tr(
+                  'Allow reading and writing the system clipboard',
+                  '允许读写系统剪贴板'
+                )}
               />
             </div>
 
@@ -2618,10 +2719,14 @@ export default function ComputerUseSettingsView({
                     htmlFor={customBlockInputId}
                     className="text-sm font-medium"
                   >
-                    禁止访问的应用名单 ({unifiedBlocklist.length})
+                    {tr('Blocked apps', '禁止访问的应用名单')} (
+                    {unifiedBlocklist.length})
                   </label>
                   <p className="settings-row__description">
-                    名单中的应用不会被 Agent 读取、截图或控制。
+                    {tr(
+                      'Agents cannot read, capture, or control the apps on this list.',
+                      '名单中的应用不会被 Agent 读取、截图或控制。'
+                    )}
                   </p>
                 </div>
                 {hasRemovedDefaultBlock ? (
@@ -2630,14 +2735,17 @@ export default function ComputerUseSettingsView({
                     size="mini"
                     onClick={handleRestoreDefaultBlocklist}
                   >
-                    恢复默认名单
+                    {tr('Restore default list', '恢复默认名单')}
                   </AstryxButton>
                 ) : null}
               </div>
 
               {unifiedBlocklist.length === 0 ? (
                 <div className="mt-2.5 rounded-md border border-dashed border-[var(--border-subtle,hsl(var(--border)))] py-5 text-center text-xs text-muted-foreground">
-                  当前禁止访问名单为空。可在下方选择本机应用、选择执行文件或输入应用名称添加。
+                  {tr(
+                    'The blocklist is empty. Choose a local app or an executable below, or enter an app name.',
+                    '当前禁止访问名单为空。可在下方选择本机应用、选择执行文件或输入应用名称添加。'
+                  )}
                 </div>
               ) : (
                 <div
@@ -2665,14 +2773,17 @@ export default function ComputerUseSettingsView({
                       <AstryxButton
                         variant="secondary"
                         size="mini"
-                        ariaLabel={`移除 ${item.title}`}
+                        ariaLabel={tr(
+                          `Remove ${item.title}`,
+                          `移除 ${item.title}`
+                        )}
                         onClick={() =>
                           item.kind === 'default'
                             ? handleRemoveDefaultBlockEntry(item.value)
                             : handleRemoveCustomBlockEntry(item.value)
                         }
                       >
-                        移除
+                        {tr('Remove', '移除')}
                       </AstryxButton>
                     </div>
                   ))}
@@ -2686,7 +2797,7 @@ export default function ComputerUseSettingsView({
                   onClick={() => setAppPickerOpen(true)}
                   icon={<Icons.AppWindow />}
                 >
-                  选择应用...
+                  {tr('Choose app...', '选择应用...')}
                 </AstryxButton>
                 <AstryxButton
                   variant="secondary"
@@ -2694,7 +2805,9 @@ export default function ComputerUseSettingsView({
                   disabled={pickingExe}
                   onClick={() => void handlePickExecutableFile()}
                 >
-                  {pickingExe ? '正在打开...' : '选择执行文件...'}
+                  {pickingExe
+                    ? tr('Opening...', '正在打开...')
+                    : tr('Choose executable...', '选择执行文件...')}
                 </AstryxButton>
                 <div className="flex min-w-[220px] flex-1 items-center gap-1.5">
                   <AstryxSearchInput
@@ -2708,7 +2821,10 @@ export default function ComputerUseSettingsView({
                         handleAddCustomBlockEntry();
                       }
                     }}
-                    placeholder="或输入应用名、进程名 (.exe) / Bundle ID..."
+                    placeholder={tr(
+                      'Or enter an app name, process name (.exe), or bundle ID...',
+                      '或输入应用名、进程名 (.exe) / Bundle ID...'
+                    )}
                     className="flex-1"
                     style={{ flex: '1 1 0%', minWidth: 0 }}
                   />
@@ -2717,7 +2833,7 @@ export default function ComputerUseSettingsView({
                     size="compact"
                     onClick={handleAddCustomBlockEntry}
                   >
-                    添加
+                    {tr('Add', '添加')}
                   </AstryxButton>
                 </div>
               </div>
@@ -2727,8 +2843,11 @@ export default function ComputerUseSettingsView({
           {/* 2. Recent Agent Activity Log */}
           <SectionGroup
             icon={<Icons.Activity />}
-            title="最近控制记录"
-            description="实时展示 Agent 最近执行的窗口读取与键鼠动作记录。"
+            title={tr('Recent activity', '最近控制记录')}
+            description={tr(
+              'Shows the latest window reads and mouse and keyboard actions by agents, live.',
+              '实时展示 Agent 最近执行的窗口读取与键鼠动作记录。'
+            )}
             action={
               activity.length > 0 ? (
                 <AstryxButton
@@ -2740,14 +2859,17 @@ export default function ComputerUseSettingsView({
                     )
                   }
                 >
-                  清空记录
+                  {tr('Clear activity', '清空记录')}
                 </AstryxButton>
               ) : undefined
             }
           >
             {activity.length === 0 ? (
               <div className="py-6 text-center text-xs text-muted-foreground">
-                暂无 Agent 电脑控制操作记录。
+                {tr(
+                  'No computer control activity by agents yet.',
+                  '暂无 Agent 电脑控制操作记录。'
+                )}
               </div>
             ) : (
               <div className="divide-y divide-[var(--border-subtle,hsl(var(--border)))]">
@@ -2760,7 +2882,9 @@ export default function ComputerUseSettingsView({
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="settings-meta-chip shrink-0 px-1.5 py-0.5 font-medium">
-                          {ACTION_LABELS[item.action] ?? item.action}
+                          {ACTION_LABELS[item.action]
+                            ? tr(...ACTION_LABELS[item.action])
+                            : item.action}
                         </span>
                         <span className="truncate font-medium">
                           {item.windowTitle ||
@@ -2770,7 +2894,11 @@ export default function ComputerUseSettingsView({
                         </span>
                         {item.delivery ? (
                           <span className="shrink-0 text-[11px] text-muted-foreground">
-                            ({item.delivery === 'foreground' ? '前台' : '后台'})
+                            (
+                            {item.delivery === 'foreground'
+                              ? tr('foreground', '前台')
+                              : tr('background', '后台')}
+                            )
                           </span>
                         ) : null}
                       </div>
@@ -2785,10 +2913,10 @@ export default function ComputerUseSettingsView({
                           }`}
                         >
                           {item.outcome === 'done'
-                            ? '已完成'
+                            ? tr('Done', '已完成')
                             : item.outcome === 'refused'
-                              ? '已拦截'
-                              : '失败'}
+                              ? tr('Blocked', '已拦截')
+                              : tr('Failed', '失败')}
                         </span>
                         <span className="font-mono text-[11px] text-muted-foreground">
                           {formatRelativeTime(itemTime)}
@@ -2808,7 +2936,10 @@ export default function ComputerUseSettingsView({
             <div className="settings-action-bar__stage rounded-xl border border-[var(--border-glass,hsl(var(--border)))] bg-[var(--surface-content,hsl(var(--card)))]/90 shadow-lg">
               <div className="settings-action-bar__inner h-full">
                 <span className="settings-action-bar__message">
-                  电脑控制偏好设置已修改，保存后立即生效
+                  {tr(
+                    'Computer control settings changed. They take effect as soon as you save.',
+                    '电脑控制偏好设置已修改，保存后立即生效'
+                  )}
                 </span>
                 <div className="settings-action-bar__actions">
                   <AstryxButton
@@ -2817,7 +2948,7 @@ export default function ComputerUseSettingsView({
                     disabled={saving}
                     onClick={handleDiscardPreferences}
                   >
-                    放弃更改
+                    {tr('Discard changes', '放弃更改')}
                   </AstryxButton>
                   <button
                     type="button"
@@ -2825,7 +2956,9 @@ export default function ComputerUseSettingsView({
                     onClick={() => void handleSavePreferences()}
                     className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
                   >
-                    {saving ? '保存中...' : '保存更改'}
+                    {saving
+                      ? tr('Saving...', '保存中...')
+                      : tr('Save changes', '保存更改')}
                   </button>
                 </div>
               </div>

@@ -56,5 +56,10 @@ describe('AgentPreflightCheckItem', () => {
     );
     expect(screen.getByText('运行入口')).toBeInTheDocument();
     expect(screen.queryByText('原生引擎运行时')).not.toBeInTheDocument();
+
+    rerender(
+      <AgentPreflightCard item={{ ...item, label: 'Runtime entry point' }} />
+    );
+    expect(screen.getByText('运行入口')).toBeInTheDocument();
   });
 });

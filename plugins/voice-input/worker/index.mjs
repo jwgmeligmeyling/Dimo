@@ -1,3 +1,4 @@
+import { setUiLanguage, tr } from './i18n.mjs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -195,7 +196,15 @@ export class VoiceInputEngine {
 
   async _fetchJson(request, signal, providerLabel) {
     if (typeof this.fetchImpl !== 'function') {
-      throw makeVoiceError('unavailable', '当前运行环境缺少 fetch 实现', 'retry', true);
+      throw makeVoiceError(
+        'unavailable',
+        tr(
+          'This runtime has no fetch implementation',
+          '当前运行环境缺少 fetch 实现'
+        ),
+        'retry',
+        true
+      );
     }
     let response;
     try {
@@ -208,11 +217,19 @@ export class VoiceInputEngine {
       });
     } catch (err) {
       if (err?.name === 'AbortError') {
-        throw makeVoiceError('cancelled', '语音转写已取消', null, false);
+        throw makeVoiceError(
+          'cancelled',
+          tr('Transcription was canceled', '语音转写已取消'),
+          null,
+          false
+        );
       }
       throw makeVoiceError(
         'network-error',
-        `无法连接到 ${providerLabel} 语音服务：${String(err?.message || err)}`,
+        tr(
+          `Could not connect to the ${providerLabel} speech service: ${String(err?.message || err)}`,
+          `无法连接到 ${providerLabel} 语音服务：${String(err?.message || err)}`
+        ),
         'retry',
         true,
       );
@@ -330,7 +347,11 @@ export class VoiceInputEngine {
         draftContext: params.draftContext || null,
       });
 
-      const payload = await this._fetchJson(req, abortController.signal, 'LLM 润色');
+      const payload = await this._fetchJson(
+        req,
+        abortController.signal,
+        tr('LLM polish', 'LLM 润色')
+      );
       const llmText = extractTranscriptionText(payload);
       if (llmText) {
         const finalClean = normalizeVocabularyTerms(
@@ -407,11 +428,17 @@ export class VoiceInputEngine {
           ((isCloudProtocol && protocol !== 'hybrid') || protocol === 'local-model')
         ) {
           this.metrics.silenceFilteredCount += 1;
-          this.metrics.lastError = '未检测到人声语音，请靠近麦克风重试';
+          this.metrics.lastError = tr(
+            'No speech was detected. Move closer to the microphone and try again.',
+            '未检测到人声语音，请靠近麦克风重试'
+          );
           this.metrics.lastErrorCode = 'no-speech';
           throw makeVoiceError(
             'no-speech',
-            '未检测到人声语音，请靠近麦克风重试',
+            tr(
+              'No speech was detected. Move closer to the microphone and try again.',
+              '未检测到人声语音，请靠近麦克风重试'
+            ),
             'retry',
             false,
           );
@@ -447,7 +474,10 @@ export class VoiceInputEngine {
         if (!model) {
           throw makeVoiceError(
             'local-model-missing',
-            `未知的本地语音模型：${String(targetModelId)}，请在状态栏「本地模型」面板重新选择。`,
+            tr(
+              `Unknown local speech model: ${String(targetModelId)}. Choose another one in the "Local models" panel in the status bar.`,
+              `未知的本地语音模型：${String(targetModelId)}，请在状态栏「本地模型」面板重新选择。`
+            ),
             'models',
             false,
           );
@@ -457,7 +487,10 @@ export class VoiceInputEngine {
         if (!modelPath) {
           throw makeVoiceError(
             'local-model-missing',
-            `尚未安装本地模型「${model.name}」，请在状态栏「本地模型」面板一键下载或导入本地文件。`,
+            tr(
+              `The local model "${model.name}" is not installed. Download it or import a local file in the "Local models" panel in the status bar.`,
+              `尚未安装本地模型「${model.name}」，请在状态栏「本地模型」面板一键下载或导入本地文件。`
+            ),
             'models',
             false,
           );
@@ -467,7 +500,10 @@ export class VoiceInputEngine {
         if (!engineStatus.installed) {
           throw makeVoiceError(
             'local-engine-missing',
-            '尚未安装本地语音推理引擎（transcribe.cpp），请在状态栏「本地模型」面板点击「安装推理引擎」。',
+            tr(
+              'The local speech inference engine (transcribe.cpp) is not installed. Click "Install engine" in the "Local models" panel in the status bar.',
+              '尚未安装本地语音推理引擎（transcribe.cpp），请在状态栏「本地模型」面板点击「安装推理引擎」。'
+            ),
             'models',
             false,
           );
@@ -476,7 +512,10 @@ export class VoiceInputEngine {
         if (!effectiveWavBase64) {
           throw makeVoiceError(
             'no-speech',
-            '本地模型需要 16kHz PCM WAV 音频输入，未捕获到有效录音数据。',
+            tr(
+              'Local models need 16 kHz PCM WAV audio, but no valid recording was captured.',
+              '本地模型需要 16kHz PCM WAV 音频输入，未捕获到有效录音数据。'
+            ),
             'retry',
             true,
           );
@@ -486,7 +525,10 @@ export class VoiceInputEngine {
         if (!parsedWav || !parsedWav.samples || parsedWav.samples.length === 0) {
           throw makeVoiceError(
             'no-speech',
-            '无法解析录音 WAV 数据，请重试。',
+            tr(
+              'Could not read the recorded WAV data. Try again.',
+              '无法解析录音 WAV 数据，请重试。'
+            ),
             'retry',
             true,
           );
@@ -593,7 +635,10 @@ export class VoiceInputEngine {
         ) {
           throw makeVoiceError(
             'missing-key',
-            `尚未配置 ${protocol} 所需的 API 密钥，请在设置中填写或切换到本地模型 / 浏览器原生识别。`,
+            tr(
+              `The API key for ${protocol} is not configured. Enter it in settings, or switch to a local model or browser recognition.`,
+              `尚未配置 ${protocol} 所需的 API 密钥，请在设置中填写或切换到本地模型 / 浏览器原生识别。`
+            ),
             'settings',
             false,
           );
@@ -621,7 +666,10 @@ export class VoiceInputEngine {
       if (!rawText) {
         throw makeVoiceError(
           'no-speech',
-          '未识别到有效语音内容，请检查麦克风或重试。',
+          tr(
+            'No speech was recognized. Check your microphone or try again.',
+            '未识别到有效语音内容，请检查麦克风或重试。'
+          ),
           'retry',
           false,
         );
@@ -802,7 +850,15 @@ export function createVoiceInputWorkerDefinition(options = {}) {
   const engine = new VoiceInputEngine(options);
 
   const workerDefinition = {
-    async setup(registrar, setupContext = {}) {
+    async setup(host, setupContext = {}) {
+      const registrar = {
+        ...host,
+        handle: (id, handler) =>
+          host.handle(id, (input, ...rest) => {
+            setUiLanguage(input?.uiLanguage);
+            return handler(input, ...rest);
+          }),
+      };
       const initialConfig = setupContext?.context?.config;
       if (initialConfig && typeof initialConfig === 'object') {
         engine.updateConfig(initialConfig);

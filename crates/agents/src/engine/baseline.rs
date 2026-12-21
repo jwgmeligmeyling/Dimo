@@ -150,7 +150,7 @@ pub fn build_native_controls_snapshot(
             .collect();
         config_options.push(AgentSessionConfigOption {
             key: "effort".to_string(),
-            label: "推理强度".to_string(),
+            label: workspace_utils::ui_text!("Reasoning effort", "推理强度"),
             description: None,
             category: Some("thought_level".to_string()),
             value: Some(Value::String(effort_spec.default_value.clone())),

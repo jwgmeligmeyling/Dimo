@@ -6,6 +6,7 @@ import { useOptionalUserSystem } from '@/components/ConfigProvider';
 import { useComposerEngineHandoff } from '@/components/tasks/follow-up/ComposerEngineHandoffControl';
 import {
   advertisedSessionConfigValues,
+  currentEffortLabel,
   presentableSessionConfigOptions,
   reconcilePendingConfigValues,
   reconcilePendingMode,
@@ -367,9 +368,14 @@ export function useBotV2SessionControls({
 
   const displaySessionModes = displayControls.sessionModes;
   const currentDisplayMode = displaySessionModes.current;
+  const effortLabel = currentEffortLabel();
   const displaySessionConfigOptions = useMemo(
-    () => visibleSessionConfigOptions(displayControls.sessionConfigOptions),
-    [displayControls.sessionConfigOptions]
+    () =>
+      visibleSessionConfigOptions(
+        displayControls.sessionConfigOptions,
+        effortLabel
+      ),
+    [displayControls.sessionConfigOptions, effortLabel]
   );
 
   // Seed & re-sync bot's configured defaultModel into selectedConfigValues whenever targetKey or defaultModel changes externally

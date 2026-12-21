@@ -169,7 +169,10 @@ pub fn apply_component_versions(
             PlannedDistributionKind::Npx => apply_npx_component_version(component, version),
             PlannedDistributionKind::Binary => {
                 if plan.version.is_empty() || !component.resolved_source.contains(&plan.version) {
-                    return Err("当前二进制下载地址无法安全替换指定版本".to_string());
+                    return Err(workspace_utils::ui_text!(
+                        "The current binary download URL can't be safely switched to the requested version",
+                        "当前二进制下载地址无法安全替换指定版本"
+                    ));
                 }
                 component.resolved_source =
                     component.resolved_source.replace(&plan.version, version);
@@ -177,13 +180,19 @@ pub fn apply_component_versions(
                 component.trust = ArtifactTrust::Tofu;
             }
             PlannedDistributionKind::Uvx => {
-                return Err("uvx Agent 不支持指定版本安装".to_string());
+                return Err(workspace_utils::ui_text!(
+                    "uvx agents don't support installing a specific version",
+                    "uvx Agent 不支持指定版本安装"
+                ));
             }
         }
         changed = true;
     }
     if !changed {
-        return Err("Agent 的安装方案没有可替换的版本组件".to_string());
+        return Err(workspace_utils::ui_text!(
+            "The agent's install plan has no component whose version can be changed",
+            "Agent 的安装方案没有可替换的版本组件"
+        ));
     }
     if let Some(version) = runtime_version.filter(|version| !version.is_empty()) {
         plan.version = version.to_string();

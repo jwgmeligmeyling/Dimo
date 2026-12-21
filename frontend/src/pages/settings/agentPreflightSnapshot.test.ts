@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentPreflightView } from 'shared/types';
 
+import i18n from '@/i18n';
+
 import {
   overlayAuthPreflightItems,
   presentPreflightItems,
@@ -120,6 +122,27 @@ describe('agentPreflightSnapshot', () => {
       'claude_code'
     );
     expect(nativeItems[0]?.label).toBe('运行入口');
+  });
+
+  it('labels the primary runtime in the UI language whatever language was stored', async () => {
+    const language = i18n.language;
+    const labelFor = (label: string) =>
+      presentPreflightItems([{ ...snapshot.items[0], id: 'acp', label }])[0]
+        ?.label;
+    try {
+      for (const [uiLanguage, expected] of [
+        ['en', 'Runtime entry'],
+        ['zh-CN', '运行入口'],
+      ] as const) {
+        await i18n.changeLanguage(uiLanguage);
+        for (const stored of ['ACP 适配器', '运行入口', 'ACP adapter']) {
+          expect(labelFor(stored)).toBe(expected);
+        }
+        expect(labelFor('Custom label')).toBe('Custom label');
+      }
+    } finally {
+      await i18n.changeLanguage(language);
+    }
   });
 
   it('keeps a later auth refresh when a full preflight finishes', () => {

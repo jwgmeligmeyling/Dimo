@@ -1,7 +1,9 @@
+import { optionLabel, tr } from './i18n.js';
 import { getLocalSpeechModel } from '../worker/localCatalog.mjs';
 import { createLocalModelsTab } from './localModelsTab.js';
 import {
   createMicrophoneTester,
+  microphoneLabel,
   moveMicrophoneInOrder,
 } from './microphones.js';
 import {
@@ -11,19 +13,19 @@ import {
 } from './shortcuts.js';
 
 const PROTOCOL_OPTIONS = [
-  { value: 'hybrid', label: '混合流式 + 云端 Whisper' },
-  { value: 'local-model', label: '本地离线模型 (GGUF · 免费隐私)' },
+  { value: 'hybrid', label: () => tr('Hybrid streaming + cloud Whisper', '混合流式 + 云端 Whisper') },
+  { value: 'local-model', label: () => tr('Local offline model (GGUF · free and private)', '本地离线模型 (GGUF · 免费隐私)') },
   { value: 'openai-whisper', label: 'OpenAI Whisper' },
-  { value: 'groq-whisper', label: 'Groq 极速 Whisper' },
+  { value: 'groq-whisper', label: () => tr('Groq fast Whisper', 'Groq 极速 Whisper') },
   { value: 'xai-stt', label: 'xAI Grok STT' },
   { value: 'openrouter-stt', label: 'OpenRouter Audio' },
-  { value: 'openai-chat-audio', label: 'Chat Audio 多模态' },
-  { value: 'custom-openai', label: '自定义 / 本地 OpenAI 兼容' },
-  { value: 'browser-speech', label: '浏览器 / 系统原生（免 Key）' },
+  { value: 'openai-chat-audio', label: () => tr('Chat Audio multimodal', 'Chat Audio 多模态') },
+  { value: 'custom-openai', label: () => tr('Custom / local OpenAI-compatible', '自定义 / 本地 OpenAI 兼容') },
+  { value: 'browser-speech', label: () => tr('Browser / system native (no key)', '浏览器 / 系统原生（免 Key）') },
 ];
 
 const LANGUAGE_OPTIONS = [
-  { value: 'auto', label: '自动检测' },
+  { value: 'auto', label: () => tr('Detect automatically', '自动检测') },
   { value: 'zh', label: '中文' },
   { value: 'en', label: 'English' },
   { value: 'ja', label: '日本語' },
@@ -34,15 +36,15 @@ const LANGUAGE_OPTIONS = [
 ];
 
 const RECORDING_MODE_OPTIONS = [
-  { value: 'auto', label: '智能混合（轻按切换 / 长按说话）' },
-  { value: 'toggle', label: '单击切换开始 / 结束' },
-  { value: 'push-to-talk', label: '按住说话，松开即转写' },
+  { value: 'auto', label: () => tr('Smart (tap to toggle / hold to talk)', '智能混合（轻按切换 / 长按说话）') },
+  { value: 'toggle', label: () => tr('Click to start / stop', '单击切换开始 / 结束') },
+  { value: 'push-to-talk', label: () => tr('Hold to talk, release to transcribe', '按住说话，松开即转写') },
 ];
 
 const CLEANUP_MODE_OPTIONS = [
-  { value: 'auto-clean', label: '自动润色插入' },
-  { value: 'preview', label: '对照预览确认' },
-  { value: 'off', label: '仅输出原文' },
+  { value: 'auto-clean', label: () => tr('Polish and insert automatically', '自动润色插入') },
+  { value: 'preview', label: () => tr('Preview and confirm', '对照预览确认') },
+  { value: 'off', label: () => tr('Raw text only', '仅输出原文') },
 ];
 
 export function createVoiceUiComponents(React, deps) {
@@ -139,8 +141,8 @@ export function createVoiceUiComponents(React, deps) {
           type: 'button',
           onClick: handleClick,
           onPointerUp: handlePointerUp,
-          title: `正在录音 (${snap.durationLabel}) · 点击停止 (${shortcut})`,
-          'aria-label': '停止语音输入',
+          title: tr(`Recording (${snap.durationLabel}) · Click to stop (${shortcut})`, `正在录音 (${snap.durationLabel}) · 点击停止 (${shortcut})`),
+          'aria-label': tr('Stop voice input', '停止语音输入'),
           'data-testid': 'voice-composer-recording-button',
           className:
             'inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary/15 px-2.5 text-sm font-medium tabular-nums text-primary transition-colors hover:bg-primary/25',
@@ -153,10 +155,10 @@ export function createVoiceUiComponents(React, deps) {
     if (isBusy) {
       const label =
         state === 'post-processing'
-          ? '正在润色语音文本…'
+          ? tr('Polishing transcript…', '正在润色语音文本…')
           : state === 'preparing'
-            ? '正在准备麦克风…'
-            : '正在转写语音…';
+            ? tr('Preparing microphone…', '正在准备麦克风…')
+            : tr('Transcribing speech…', '正在转写语音…');
       return h(
         'button',
         {
@@ -167,7 +169,7 @@ export function createVoiceUiComponents(React, deps) {
               ? () => controller.skipPostProcessing()
               : undefined,
           title:
-            state === 'post-processing' ? `${label} 点击跳过润色` : label,
+            state === 'post-processing' ? tr(`${label} Click to skip polishing`, `${label} 点击跳过润色`) : label,
           'aria-label': label,
           'data-testid': 'voice-composer-transcribing-button',
           className:
@@ -181,12 +183,12 @@ export function createVoiceUiComponents(React, deps) {
     }
 
     const titleText = isError
-      ? `${snap.lastError || '语音识别失败'} · 点击重试 (${shortcut})`
+      ? tr(`${snap.lastError || 'Speech recognition failed'} · Click to retry (${shortcut})`, `${snap.lastError || '语音识别失败'} · 点击重试 (${shortcut})`)
       : mode === 'push-to-talk'
-        ? `按住说话 (${shortcut})`
+        ? tr(`Hold to talk (${shortcut})`, `按住说话 (${shortcut})`)
         : mode === 'auto'
-          ? `AI 语音输入 · 轻按切换 / 长按说话 (${shortcut})`
-          : `AI 语音输入 (${shortcut})`;
+          ? tr(`AI Voice Input · Tap to toggle / hold to talk (${shortcut})`, `AI 语音输入 · 轻按切换 / 长按说话 (${shortcut})`)
+          : tr(`AI Voice Input (${shortcut})`, `AI 语音输入 (${shortcut})`);
 
     return h(
       'button',
@@ -197,7 +199,7 @@ export function createVoiceUiComponents(React, deps) {
         onPointerDown: handlePointerDown,
         onPointerUp: handlePointerUp,
         title: titleText,
-        'aria-label': 'AI 语音输入',
+        'aria-label': tr('AI Voice Input', 'AI 语音输入'),
         'data-testid': 'voice-composer-mic-button',
         className: isError
           ? 'inline-flex h-8 w-8 items-center justify-center rounded-md text-destructive transition-colors hover:bg-destructive/10'
@@ -313,18 +315,18 @@ export function createVoiceUiComponents(React, deps) {
       'h-7 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary';
 
     const stateLabel = !enabled
-      ? '已禁用'
+      ? tr('Disabled', '已禁用')
       : isRecording
-        ? `录音中 ${snap.durationLabel}`
+        ? tr(`Recording ${snap.durationLabel}`, `录音中 ${snap.durationLabel}`)
         : snap.state === 'transcribing'
-          ? '转写中'
+          ? tr('Transcribing', '转写中')
           : snap.state === 'post-processing'
-            ? '润色中'
+            ? tr('Polishing', '润色中')
             : snap.state === 'preview'
-              ? '待确认'
+              ? tr('Awaiting confirmation', '待确认')
               : snap.state === 'error'
-                ? '识别失败'
-                : '就绪';
+                ? tr('Recognition failed', '识别失败')
+                : tr('Ready', '就绪');
 
     return h(
       'div',
@@ -339,7 +341,7 @@ export function createVoiceUiComponents(React, deps) {
         h(
           'div',
           { className: 'flex items-center gap-2 min-w-0' },
-          h('span', { className: 'font-semibold text-sm truncate' }, 'AI 语音输入'),
+          h('span', { className: 'font-semibold text-sm truncate' }, tr('AI Voice Input', 'AI 语音输入')),
           h(
             'span',
             {
@@ -394,10 +396,10 @@ export function createVoiceUiComponents(React, deps) {
             'span',
             { className: 'tabular-nums' },
             isRecording
-              ? `停止并转写 (${snap.durationLabel})`
+              ? tr(`Stop and transcribe (${snap.durationLabel})`, `停止并转写 (${snap.durationLabel})`)
               : snap.state === 'post-processing'
-                ? '跳过润色直接插入'
-                : `开始语音输入 (${cfg.shortcut})`,
+                ? tr('Skip polishing and insert', '跳过润色直接插入')
+                : tr(`Start voice input (${cfg.shortcut})`, `开始语音输入 (${cfg.shortcut})`),
           ),
         ),
         snap.canRetry && snap.state === 'error'
@@ -409,7 +411,7 @@ export function createVoiceUiComponents(React, deps) {
                 className:
                   'inline-flex h-8 items-center justify-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-accent',
               },
-              '重试',
+              tr('Retry', '重试'),
             )
           : null,
       ),
@@ -432,7 +434,7 @@ export function createVoiceUiComponents(React, deps) {
                     className:
                       'shrink-0 rounded bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-destructive hover:bg-destructive/25',
                   },
-                  '管理模型',
+                  tr('Manage models', '管理模型'),
                 )
               : null,
           )
@@ -443,10 +445,10 @@ export function createVoiceUiComponents(React, deps) {
         'div',
         { className: 'grid grid-cols-4 gap-1 rounded-md bg-muted/60 p-0.5' },
         [
-          { id: 'controls', label: '控制' },
-          { id: 'models', label: '本地模型' },
-          { id: 'audio', label: '设备测试' },
-          { id: 'history', label: `历史(${snap.history.length})` },
+          { id: 'controls', label: tr('Controls', '控制') },
+          { id: 'models', label: tr('Local models', '本地模型') },
+          { id: 'audio', label: tr('Device test', '设备测试') },
+          { id: 'history', label: tr(`History (${snap.history.length})`, `历史(${snap.history.length})`) },
         ].map((tab) =>
           h(
             'button',
@@ -473,7 +475,7 @@ export function createVoiceUiComponents(React, deps) {
             h(
               'label',
               { className: 'flex flex-col gap-1' },
-              h('span', { className: 'text-[11px] text-muted-foreground' }, '识别引擎'),
+              h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Recognition engine', '识别引擎')),
               h(
                 'select',
                 {
@@ -483,7 +485,7 @@ export function createVoiceUiComponents(React, deps) {
                   className: selectCls,
                 },
                 PROTOCOL_OPTIONS.map((opt) =>
-                  h('option', { key: opt.value, value: opt.value }, opt.label),
+                  h('option', { key: opt.value, value: opt.value }, optionLabel(opt)),
                 ),
               ),
             ),
@@ -497,7 +499,7 @@ export function createVoiceUiComponents(React, deps) {
                   h(
                     'span',
                     { className: 'truncate text-foreground' },
-                    `本地模型：${getLocalSpeechModel(cfg.localModelId)?.name || cfg.localModelId}`,
+                    tr(`Local model: ${getLocalSpeechModel(cfg.localModelId)?.name || cfg.localModelId}`, `本地模型：${getLocalSpeechModel(cfg.localModelId)?.name || cfg.localModelId}`),
                   ),
                   h(
                     'button',
@@ -507,7 +509,7 @@ export function createVoiceUiComponents(React, deps) {
                       className:
                         'shrink-0 rounded bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/25',
                     },
-                    '管理模型',
+                    tr('Manage models', '管理模型'),
                   ),
                 )
               : null,
@@ -517,7 +519,7 @@ export function createVoiceUiComponents(React, deps) {
               h(
                 'label',
                 { className: 'flex flex-col gap-1' },
-                h('span', { className: 'text-[11px] text-muted-foreground' }, '识别语言'),
+                h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Recognition language', '识别语言')),
                 h(
                   'select',
                   {
@@ -526,14 +528,14 @@ export function createVoiceUiComponents(React, deps) {
                     className: selectCls,
                   },
                   LANGUAGE_OPTIONS.map((opt) =>
-                    h('option', { key: opt.value, value: opt.value }, opt.label),
+                    h('option', { key: opt.value, value: opt.value }, optionLabel(opt)),
                   ),
                 ),
               ),
               h(
                 'label',
                 { className: 'flex flex-col gap-1' },
-                h('span', { className: 'text-[11px] text-muted-foreground' }, '润色模式'),
+                h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Polishing mode', '润色模式')),
                 h(
                   'select',
                   {
@@ -543,7 +545,7 @@ export function createVoiceUiComponents(React, deps) {
                     className: selectCls,
                   },
                   CLEANUP_MODE_OPTIONS.map((opt) =>
-                    h('option', { key: opt.value, value: opt.value }, opt.label),
+                    h('option', { key: opt.value, value: opt.value }, optionLabel(opt)),
                   ),
                 ),
               ),
@@ -551,7 +553,7 @@ export function createVoiceUiComponents(React, deps) {
             h(
               'label',
               { className: 'flex flex-col gap-1' },
-              h('span', { className: 'text-[11px] text-muted-foreground' }, '触发方式'),
+              h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Trigger', '触发方式')),
               h(
                 'select',
                 {
@@ -561,14 +563,14 @@ export function createVoiceUiComponents(React, deps) {
                   className: selectCls,
                 },
                 RECORDING_MODE_OPTIONS.map((opt) =>
-                  h('option', { key: opt.value, value: opt.value }, opt.label),
+                  h('option', { key: opt.value, value: opt.value }, optionLabel(opt)),
                 ),
               ),
             ),
             h(
               'div',
               { className: 'flex items-center justify-between gap-2 pt-0.5' },
-              h('span', { className: 'text-[11px] text-muted-foreground' }, '快捷键'),
+              h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Shortcut', '快捷键')),
               h(
                 'button',
                 {
@@ -580,7 +582,7 @@ export function createVoiceUiComponents(React, deps) {
                       : 'border-border bg-background text-foreground hover:bg-accent'
                   }`,
                 },
-                recordingShortcut ? '按下组合键… (Esc 取消)' : cfg.shortcut,
+                recordingShortcut ? tr('Press a key combination… (Esc to cancel)', '按下组合键… (Esc 取消)') : cfg.shortcut,
               ),
             ),
             h(
@@ -595,7 +597,7 @@ export function createVoiceUiComponents(React, deps) {
                   onChange: (e) =>
                     persistAndSyncConfig({ silenceFiltering: e.target.checked }),
                 }),
-                h('span', { className: 'text-[11px]' }, '静音过滤 (VAD)'),
+                h('span', { className: 'text-[11px]' }, tr('Silence filter (VAD)', '静音过滤 (VAD)')),
               ),
               h(
                 'label',
@@ -606,7 +608,7 @@ export function createVoiceUiComponents(React, deps) {
                   onChange: (e) =>
                     persistAndSyncConfig({ useLlmCleanup: e.target.checked }),
                 }),
-                h('span', { className: 'text-[11px]' }, 'LLM 上下文润色'),
+                h('span', { className: 'text-[11px]' }, tr('LLM contextual polishing', 'LLM 上下文润色')),
               ),
             ),
           )
@@ -626,7 +628,7 @@ export function createVoiceUiComponents(React, deps) {
               h(
                 'div',
                 { className: 'flex items-center justify-between' },
-                h('span', { className: 'text-[11px] text-muted-foreground' }, '麦克风输入设备'),
+                h('span', { className: 'text-[11px] text-muted-foreground' }, tr('Microphone', '麦克风输入设备')),
                 h(
                   'button',
                   {
@@ -635,7 +637,7 @@ export function createVoiceUiComponents(React, deps) {
                     className:
                       'text-[11px] text-muted-foreground hover:text-foreground',
                   },
-                  '刷新',
+                  tr('Refresh', '刷新'),
                 ),
               ),
               h(
@@ -646,11 +648,11 @@ export function createVoiceUiComponents(React, deps) {
                     persistAndSyncConfig({ audioDeviceId: e.target.value }),
                   className: selectCls,
                 },
-                h('option', { value: 'default' }, '系统默认（按优先级回退）'),
+                h('option', { value: 'default' }, tr('System default (falls back by priority)', '系统默认（按优先级回退）')),
                 (snap.availableMicrophones || [])
                   .filter((d) => d.deviceId !== 'default')
                   .map((dev) =>
-                    h('option', { key: dev.deviceId, value: dev.deviceId }, dev.label),
+                    h('option', { key: dev.deviceId, value: dev.deviceId }, microphoneLabel(dev, snap.availableMicrophones)),
                   ),
               ),
             ),
@@ -662,7 +664,7 @@ export function createVoiceUiComponents(React, deps) {
                   h(
                     'span',
                     { className: 'text-[11px] text-muted-foreground' },
-                    '回退优先级',
+                    tr('Fallback priority', '回退优先级'),
                   ),
                   h(
                     'div',
@@ -675,7 +677,7 @@ export function createVoiceUiComponents(React, deps) {
                           className:
                             'flex items-center justify-between gap-1 rounded border border-border/60 px-2 py-1 text-[11px]',
                         },
-                        h('span', { className: 'truncate' }, `${idx + 1}. ${item.label || item.deviceId}`),
+                        h('span', { className: 'truncate' }, `${idx + 1}. ${microphoneLabel(item, snap.availableMicrophones)}`),
                         h(
                           'div',
                           { className: 'inline-flex items-center gap-1 shrink-0' },
@@ -719,13 +721,13 @@ export function createVoiceUiComponents(React, deps) {
               h(
                 'div',
                 { className: 'flex items-center justify-between gap-2' },
-                h('span', { className: 'font-medium text-[11px]' }, '本地麦克风回放测试'),
+                h('span', { className: 'font-medium text-[11px]' }, tr('Local microphone playback test', '本地麦克风回放测试')),
                 h(
                   'span',
                   { className: 'text-[10px] tabular-nums text-muted-foreground' },
                   micTest.state === 'recording'
                     ? `${formatDuration(micTest.durationMs)} / 0:10`
-                    : '仅本地不上传',
+                    : tr('Local only, not uploaded', '仅本地不上传'),
                 ),
               ),
               h(
@@ -747,7 +749,7 @@ export function createVoiceUiComponents(React, deps) {
                     className:
                       'inline-flex h-6 flex-1 items-center justify-center rounded border border-border px-2 text-[11px] hover:bg-accent',
                   },
-                  micTest.state === 'recording' ? '停止录测' : '录制试音',
+                  micTest.state === 'recording' ? tr('Stop recording', '停止录测') : tr('Record a test', '录制试音'),
                 ),
                 h(
                   'button',
@@ -758,7 +760,7 @@ export function createVoiceUiComponents(React, deps) {
                     className:
                       'inline-flex h-6 items-center justify-center rounded border border-border px-2.5 text-[11px] hover:bg-accent disabled:opacity-40',
                   },
-                  micTest.state === 'playing' ? '播放中…' : '回放',
+                  micTest.state === 'playing' ? tr('Playing…', '播放中…') : tr('Play back', '回放'),
                 ),
               ),
               micTest.error
@@ -773,7 +775,7 @@ export function createVoiceUiComponents(React, deps) {
               h(
                 'div',
                 { className: 'flex items-center justify-between gap-2' },
-                h('span', { className: 'font-medium text-[11px]' }, '测试识别引擎'),
+                h('span', { className: 'font-medium text-[11px]' }, tr('Test the recognition engine', '测试识别引擎')),
                 h(
                   'button',
                   {
@@ -783,7 +785,7 @@ export function createVoiceUiComponents(React, deps) {
                     className:
                       'inline-flex h-6 items-center justify-center rounded border border-border px-2.5 text-[11px] hover:bg-accent disabled:opacity-40',
                   },
-                  isRecording && snap.isTestSession ? '停止并识别' : '开始试说',
+                  isRecording && snap.isTestSession ? tr('Stop and recognize', '停止并识别') : tr('Start speaking', '开始试说'),
                 ),
               ),
               snap.lastTestResult
@@ -800,7 +802,7 @@ export function createVoiceUiComponents(React, deps) {
                 : h(
                     'span',
                     { className: 'text-[10px] text-muted-foreground' },
-                    '仅测试识别效果，不会写入当前输入框。',
+                    tr('Tests recognition only; nothing is written to the current input box.', '仅测试识别效果，不会写入当前输入框。'),
                   ),
             ),
           )
@@ -815,7 +817,7 @@ export function createVoiceUiComponents(React, deps) {
               ? h(
                   'div',
                   { className: 'py-5 text-center text-[11px] text-muted-foreground' },
-                  '暂无听写记录',
+                  tr('No dictation history', '暂无听写记录'),
                 )
               : h(
                   'div',
@@ -852,7 +854,7 @@ export function createVoiceUiComponents(React, deps) {
                               className:
                                 'rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground',
                             },
-                            '复制',
+                            tr('Copy', '复制'),
                           ),
                           h(
                             'button',
@@ -862,7 +864,7 @@ export function createVoiceUiComponents(React, deps) {
                               className:
                                 'rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/20',
                             },
-                            '插入',
+                            tr('Insert', '插入'),
                           ),
                         ),
                       ),
@@ -880,7 +882,7 @@ export function createVoiceUiComponents(React, deps) {
                       onClick: () => controller.clearHistory(),
                       className: 'text-[11px] text-muted-foreground hover:text-foreground',
                     },
-                    '清空历史',
+                    tr('Clear history', '清空历史'),
                   ),
                 )
               : null,
@@ -894,7 +896,7 @@ export function createVoiceUiComponents(React, deps) {
         h(
           'span',
           { className: 'text-[11px] text-muted-foreground truncate' },
-          cfg.vocabulary ? `热词 ${cfg.vocabulary.split(/[,，\n]+/).filter(Boolean).length} 条` : '未设置热词',
+          cfg.vocabulary ? tr(`Hotwords: ${cfg.vocabulary.split(/[,，\n]+/).filter(Boolean).length}`, `热词 ${cfg.vocabulary.split(/[,，\n]+/).filter(Boolean).length} 条`) : tr('No hotwords set', '未设置热词'),
         ),
         h(
           'button',
@@ -904,7 +906,7 @@ export function createVoiceUiComponents(React, deps) {
             className:
               'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
           },
-          '前往设置',
+          tr('Open settings', '前往设置'),
         ),
       ),
     );

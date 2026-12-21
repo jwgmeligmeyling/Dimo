@@ -444,23 +444,31 @@ pub(super) fn display_path(path: &Path) -> String {
 pub(super) fn validate_skill_id(raw: &str) -> Result<String, SkillError> {
     let id = raw.trim();
     if id.is_empty() {
-        return Err(SkillError::Validation("技能名不能为空".to_string()));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Skill name can't be empty",
+            "技能名不能为空"
+        )));
     }
     if id.starts_with('.') {
-        return Err(SkillError::Validation("技能名不能以点开头".to_string()));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Skill name can't start with a dot",
+            "技能名不能以点开头"
+        )));
     }
     if id.contains('/') || id.contains('\\') {
-        return Err(SkillError::Validation(
-            "技能名不能包含路径分隔符".to_string(),
-        ));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Skill name can't contain path separators",
+            "技能名不能包含路径分隔符"
+        )));
     }
     if !id
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     {
-        return Err(SkillError::Validation(
-            "技能名只能包含字母、数字、- _ .".to_string(),
-        ));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Skill name can only contain letters, numbers, - _ .",
+            "技能名只能包含字母、数字、- _ ."
+        )));
     }
     Ok(id.to_string())
 }

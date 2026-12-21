@@ -9,6 +9,7 @@
  * - Safe removal that deletes only the store entry/link without ever touching external source files
  */
 
+import { tr } from './i18n.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import {
@@ -279,7 +280,10 @@ export class LocalModelStore {
       } catch (hardlinkErr) {
         await safeUnlink(stagedPath);
         throw new Error(
-          `无法零拷贝链接本地模型文件（跨磁盘分区或权限受限）：${String(hardlinkErr?.message || hardlinkErr)}`,
+          tr(
+            `Could not link the local model file without copying (different disk partition or missing permission): ${String(hardlinkErr?.message || hardlinkErr)}`,
+            `无法零拷贝链接本地模型文件（跨磁盘分区或权限受限）：${String(hardlinkErr?.message || hardlinkErr)}`
+          )
         );
       }
     }
@@ -341,13 +345,20 @@ export class LocalModelStore {
    */
   async linkFromSource(sourcePath, models = this.catalog) {
     if (!sourcePath || typeof sourcePath !== 'string' || !sourcePath.trim()) {
-      throw new Error('请提供有效的本地模型文件或目录路径');
+      throw new Error(
+        tr(
+          'Enter a valid path to a local model file or folder',
+          '请提供有效的本地模型文件或目录路径'
+        )
+      );
     }
 
     const resolved = path.resolve(sourcePath.trim());
     const rootStat = await stat(resolved).catch(() => null);
     if (!rootStat) {
-      throw new Error(`路径不存在：${resolved}`);
+      throw new Error(
+        tr(`Path does not exist: ${resolved}`, `路径不存在：${resolved}`)
+      );
     }
 
     const modelsBySize = new Map();
@@ -432,7 +443,9 @@ export class LocalModelStore {
    */
   async download(model, options = {}) {
     if (!model) {
-      throw new Error('未知的本地语音模型 ID');
+      throw new Error(
+        tr('Unknown local speech model ID', '未知的本地语音模型 ID')
+      );
     }
     await this.ensureDir();
 
@@ -468,7 +481,12 @@ export class LocalModelStore {
     }
 
     if (typeof this.fetchImpl !== 'function') {
-      throw new Error('当前运行环境缺少 fetch 实现，无法下载模型');
+      throw new Error(
+        tr(
+          'This runtime has no fetch implementation, so models cannot be downloaded',
+          '当前运行环境缺少 fetch 实现，无法下载模型'
+        )
+      );
     }
 
     const url = buildModelDownloadUrl(model, options.hfMirrorUrl || DEFAULT_HF_MIRROR_URL);
@@ -486,7 +504,10 @@ export class LocalModelStore {
     try {
       for (let attempt = 1; attempt <= MAX_RESUME_ATTEMPTS; attempt += 1) {
         if (signal?.aborted) {
-          throw Object.assign(new Error('模型下载已取消'), { name: 'AbortError' });
+          throw Object.assign(
+            new Error(tr('Model download was canceled', '模型下载已取消')),
+            { name: 'AbortError' }
+          );
         }
 
         const headers = {};
@@ -503,16 +524,27 @@ export class LocalModelStore {
           });
         } catch (err) {
           if (err?.name === 'AbortError' || signal?.aborted) {
-            throw Object.assign(new Error('模型下载已取消'), { name: 'AbortError' });
+            throw Object.assign(
+              new Error(tr('Model download was canceled', '模型下载已取消')),
+              { name: 'AbortError' }
+            );
           }
           if (attempt < MAX_RESUME_ATTEMPTS) continue;
-          throw new Error(`下载模型失败（网络错误）：${String(err?.message || err)}`);
+          throw new Error(
+            tr(
+              `Model download failed (network error): ${String(err?.message || err)}`,
+              `下载模型失败（网络错误）：${String(err?.message || err)}`
+            )
+          );
         }
 
         if (!response.ok && response.status !== 206) {
           if (response.status >= 500 && attempt < MAX_RESUME_ATTEMPTS) continue;
           throw new Error(
-            `下载模型失败 (HTTP ${response.status})：请检查网络或切换 HF-Mirror 镜像源`,
+            tr(
+              `Model download failed (HTTP ${response.status}). Check your network or switch to the HF-Mirror source.`,
+              `下载模型失败 (HTTP ${response.status})：请检查网络或切换 HF-Mirror 镜像源`
+            )
           );
         }
 
@@ -541,7 +573,12 @@ export class LocalModelStore {
             onChunk: (chunkLen) => {
               downloadedBytes += chunkLen;
               if (downloadedBytes > model.size) {
-                throw new Error('下载字节数超出模型预期大小，文件可能已损坏');
+                throw new Error(
+                  tr(
+                    'The download is larger than the expected model size; the file may be corrupt',
+                    '下载字节数超出模型预期大小，文件可能已损坏'
+                  )
+                );
               }
               const now = Date.now();
               const dt = (now - lastReportAt) / 1000;
@@ -560,7 +597,10 @@ export class LocalModelStore {
           });
         } catch (streamErr) {
           if (streamErr?.name === 'AbortError' || signal?.aborted) {
-            throw Object.assign(new Error('模型下载已取消'), { name: 'AbortError' });
+            throw Object.assign(
+              new Error(tr('Model download was canceled', '模型下载已取消')),
+              { name: 'AbortError' }
+            );
           }
           if (attempt < MAX_RESUME_ATTEMPTS && downloadedBytes > 0 && downloadedBytes < model.size) {
             continue;
@@ -573,7 +613,10 @@ export class LocalModelStore {
         }
         if (attempt >= MAX_RESUME_ATTEMPTS) {
           throw new Error(
-            `模型下载不完整（已下载 ${formatBytes(downloadedBytes)} / 预期 ${formatBytes(model.size)}）`,
+            tr(
+              `Model download is incomplete (${formatBytes(downloadedBytes)} of ${formatBytes(model.size)})`,
+              `模型下载不完整（已下载 ${formatBytes(downloadedBytes)} / 预期 ${formatBytes(model.size)}）`
+            )
           );
         }
       }
@@ -583,7 +626,10 @@ export class LocalModelStore {
       const actualHash = await sha256File(partPath);
       if (actualHash !== model.sha256) {
         throw new Error(
-          `模型 SHA-256 完整性校验失败（预期 ${model.sha256.slice(0, 12)}…，实际 ${actualHash.slice(0, 12)}…）`,
+          tr(
+            `Model SHA-256 check failed (expected ${model.sha256.slice(0, 12)}…, got ${actualHash.slice(0, 12)}…)`,
+            `模型 SHA-256 完整性校验失败（预期 ${model.sha256.slice(0, 12)}…，实际 ${actualHash.slice(0, 12)}…）`
+          )
         );
       }
 
@@ -618,7 +664,10 @@ export class LocalModelStore {
         while (true) {
           if (signal?.aborted) {
             await reader.cancel().catch(() => {});
-            throw Object.assign(new Error('模型下载已取消'), { name: 'AbortError' });
+            throw Object.assign(
+              new Error(tr('Model download was canceled', '模型下载已取消')),
+              { name: 'AbortError' }
+            );
           }
           const { done, value } = await reader.read();
           if (done) break;
@@ -646,7 +695,12 @@ export class LocalModelStore {
       const buf = Buffer.from(ab);
       if (buf.length > expectedSize) {
         writeStream.destroy();
-        throw new Error('下载字节数超出模型预期大小，文件可能已损坏');
+        throw new Error(
+          tr(
+            'The download is larger than the expected model size; the file may be corrupt',
+            '下载字节数超出模型预期大小，文件可能已损坏'
+          )
+        );
       }
       onChunk(buf.length);
       writeStream.write(buf);
@@ -655,7 +709,7 @@ export class LocalModelStore {
     }
 
     writeStream.destroy();
-    throw new Error('响应流不可读');
+    throw new Error(tr('The response stream is not readable', '响应流不可读'));
   }
 
   /**
@@ -664,7 +718,12 @@ export class LocalModelStore {
   startDownload(modelId, options = {}) {
     const model = this.catalog.find((m) => m.id === modelId) || getLocalSpeechModel(modelId);
     if (!model) {
-      throw new Error(`未找到本地语音模型：${String(modelId)}`);
+      throw new Error(
+        tr(
+          `Local speech model not found: ${String(modelId)}`,
+          `未找到本地语音模型：${String(modelId)}`
+        )
+      );
     }
 
     const existing = this.activeDownloads.get(model.id);
@@ -743,7 +802,12 @@ export class LocalModelStore {
   async remove(modelId) {
     const model = this.catalog.find((m) => m.id === modelId) || getLocalSpeechModel(modelId);
     if (!model) {
-      throw new Error(`未找到本地语音模型：${String(modelId)}`);
+      throw new Error(
+        tr(
+          `Local speech model not found: ${String(modelId)}`,
+          `未找到本地语音模型：${String(modelId)}`
+        )
+      );
     }
     this.cancelDownload(model.id);
     // Only unlinks Dimo's own store file/symlink — never deletes external linked source

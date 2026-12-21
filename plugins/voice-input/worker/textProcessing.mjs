@@ -6,6 +6,8 @@
  * - Draft-context-aware LLM cleanup request builder
  */
 
+import { tr } from './i18n.mjs';
+
 export const BUILTIN_VOCABULARY_ALIASES = Object.freeze({
   dimo: ['vibe x', 'vibex', 'vibe-x', '维贝克斯', '底莫'],
   tauri: ['淘瑞', '陶瑞', '塔瑞'],
@@ -343,16 +345,19 @@ export function buildWhisperPrompt(vocabulary, language = 'auto', correctionCue 
   if (allTerms.length === 0) return '';
 
   const joined = allTerms.slice(0, 64).join(', ');
-  if (language === 'en') {
-    return `Technical glossary and domain terms: ${joined}. Use exact spelling and casing.`;
-  }
+  const english = `Technical glossary and domain terms: ${joined}. Use exact spelling and casing.`;
+  if (language === 'en') return english;
   if (language === 'ja') {
     return `専門用語: ${joined}。正確な表記を使用してください。`;
   }
   if (language === 'ko') {
     return `전문 용어: ${joined}. 정확한 표기를 사용하세요.`;
   }
-  return `常用技术术语与专有名词：${joined}。请优先使用以上精确拼写与大小写，并正确添加标点。`;
+  const chinese = `常用技术术语与专有名词：${joined}。请优先使用以上精确拼写与大小写，并正确添加标点。`;
+  if (language === 'zh') return chinese;
+  // Whisper tends to continue in the language of its prompt, so automatic
+  // detection starts from the UI language.
+  return tr(english, chinese);
 }
 
 /**

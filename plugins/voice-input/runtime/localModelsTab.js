@@ -4,6 +4,7 @@
  * cleanly into single-file ESM `app/main.js`.
  */
 
+import { optionLabel, tr } from './i18n.js';
 import {
   CN_HF_MIRROR_URL,
   DEFAULT_HF_MIRROR_URL,
@@ -12,9 +13,9 @@ import {
 } from '../worker/localCatalog.mjs';
 
 const ACCEL_OPTIONS = [
-  { value: 'auto', label: '自动 (GPU/CPU)' },
-  { value: 'cpu', label: '仅 CPU' },
-  { value: 'gpu', label: '强制 GPU' },
+  { value: 'auto', label: () => tr('Automatic (GPU/CPU)', '自动 (GPU/CPU)') },
+  { value: 'cpu', label: () => tr('CPU only', '仅 CPU') },
+  { value: 'gpu', label: () => tr('Force GPU', '强制 GPU') },
 ];
 
 export function createLocalModelsTab(React, deps) {
@@ -178,8 +179,14 @@ export function createLocalModelsTab(React, deps) {
         const count = Array.isArray(res?.linked) ? res.linked.length : 0;
         setLinkNotice(
           count > 0
-            ? `已零拷贝链接 ${count} 个模型（扫描 ${res.scanned || count} 项）`
-            : `扫描 ${res?.scanned || 0} 个文件，未发现新匹配的 GGUF 模型`,
+            ? tr(
+                `Linked ${count} models without copying (scanned ${res.scanned || count} items)`,
+                `已零拷贝链接 ${count} 个模型（扫描 ${res.scanned || count} 项）`
+              )
+            : tr(
+                `Scanned ${res?.scanned || 0} files; no new matching GGUF models found`,
+                `扫描 ${res?.scanned || 0} 个文件，未发现新匹配的 GGUF 模型`
+              )
         );
         if (count > 0) setLinkPath('');
       } catch (err) {
@@ -195,12 +202,19 @@ export function createLocalModelsTab(React, deps) {
 
     const engineInstalling = engine.installState?.status === 'installing';
     const engineLabel = engineInstalling
-      ? engine.installState?.message || '正在安装 transcribe.cpp…'
+      ? engine.installState?.message ||
+        tr('Installing transcribe.cpp…', '正在安装 transcribe.cpp…')
       : engine.transcribeCppInstalled
-        ? `transcribe.cpp v${engine.version || '0.4.2'} 就绪`
+        ? tr(
+            `transcribe.cpp v${engine.version || '0.4.2'} ready`,
+            `transcribe.cpp v${engine.version || '0.4.2'} 就绪`
+          )
         : engine.whisperCliPath
-          ? 'whisper-cli 就绪'
-          : '未安装推理引擎 (transcribe.cpp)';
+          ? tr('whisper-cli ready', 'whisper-cli 就绪')
+          : tr(
+              'Inference engine not installed (transcribe.cpp)',
+              '未安装推理引擎 (transcribe.cpp)'
+            );
 
     return h(
       'div',
@@ -244,7 +258,9 @@ export function createLocalModelsTab(React, deps) {
                   className:
                     'inline-flex h-6 shrink-0 items-center rounded bg-primary px-2 text-[10px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50',
                 },
-                engineInstalling ? '安装中…' : '安装引擎',
+                engineInstalling
+                  ? tr('Installing…', '安装中…')
+                  : tr('Install engine', '安装引擎')
               )
             : engine.loadedModelId
               ? h(
@@ -255,7 +271,10 @@ export function createLocalModelsTab(React, deps) {
                     className:
                       'inline-flex h-6 shrink-0 items-center rounded border border-border px-2 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground',
                   },
-                  `卸载内存 (${engine.loadedBackend || 'ram'})`,
+                  tr(
+                    `Unload from memory (${engine.loadedBackend || 'ram'})`,
+                    `卸载内存 (${engine.loadedBackend || 'ram'})`
+                  )
                 )
               : null,
         ),
@@ -278,11 +297,15 @@ export function createLocalModelsTab(React, deps) {
               onChange: (e) =>
                 persistAndSyncConfig({ localAcceleration: e.target.value }),
               className: `${selectCls} flex-1`,
-              'aria-label': '硬件加速',
+              'aria-label': tr('Hardware acceleration', '硬件加速'),
             },
             ACCEL_OPTIONS.map((opt) =>
-              h('option', { key: opt.value, value: opt.value }, opt.label),
-            ),
+              h(
+                'option',
+                { key: opt.value, value: opt.value },
+                optionLabel(opt)
+              )
+            )
           ),
           h(
             'button',
@@ -293,17 +316,25 @@ export function createLocalModelsTab(React, deps) {
                   hfMirrorUrl: isCnMirror ? DEFAULT_HF_MIRROR_URL : CN_HF_MIRROR_URL,
                 }),
               title: isCnMirror
-                ? '当前使用 hf-mirror.com 国内镜像源，点击切回 huggingface.co'
-                : '当前使用 huggingface.co，点击切换 hf-mirror.com 国内镜像加速',
+                ? tr(
+                    'Using the hf-mirror.com mirror in China. Click to switch back to huggingface.co',
+                    '当前使用 hf-mirror.com 国内镜像源，点击切回 huggingface.co'
+                  )
+                : tr(
+                    'Using huggingface.co. Click to switch to the hf-mirror.com mirror in China',
+                    '当前使用 huggingface.co，点击切换 hf-mirror.com 国内镜像加速'
+                  ),
               className: `inline-flex h-6 shrink-0 items-center rounded border px-2 text-[10px] transition-colors ${
                 isCnMirror
                   ? 'border-primary/40 bg-primary/10 text-primary'
                   : 'border-border bg-background text-muted-foreground hover:text-foreground'
               }`,
             },
-            isCnMirror ? '镜像: HF-Mirror' : '源: HuggingFace',
-          ),
-        ),
+            isCnMirror
+              ? tr('Mirror: HF-Mirror', '镜像: HF-Mirror')
+              : tr('Source: HuggingFace', '源: HuggingFace')
+          )
+        )
       ),
 
       actionError
@@ -325,9 +356,12 @@ export function createLocalModelsTab(React, deps) {
           'div',
           { className: 'inline-flex items-center gap-1' },
           [
-            { id: 'recommended', label: '推荐' },
-            { id: 'zh', label: '中文' },
-            { id: 'all', label: `全部 (${models.length})` },
+            { id: 'recommended', label: tr('Recommended', '推荐') },
+            { id: 'zh', label: tr('Chinese', '中文') },
+            {
+              id: 'all',
+              label: tr(`All (${models.length})`, `全部 (${models.length})`),
+            },
           ].map((f) =>
             h(
               'button',
@@ -352,8 +386,8 @@ export function createLocalModelsTab(React, deps) {
             onClick: () => void refresh(),
             className: 'text-[10px] text-muted-foreground hover:text-foreground',
           },
-          loading ? '加载中…' : '刷新',
-        ),
+          loading ? tr('Loading…', '加载中…') : tr('Refresh', '刷新')
+        )
       ),
 
       // Curated GGUF model list
@@ -403,7 +437,7 @@ export function createLocalModelsTab(React, deps) {
                           className:
                             'rounded bg-primary/15 px-1 py-0.5 text-[9px] font-medium text-primary',
                         },
-                        '使用中',
+                        tr('In use', '使用中')
                       )
                     : model.installed
                       ? h(
@@ -412,15 +446,23 @@ export function createLocalModelsTab(React, deps) {
                             className:
                               'rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground',
                           },
-                          model.linkedFrom ? '已链接' : '已安装',
+                          model.linkedFrom
+                            ? tr('Linked', '已链接')
+                            : tr('Installed', '已安装')
                         )
                       : null,
                 ),
                 h(
                   'p',
-                  { className: 'mt-0.5 line-clamp-1 text-[10px] text-muted-foreground' },
-                  model.description,
-                ),
+                  {
+                    className:
+                      'mt-0.5 line-clamp-1 text-[10px] text-muted-foreground',
+                  },
+                  tr(
+                    model.description,
+                    model.descriptionZh || model.description
+                  )
+                )
               ),
               h(
                 'div',
@@ -434,7 +476,7 @@ export function createLocalModelsTab(React, deps) {
                         className:
                           'rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground',
                       },
-                      '取消',
+                      tr('Cancel', '取消')
                     )
                   : model.installed
                     ? [
@@ -448,7 +490,7 @@ export function createLocalModelsTab(React, deps) {
                                 className:
                                   'rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/25',
                               },
-                              '启用',
+                              tr('Use', '启用')
                             )
                           : null,
                         h(
@@ -458,13 +500,19 @@ export function createLocalModelsTab(React, deps) {
                             type: 'button',
                             disabled: busyId === model.id,
                             title: model.linkedFrom
-                              ? `仅移除链接，不删除源文件：${model.linkedFrom}`
-                              : '删除本地模型文件释放磁盘空间',
+                              ? tr(
+                                  `Removes only the link, not the source file: ${model.linkedFrom}`,
+                                  `仅移除链接，不删除源文件：${model.linkedFrom}`
+                                )
+                              : tr(
+                                  'Delete the local model file to free disk space',
+                                  '删除本地模型文件释放磁盘空间'
+                                ),
                             onClick: () => void handleRemove(model.id),
                             className:
                               'rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
                           },
-                          '删除',
+                          tr('Delete', '删除')
                         ),
                       ]
                     : h(
@@ -476,9 +524,9 @@ export function createLocalModelsTab(React, deps) {
                           className:
                             'rounded bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50',
                         },
-                        '下载',
-                      ),
-              ),
+                        tr('Download', '下载')
+                      )
+              )
             ),
 
             // Progress bar during download / SHA-256 verification
@@ -506,8 +554,11 @@ export function createLocalModelsTab(React, deps) {
                       'span',
                       null,
                       isVerifying
-                        ? 'SHA-256 完整性校验中…'
-                        : `${dl.percent || 0}% · ${formatBytes(dl.downloadedBytes)} / ${formatBytes(dl.totalBytes)}`,
+                        ? tr(
+                            'Verifying SHA-256 integrity…',
+                            'SHA-256 完整性校验中…'
+                          )
+                        : `${dl.percent || 0}% · ${formatBytes(dl.downloadedBytes)} / ${formatBytes(dl.totalBytes)}`
                     ),
                     dl.speedBps > 0
                       ? h('span', null, `${formatBytes(dl.speedBps)}/s`)
@@ -538,7 +589,10 @@ export function createLocalModelsTab(React, deps) {
             type: 'text',
             value: linkPath,
             onChange: (e) => setLinkPath(e.target.value),
-            placeholder: '粘贴本地 GGUF 目录或文件路径（零拷贝链接）',
+            placeholder: tr(
+              'Paste a local GGUF folder or file path (linked without copying)',
+              '粘贴本地 GGUF 目录或文件路径（零拷贝链接）'
+            ),
             className:
               'h-6 flex-1 rounded border border-border bg-background px-2 text-[10px] text-foreground placeholder:text-muted-foreground outline-none focus:border-primary',
           }),
@@ -551,8 +605,10 @@ export function createLocalModelsTab(React, deps) {
               className:
                 'inline-flex h-6 shrink-0 items-center rounded border border-border px-2 text-[10px] hover:bg-accent disabled:opacity-40',
             },
-            busyId === '__link__' ? '扫描中…' : '扫描链接',
-          ),
+            busyId === '__link__'
+              ? tr('Scanning…', '扫描中…')
+              : tr('Scan and link', '扫描链接')
+          )
         ),
         linkNotice
           ? h('span', { className: 'text-[10px] text-primary' }, linkNotice)

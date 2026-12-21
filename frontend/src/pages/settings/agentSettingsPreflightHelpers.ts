@@ -8,11 +8,13 @@ import type {
 
 import { readCachedAgentAcpUpdate } from '@/features/agent-management/agentAcpUpdates';
 import { agentHasAcpUpdate } from '@/features/agent-management/agentVersion';
+import i18n from '@/i18n';
 
 import {
   isNativeEngineAgent,
   isPrimaryRuntimePreflightItem,
 } from './agentProvisioning';
+import { PRIMARY_RUNTIME_LABELS } from './agentPreflightSnapshot';
 
 export function accountSessionMatchesAction(
   actionId: string,
@@ -104,7 +106,7 @@ export function applyInstallationToPreflight(
       agent.local_runtime?.version ??
       null)
     : agent.acp_version;
-  const defaultLabel = nativeEngine ? '原生引擎运行时' : 'ACP 适配器';
+  const defaultLabel = i18n.t('settings:agents.runtimeEntry');
   const index = items.findIndex((item) =>
     isPrimaryRuntimePreflightItem(item, agent)
   );
@@ -116,9 +118,9 @@ export function applyInstallationToPreflight(
   const available =
     Boolean(resolvedVersion || resolvedPath) || previous?.status === 'pass';
   const normalizedLabel =
-    nativeEngine && (!previous?.label || previous.label === 'ACP 适配器')
+    !previous?.label || PRIMARY_RUNTIME_LABELS.has(previous.label)
       ? defaultLabel
-      : (previous?.label ?? defaultLabel);
+      : previous.label;
   const next: AgentPreflightItemView = {
     id: previous?.id ?? 'acp',
     label: normalizedLabel,

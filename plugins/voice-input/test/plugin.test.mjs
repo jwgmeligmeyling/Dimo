@@ -17,6 +17,8 @@ import appModule, {
   moveMicrophoneInOrder,
   normalizeVoiceConfig,
   parseShortcut,
+  loadMicrophoneOrder,
+  microphoneLabel,
   rememberMicrophones,
   resolvePreferredMicrophone,
 } from '../app/main.js';
@@ -70,6 +72,84 @@ describe('dimo.voice-input plugin', () => {
 
     const enPrompt = buildWhisperPrompt(terms, 'en');
     assert.match(enPrompt, /Technical glossary/);
+  });
+
+  it('names unlabelled microphones when shown and never stores the fallback', () => {
+    const devices = [{ deviceId: 'default', label: '' }, { deviceId: 'abcdef123', label: '' }];
+    const order = rememberMicrophones([], devices);
+    assert.deepEqual(order, [{ deviceId: 'abcdef123', label: '' }]);
+
+    const previous = { document: globalThis.document, localStorage: globalThis.localStorage };
+    try {
+      globalThis.document = { documentElement: { lang: 'zh-CN' } };
+      assert.equal(microphoneLabel(order[0], devices), '麦克风 2');
+      assert.equal(microphoneLabel(order[0]), '麦克风 (abcdef)');
+      globalThis.document.documentElement.lang = 'en';
+      assert.equal(microphoneLabel(order[0], devices), 'Microphone 2');
+
+      const saved = ['麦克风 2', '麦克风 (abcdef)', '麦克风阵列 (Realtek)', 'USB Yeti'];
+      globalThis.localStorage = {
+        getItem: () => JSON.stringify(saved.map((label, id) => ({ deviceId: `${id}`, label }))),
+      };
+      assert.deepEqual(
+        loadMicrophoneOrder().map((item) => item.label),
+        ['', '', '麦克风阵列 (Realtek)', 'USB Yeti'],
+      );
+    } finally {
+      Object.assign(globalThis, previous);
+    }
+  });
+
+  it('tells the worker the UI language on activation and when it changes', () => {
+    const previous = {
+      document: globalThis.document,
+      MutationObserver: globalThis.MutationObserver,
+    };
+    let languageChanged = null;
+    const sent = [];
+    let activated = null;
+    try {
+      globalThis.document = { documentElement: { lang: 'zh-CN' } };
+      globalThis.MutationObserver = class {
+        constructor(callback) {
+          languageChanged = callback;
+        }
+        observe() {}
+        disconnect() {
+          languageChanged = null;
+        }
+      };
+      activated = appModule.activate({
+        worker: { invoke: async (handler, params) => sent.push(params.uiLanguage) },
+      });
+      assert.deepEqual(sent, ['zh-CN']);
+      globalThis.document.documentElement.lang = 'en';
+      languageChanged();
+      assert.deepEqual(sent, ['zh-CN', 'en']);
+    } finally {
+      activated?.dispose();
+      Object.assign(globalThis, previous);
+    }
+    assert.equal(languageChanged, null);
+  });
+
+  it('answers in the UI language that the App sends with each call', async () => {
+    const handlers = new Map();
+    const { workerDefinition } = createVoiceInputWorkerDefinition({ env: {} });
+    await workerDefinition.setup({ handle: (id, fn) => handlers.set(id, fn) });
+    const failure = async (uiLanguage) => {
+      try {
+        await handlers.get('voice.local.link')({ sourcePath: '', uiLanguage });
+      } catch (err) {
+        return err.message;
+      }
+      return null;
+    };
+
+    assert.equal(await failure('zh-CN'), '请提供有效的本地模型文件或目录路径');
+    assert.match(buildWhisperPrompt(['Dimo'], 'auto'), /常用技术术语/);
+    assert.equal(await failure('en'), 'Enter a valid path to a local model file or folder');
+    assert.match(buildWhisperPrompt(['Dimo'], 'auto'), /Technical glossary/);
   });
 
   it('normalizes vocabulary terms and strips spoken filler words', () => {
@@ -581,6 +661,12 @@ describe('dimo.voice-input plugin', () => {
       assert.strictEqual(hudRoot.children[0], cancelBtn);
       assert.strictEqual(hudRoot.children[1], waveContainer);
       assert.strictEqual(hudRoot.children[2], confirmBtn);
+
+      // Labels of the live HUD follow a UI language change
+      assert.equal(confirmBtn.getAttribute('aria-label'), 'Finish voice input');
+      globalThis.document.documentElement = { lang: 'zh-CN' };
+      controller.notify();
+      assert.equal(confirmBtn.getAttribute('aria-label'), '完成语音输入');
 
       // 3. Dragging the HUD updates position and saves to localStorage
       hudRoot.onpointerdown({

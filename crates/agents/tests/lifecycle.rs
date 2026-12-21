@@ -1,7 +1,8 @@
 use agents::{
-    AgentId, ComponentOwnership, LifecycleAction, LifecycleBlockReason, LifecycleComponent,
+    AgentId, BUSY_LIFECYCLE_MESSAGE, ComponentOwnership, LifecycleAction, LifecycleBlockReason, LifecycleComponent,
     LifecycleFacts, LifecycleService,
 };
+use workspace_utils::ui_locale::UiLocale;
 
 fn facts() -> LifecycleFacts {
     LifecycleFacts {
@@ -52,9 +53,14 @@ fn uninstall_or_remove_is_blocked_by_live_process() {
             .unwrap_err();
         assert_eq!(
             error,
-            LifecycleBlockReason::Busy("此Agent还有正在执行的进程，暂时无法卸载/移除".to_string())
+            LifecycleBlockReason::Busy(BUSY_LIFECYCLE_MESSAGE.pick(UiLocale::En).to_string())
         );
     }
+
+    assert_eq!(
+        BUSY_LIFECYCLE_MESSAGE.pick(UiLocale::ZhCn),
+        "此Agent还有正在执行的进程，暂时无法卸载/移除"
+    );
 
     let mut uninstallable = facts();
     let plan = service

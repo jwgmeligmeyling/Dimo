@@ -8,7 +8,10 @@ import {
   sessionControlsQueryKey,
   sessionControlsSchemaQueryKey,
 } from '@/features/agents/sessionControlsQuery';
-import { visibleSessionConfigOptions } from './SessionConfigOptionSelectors';
+import {
+  currentEffortLabel,
+  visibleSessionConfigOptions,
+} from './SessionConfigOptionSelectors';
 import { resolveSessionModelDisplayLabel } from './SessionSettingsSummary';
 
 export function useComposerSessionControlsQuery({
@@ -97,9 +100,14 @@ export function useComposerSessionControlsQuery({
 
   const displaySessionModes = displayControls.sessionModes;
   const liveModeId = displaySessionModes.current;
+  const effortLabel = currentEffortLabel();
   const displaySessionConfigOptions = useMemo(
-    () => visibleSessionConfigOptions(displayControls.sessionConfigOptions),
-    [displayControls.sessionConfigOptions]
+    () =>
+      visibleSessionConfigOptions(
+        displayControls.sessionConfigOptions,
+        effortLabel
+      ),
+    [displayControls.sessionConfigOptions, effortLabel]
   );
   const fromModelLabel = useMemo(
     () => resolveSessionModelDisplayLabel(sessionConfigOptions, {}),

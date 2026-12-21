@@ -1,3 +1,4 @@
+import { tr, uiLanguage } from './i18n.js';
 import { MAX_RECORDING_MS, VoiceSessionController } from './controller.js';
 import {
   VOICE_HUD_POSITION_STORAGE_KEY,
@@ -6,6 +7,8 @@ import {
 import {
   enumerateAudioInputs,
   forgetMicrophoneFromOrder,
+  loadMicrophoneOrder,
+  microphoneLabel,
   moveMicrophoneInOrder,
   rememberMicrophones,
   resolvePreferredMicrophone,
@@ -51,6 +54,8 @@ export {
   formatDuration,
   formatKeyboardEventToShortcut,
   formatTranscriptInsertion,
+  loadMicrophoneOrder,
+  microphoneLabel,
   moveMicrophoneInOrder,
   normalizeVoiceConfig,
   parseShortcut,
@@ -110,7 +115,8 @@ const appPlugin = {
           : {}),
     });
 
-    const invokeWorker = async (handler, params = {}) => {
+    const invokeWorker = async (handler, input = {}) => {
+      const params = { ...input, uiLanguage: uiLanguage() };
       if (typeof context?.worker?.invoke === 'function') {
         return await context.worker.invoke(handler, params);
       }
@@ -155,7 +161,7 @@ const appPlugin = {
         if (typeof window !== 'undefined') {
           if (window.dimoDesktop && typeof window.dimoDesktop.invoke === 'function') {
             void window.dimoDesktop.invoke('open_settings_window', {
-              title: '设置',
+              title: tr('Settings', '设置'),
               path: targetPath,
             });
             return;
@@ -231,8 +237,11 @@ const appPlugin = {
         const slotDisp = context.registerSlot({
           id: 'voice-composer-button',
           slot: 'composer.toolbar',
-          label: 'AI 语音输入',
-          tooltip: `开始/停止语音输入 (${initialCfg.shortcut})`,
+          label: tr('AI Voice Input', 'AI 语音输入'),
+          tooltip: tr(
+            `Start/stop voice input (${initialCfg.shortcut})`,
+            `开始/停止语音输入 (${initialCfg.shortcut})`
+          ),
           order: 20,
           onActivate: () => controller.toggleRecording(),
           component: VoiceComposerToolbarButton,
@@ -243,7 +252,7 @@ const appPlugin = {
       if (typeof context?.registerView === 'function') {
         const viewDisp = context.registerView({
           id: 'voice-input-status',
-          title: 'AI语音输入',
+          title: tr('AI Voice Input', 'AI语音输入'),
           slot: 'status.after-mcp',
           component: VoiceStatusPopoverView,
         });
@@ -256,6 +265,24 @@ const appPlugin = {
       openPluginSettings,
     });
     disposers.push(controller.subscribe(floatingHud.render));
+
+    // The Host can call Worker commands directly, without the App: tell the
+    // Worker the UI language up front and again when it changes.
+    const syncUiLanguage = () => {
+      void invokeWorker('voice.status', {}).catch(() => {});
+    };
+    syncUiLanguage();
+    if (typeof MutationObserver === 'function' && globalThis.document?.documentElement) {
+      const languageObserver = new MutationObserver(() => {
+        syncUiLanguage();
+        controller.notify();
+      });
+      languageObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['lang'],
+      });
+      disposers.push(() => languageObserver.disconnect());
+    }
 
     // 4. Global Keyboard Shortcut Listener (`auto` / `push-to-talk` / `toggle` + Esc/Enter/blur)
     const shortcutHandler = createDictationShortcutHandler(controller);
@@ -301,16 +328,25 @@ const appPlugin = {
         errorCode: snap.errorCode || workerStatus.metrics?.lastErrorCode || null,
         text: snap.config.enabled
           ? snap.state === 'recording'
-            ? `录音中 ${snap.durationLabel}`
+            ? tr(
+                `Recording ${snap.durationLabel}`,
+                `录音中 ${snap.durationLabel}`
+              )
             : snap.state === 'transcribing'
-              ? '语音转写中…'
+              ? tr('Transcribing speech…', '语音转写中…')
               : snap.state === 'post-processing'
-                ? '语音润色中…'
-                : `语音输入 (${snap.config.shortcut})`
-          : '语音输入 (已禁用)',
+                ? tr('Polishing transcript…', '语音润色中…')
+                : tr(
+                    `Voice input (${snap.config.shortcut})`,
+                    `语音输入 (${snap.config.shortcut})`
+                  )
+          : tr('Voice input (disabled)', '语音输入 (已禁用)'),
         tooltip: snap.config.enabled
-          ? `AI 语音输入 (${snap.config.providerProtocol}) · 快捷键 ${snap.config.shortcut}`
-          : 'AI 语音输入已禁用',
+          ? tr(
+              `AI Voice Input (${snap.config.providerProtocol}) · Shortcut ${snap.config.shortcut}`,
+              `AI 语音输入 (${snap.config.providerProtocol}) · 快捷键 ${snap.config.shortcut}`
+            )
+          : tr('AI Voice Input is disabled', 'AI 语音输入已禁用'),
       };
     });
 

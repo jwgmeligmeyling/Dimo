@@ -168,7 +168,7 @@ export function useAgentProviderInstances({
         toast.success(
           t('settings:providerInstances.createdSuccess', {
             name: created.displayName,
-            defaultValue: '已创建实例 {{name}}',
+            defaultValue: 'Created instance {{name}}',
           })
         );
         return created;
@@ -177,7 +177,7 @@ export function useAgentProviderInstances({
           errorMessage(
             error,
             t('settings:providerInstances.createFailed', {
-              defaultValue: '创建实例失败',
+              defaultValue: 'Failed to create the instance',
             })
           )
         );
@@ -212,7 +212,7 @@ export function useAgentProviderInstances({
         toast.success(
           t('settings:providerInstances.renamedSuccess', {
             name: updated.displayName,
-            defaultValue: '已重命名实例为 {{name}}',
+            defaultValue: 'Renamed the instance to {{name}}',
           })
         );
         return updated;
@@ -221,7 +221,7 @@ export function useAgentProviderInstances({
           errorMessage(
             error,
             t('settings:providerInstances.renameFailed', {
-              defaultValue: '重命名实例失败',
+              defaultValue: 'Failed to rename the instance',
             })
           )
         );
@@ -243,7 +243,7 @@ export function useAgentProviderInstances({
         invalidateInstanceQueries();
         toast.success(
           t('settings:providerInstances.setDefaultSuccess', {
-            defaultValue: '已设为默认实例',
+            defaultValue: 'Set as the default instance',
           })
         );
         return true;
@@ -252,7 +252,7 @@ export function useAgentProviderInstances({
           errorMessage(
             error,
             t('settings:providerInstances.setDefaultFailed', {
-              defaultValue: '设置默认实例失败',
+              defaultValue: 'Failed to set the default instance',
             })
           )
         );
@@ -282,7 +282,7 @@ export function useAgentProviderInstances({
         );
         toast.success(
           t('settings:providerInstances.deletedSuccess', {
-            defaultValue: '已删除实例',
+            defaultValue: 'Deleted the instance',
           })
         );
         return true;
@@ -291,7 +291,7 @@ export function useAgentProviderInstances({
           errorMessage(
             error,
             t('settings:providerInstances.deleteFailed', {
-              defaultValue: '删除实例失败',
+              defaultValue: 'Failed to delete the instance',
             })
           )
         );

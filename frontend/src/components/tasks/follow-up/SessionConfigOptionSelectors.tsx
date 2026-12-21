@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { EffortSlider } from '@/components/tasks/effort-slider/EffortSlider';
 import { Switch } from '@/components/ui/switch';
+import i18n from '@/i18n';
 import { cn } from '@/lib/utils';
 import {
   COMPOSER_SELECT_LABEL_CLASS,
@@ -64,13 +65,37 @@ function configModeMatchesSessionModes(
   );
 }
 
+/** Dimo's own labels of its built-in `effort` option, in either UI language. */
+const BUILT_IN_EFFORT_LABELS = new Set(['Reasoning effort', '推理强度']);
+
+/**
+ * Stored controls keep the label of the UI language they were built in. An
+ * Agent can advertise an `effort` option too; its own label stays untouched.
+ */
+function withCurrentEffortLabel(
+  option: AgentSessionConfigOption,
+  effortLabel: string
+): AgentSessionConfigOption {
+  return option.key === 'effort' &&
+    option.label !== effortLabel &&
+    BUILT_IN_EFFORT_LABELS.has(option.label)
+    ? { ...option, label: effortLabel }
+    : option;
+}
+
+export function currentEffortLabel(): string {
+  return i18n.t('settings:agents.reasoningEffort');
+}
+
 /**
  * Codex advertises collaboration mode as a session option, but Dimo keeps it
  * at the runtime default. Hiding it at this shared presentation boundary keeps
  * creation and composer menus consistent and prevents an oversized summary.
+ * Memoizing callers pass `effortLabel` so a language switch invalidates them.
  */
 export function visibleSessionConfigOptions(
-  options: AgentSessionConfigOption[]
+  options: AgentSessionConfigOption[],
+  effortLabel: string = currentEffortLabel()
 ): AgentSessionConfigOption[] {
   const visible = options.filter(
     (option) =>
@@ -79,12 +104,14 @@ export function visibleSessionConfigOptions(
       )
   );
   let seenEffort = false;
-  return visible.filter((option) => {
-    if (!isEffortConfigOption(option)) return true;
-    if (seenEffort) return false;
-    seenEffort = true;
-    return true;
-  });
+  return visible
+    .filter((option) => {
+      if (!isEffortConfigOption(option)) return true;
+      if (seenEffort) return false;
+      seenEffort = true;
+      return true;
+    })
+    .map((option) => withCurrentEffortLabel(option, effortLabel));
 }
 
 /**
@@ -111,9 +138,10 @@ export function advertisedSessionConfigValues(
  */
 export function presentableSessionConfigOptions(
   options: AgentSessionConfigOption[],
-  sessionModes: AgentSessionMode[]
+  sessionModes: AgentSessionMode[],
+  effortLabel: string = currentEffortLabel()
 ): AgentSessionConfigOption[] {
-  const visibleOptions = visibleSessionConfigOptions(options);
+  const visibleOptions = visibleSessionConfigOptions(options, effortLabel);
   return sessionModes.length > 0
     ? visibleOptions.filter(
         (option) => !configModeMatchesSessionModes(option, sessionModes)

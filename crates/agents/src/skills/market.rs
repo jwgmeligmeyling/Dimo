@@ -86,14 +86,23 @@ async fn run_skills_add(source: &str, skill_id: &str, staging: &Path) -> Result<
 
     let output = tokio::time::timeout(std::time::Duration::from_secs(180), command.output())
         .await
-        .map_err(|_| SkillError::Other("skills 安装超时（180 秒）".to_string()))?
+        .map_err(|_| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Skill installation timed out (180 seconds)",
+                "skills 安装超时（180 秒）"
+            ))
+        })?
         .map_err(|e| {
-            SkillError::Other(format!("无法运行 npx skills（请确认已安装 Node.js）: {e}"))
+            SkillError::Other(workspace_utils::ui_text!(
+                "Could not run npx skills (make sure Node.js is installed): {e}",
+                "无法运行 npx skills（请确认已安装 Node.js）: {e}"
+            ))
         })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(SkillError::Other(format!(
+        return Err(SkillError::Other(workspace_utils::ui_text!(
+            "Skill installation failed: {}",
             "skills 安装失败: {}",
             stderr.trim()
         )));
@@ -475,8 +484,12 @@ pub async fn search_skill_market_with_view(
         .text()
         .await
         .map_err(|e| SkillError::Other(e.to_string()))?;
-    let parsed: SkillSearchResponse = serde_json::from_str(&text)
-        .map_err(|e| SkillError::Other(format!("解析 skills.sh 响应失败: {e}")))?;
+    let parsed: SkillSearchResponse = serde_json::from_str(&text).map_err(|e| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to parse the skills.sh response: {e}",
+            "解析 skills.sh 响应失败: {e}"
+        ))
+    })?;
     Ok(parsed
         .skills
         .into_iter()
@@ -716,22 +729,34 @@ pub async fn install_market_skill_with_custom_targets(
 ) -> Result<Vec<LocalSkill>, SkillError> {
     let id = validate_skill_id(&skill_id)?;
     if source.trim().is_empty() {
-        return Err(SkillError::Validation("缺少技能来源".to_string()));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Skill source is missing",
+            "缺少技能来源"
+        )));
     }
     if !global && apps.is_empty() {
-        return Err(SkillError::Validation(
-            "请至少选择一个 Agent，或勾选「全局」".to_string(),
-        ));
+        return Err(SkillError::Validation(workspace_utils::ui_text!(
+            "Select at least one agent, or turn on Global",
+            "请至少选择一个 Agent，或勾选「全局」"
+        )));
     }
     let agents = parse_agent_keys(&apps, &custom_targets)?;
     let staging = staging_dir();
-    std::fs::create_dir_all(&staging)
-        .map_err(|e| SkillError::Other(format!("创建暂存目录失败: {e}")))?;
+    std::fs::create_dir_all(&staging).map_err(|e| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to create staging folder: {e}",
+            "创建暂存目录失败: {e}"
+        ))
+    })?;
 
     let result = async {
         run_skills_add(source.trim(), &id, &staging).await?;
-        let installed = find_installed_skill_dir(&staging, &id)
-            .ok_or_else(|| SkillError::Other("安装后未找到技能目录".to_string()))?;
+        let installed = find_installed_skill_dir(&staging, &id).ok_or_else(|| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Skill folder not found after installation",
+                "安装后未找到技能目录"
+            ))
+        })?;
         apply_hosting(&installed, &id, global, &agents, link, &custom_targets)
     }
     .await;

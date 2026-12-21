@@ -516,12 +516,20 @@ fn mapping_entry<'a>(parent: &'a mut Mapping, key: &str) -> &'a mut Mapping {
 fn mapping_from(bytes: Option<&[u8]>, path: &Path) -> Result<Mapping, String> {
     match bytes {
         Some(bytes) if !bytes.is_empty() => {
-            let value: Value = serde_yaml::from_slice(bytes)
-                .map_err(|error| format!("{} 无效：{error}", path.display()))?;
-            value
-                .as_mapping()
-                .cloned()
-                .ok_or_else(|| format!("{} 顶层必须是对象", path.display()))
+            let value: Value = serde_yaml::from_slice(bytes).map_err(|error| {
+                workspace_utils::ui_text!(
+                    "{} is invalid: {error}",
+                    "{} 无效：{error}",
+                    path.display()
+                )
+            })?;
+            value.as_mapping().cloned().ok_or_else(|| {
+                workspace_utils::ui_text!(
+                    "{} must contain an object at the top level",
+                    "{} 顶层必须是对象",
+                    path.display()
+                )
+            })
         }
         _ => Ok(Mapping::new()),
     }
@@ -529,14 +537,18 @@ fn mapping_from(bytes: Option<&[u8]>, path: &Path) -> Result<Mapping, String> {
 
 async fn read_yaml(path: &Path) -> Result<Value, String> {
     match tokio::fs::read_to_string(path).await {
-        Ok(text) if !text.trim().is_empty() => {
-            serde_yaml::from_str(&text).map_err(|error| format!("{} 无效：{error}", path.display()))
-        }
+        Ok(text) if !text.trim().is_empty() => serde_yaml::from_str(&text).map_err(|error| {
+            workspace_utils::ui_text!("{} is invalid: {error}", "{} 无效：{error}", path.display())
+        }),
         Ok(_) => Ok(Value::Mapping(Mapping::new())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(Value::Mapping(Mapping::new()))
         }
-        Err(error) => Err(format!("读取 {} 失败：{error}", path.display())),
+        Err(error) => Err(workspace_utils::ui_text!(
+            "Failed to read {}: {error}",
+            "读取 {} 失败：{error}",
+            path.display()
+        )),
     }
 }
 
@@ -551,7 +563,13 @@ fn yaml_mutation(
         expected,
         replacement: Some(
             serde_yaml::to_string(&Value::Mapping(value.clone()))
-                .map_err(|error| format!("序列化 {} 失败：{error}", path.display()))?
+                .map_err(|error| {
+                    workspace_utils::ui_text!(
+                        "Failed to serialize {}: {error}",
+                        "序列化 {} 失败：{error}",
+                        path.display()
+                    )
+                })?
                 .into_bytes(),
         ),
         sensitive,

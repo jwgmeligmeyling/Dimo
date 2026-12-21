@@ -9,6 +9,8 @@ import type {
 import { AgentUpdateBadge } from '@/components/agents/AgentUpdateBadge';
 import { cn } from '@/lib/utils';
 
+import { PRIMARY_RUNTIME_LABELS } from './agentPreflightSnapshot';
+
 type AgentPreflightCheckItemProps = {
   item: AgentPreflightItemView;
   label: string;
@@ -64,8 +66,7 @@ export function AgentPreflightCard({
     (nativeEngine && item.id === 'runtime');
   const label = english
     ? humanizePreflightId(item.id, nativeEngine)
-    : isPrimaryRuntimeItem &&
-        (item.label === 'ACP 适配器' || item.label === '原生引擎运行时')
+    : isPrimaryRuntimeItem && PRIMARY_RUNTIME_LABELS.has(item.label)
       ? t('agents.runtimeEntry')
       : item.label;
   const detail =

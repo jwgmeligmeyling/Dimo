@@ -60,6 +60,15 @@ export function isMacPlatform(nav) {
   return /mac|iphone|ipad/i.test(platform);
 }
 
+/**
+ * Text in the current UI language (the Host keeps `<html lang>` in sync).
+ * Config values above stay Chinese in every language: they are saved settings.
+ */
+function tr(en, zh) {
+  const lang = globalThis.document?.documentElement?.lang || '';
+  return /^zh\b/i.test(lang) ? zh : en;
+}
+
 /** Display text for a shortcut preset. */
 export function formatShortcut(shortcut, mac) {
   if (shortcut === '关闭') return '';
@@ -94,8 +103,14 @@ export function matchesShortcut(event, shortcut, mac) {
 
 export function hintText(mac) {
   return mac
-    ? '点击元素选中 · Esc 退出 · ⌥ 选父级 · ⇧ 多选 · 按住 ⌘ 点击穿透'
-    : '点击元素选中 · Esc 退出 · Alt 选父级 · Shift 多选 · 按住 Ctrl 点击穿透';
+    ? tr(
+        'Click to select · Esc to exit · ⌥ select parent · ⇧ multi-select · Hold ⌘ to click through',
+        '点击元素选中 · Esc 退出 · ⌥ 选父级 · ⇧ 多选 · 按住 ⌘ 点击穿透'
+      )
+    : tr(
+        'Click to select · Esc to exit · Alt select parent · Shift multi-select · Hold Ctrl to click through',
+        '点击元素选中 · Esc 退出 · Alt 选父级 · Shift 多选 · 按住 Ctrl 点击穿透'
+      );
 }
 
 /** "frontend/src/a/B.tsx:42:7" -> { path, line, column } */
@@ -135,24 +150,31 @@ export function buildMarkdown(info, level) {
   const tagDesc = [info.tag, ...(info.classes ?? []).slice(0, 2)].join('.');
   const text = truncate(info.text, 80);
   const lines = [
-    `[UI 元素] <${tagDesc}>${text ? ` 文本: "${text}"` : ''}`,
+    `${tr('[UI element]', '[UI 元素]')} <${tagDesc}>${text ? ` ${tr('Text', '文本')}: "${text}"` : ''}`,
   ];
   if (level >= 2 && info.chain?.length) {
-    lines.push(`- 组件链: ${info.chain.join(' > ')}`);
+    lines.push(
+      `- ${tr('Component chain', '组件链')}: ${info.chain.join(' > ')}`
+    );
   }
   lines.push(
     info.source
-      ? `- 源码: ${info.source} (data-vx-source${info.sourceIsAncestor ? '，最近的带标注祖先' : ''})`
-      : '- 源码: 未标注源码（仅选择器）'
+      ? `- ${tr('Source', '源码')}: ${info.source} (data-vx-source${info.sourceIsAncestor ? tr(', nearest annotated ancestor', '，最近的带标注祖先') : ''})`
+      : tr(
+          '- Source: not annotated (selector only)',
+          '- 源码: 未标注源码（仅选择器）'
+        )
   );
-  if (info.selector) lines.push(`- 选择器: ${info.selector}`);
+  if (info.selector)
+    lines.push(`- ${tr('Selector', '选择器')}: ${info.selector}`);
   if (info.rect) {
     const r = info.rect;
     lines.push(
-      `- 尺寸: ${Math.round(r.width)}×${Math.round(r.height)} @ (${Math.round(r.x)}, ${Math.round(r.y)})`
+      `- ${tr('Size', '尺寸')}: ${Math.round(r.width)}×${Math.round(r.height)} @ (${Math.round(r.x)}, ${Math.round(r.y)})`
     );
   }
-  if (level >= 3 && info.styles) lines.push(`- 关键样式: ${info.styles}`);
+  if (level >= 3 && info.styles)
+    lines.push(`- ${tr('Key styles', '关键样式')}: ${info.styles}`);
   return lines.join('\n');
 }
 
@@ -427,7 +449,6 @@ function createDebugger(ctx) {
   root.id = 'vx-tauri-ui-debugger-root';
   const ball = el('button', 'vx-dbg-ball', {
     type: 'button',
-    'aria-label': 'UI 调试器：选择元素',
     'aria-pressed': 'false',
   });
   ball.innerHTML = ICON;
@@ -443,7 +464,6 @@ function createDebugger(ctx) {
   const hintLabel = el('span');
   const hintInsert = el('button', '', { type: 'button', 'data-primary': 'true' });
   const hintExit = el('button', '', { type: 'button' });
-  hintExit.textContent = '退出';
   hint.append(hintLabel, hintInsert, hintExit);
   const pickedLayer = el('div');
   layer.append(pickedLayer, parentBox, box, chip, hint);
@@ -451,6 +471,15 @@ function createDebugger(ctx) {
   toastNode.style.display = 'none';
   root.append(ball, tip, live, layer, toastNode);
   document.body.appendChild(root);
+
+  function refreshLabels() {
+    ball.setAttribute(
+      'aria-label',
+      tr('UI Debugger: select element', 'UI 调试器：选择元素')
+    );
+    hintExit.textContent = tr('Exit', '退出');
+  }
+  refreshLabels();
 
   // ---- config ------------------------------------------------------------
   async function loadConfig() {
@@ -572,18 +601,24 @@ function createDebugger(ctx) {
     const title = document.createElement('b');
     const sub = document.createElement('span');
     if (disabled) {
-      title.textContent = '没有可写入的输入框';
-      sub.textContent = '打开一个会话后再试';
+      title.textContent = tr('No input box to write to', '没有可写入的输入框');
+      sub.textContent = tr(
+        'Open a session and try again',
+        '打开一个会话后再试'
+      );
     } else {
-      title.textContent = `选择界面元素${shortcut ? ` ${shortcut}` : ''}`;
-      sub.textContent = '点击后在窗口内选中组件';
+      title.textContent = `${tr('Select UI element', '选择界面元素')}${shortcut ? ` ${shortcut}` : ''}`;
+      sub.textContent = tr(
+        'Click, then select a component in the window',
+        '点击后在窗口内选中组件'
+      );
     }
     tip.append(title, sub);
     tip.style.display = 'block';
     const r = ball.getBoundingClientRect();
-    const tr = tip.getBoundingClientRect();
-    const left = Math.min(Math.max(8, r.left), window.innerWidth - tr.width - 8);
-    const top = r.top - tr.height - 8 < 0 ? r.bottom + 8 : r.top - tr.height - 8;
+    const tipRect = tip.getBoundingClientRect();
+    const left = Math.min(Math.max(8, r.left), window.innerWidth - tipRect.width - 8);
+    const top = r.top - tipRect.height - 8 < 0 ? r.bottom + 8 : r.top - tipRect.height - 8;
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
   }
@@ -621,8 +656,14 @@ function createDebugger(ctx) {
 
   function renderHint() {
     if (picked.length > 0) {
-      hintLabel.textContent = `已选 ${picked.length} 个 · Enter 插入 · Esc 清空`;
-      hintInsert.textContent = `插入 ${picked.length} 项`;
+      hintLabel.textContent = tr(
+        `${picked.length} selected · Enter to insert · Esc to clear`,
+        `已选 ${picked.length} 个 · Enter 插入 · Esc 清空`
+      );
+      hintInsert.textContent = tr(
+        `Insert ${picked.length}`,
+        `插入 ${picked.length} 项`
+      );
       hintInsert.style.display = '';
     } else {
       hintLabel.textContent = hintText(mac);
@@ -673,7 +714,7 @@ function createDebugger(ctx) {
     const name = document.createElement('span');
     name.textContent = info.component ?? `${info.tag}${info.classes[0] ? `.${info.classes[0]}` : ''}`;
     const meta = document.createElement('code');
-    meta.textContent = ` · ${src ? `${basename(src.path)}${src.line ? `:${src.line}` : ''}` : '无源码信息'} · ${Math.round(info.rect.width)}×${Math.round(info.rect.height)}`;
+    meta.textContent = ` · ${src ? `${basename(src.path)}${src.line ? `:${src.line}` : ''}` : tr('no source info', '无源码信息')} · ${Math.round(info.rect.width)}×${Math.round(info.rect.height)}`;
     chip.append(name, meta);
     chip.style.display = 'block';
     const r = hovered.getBoundingClientRect();
@@ -773,11 +814,22 @@ function createDebugger(ctx) {
         /* ignore */
       }
       exitSelection();
-      toast('error', '没有可写入的输入框', '请先打开一个会话或聚焦输入框，选中内容已复制到剪贴板。');
+      toast(
+        'error',
+        tr('No input box to write to', '没有可写入的输入框'),
+        tr(
+          'Open a session or focus an input box first. The selection was copied to the clipboard.',
+          '请先打开一个会话或聚焦输入框，选中内容已复制到剪贴板。'
+        )
+      );
       return;
     }
     setDisabled(false);
-    toast('success', '已插入到输入框', labels.join('，'));
+    toast(
+      'success',
+      tr('Inserted into the input box', '已插入到输入框'),
+      labels.join(tr(', ', '，'))
+    );
     if (!config.keepSelecting) exitSelection();
     else renderHint();
   }
@@ -851,7 +903,14 @@ function createDebugger(ctx) {
     await loadConfig(); // fresh config every time
     await refreshAvailability();
     if (disabled) {
-      toast('error', '没有可写入的输入框', '请先打开一个会话或聚焦输入框。');
+      toast(
+        'error',
+        tr('No input box to write to', '没有可写入的输入框'),
+        tr(
+          'Open a session or focus an input box first.',
+          '请先打开一个会话或聚焦输入框。'
+        )
+      );
       return;
     }
     selecting = true;
@@ -860,7 +919,10 @@ function createDebugger(ctx) {
     layer.style.display = 'block';
     document.documentElement.style.cursor = 'crosshair';
     renderHint();
-    live.textContent = '已进入元素选择模式，按 Esc 退出';
+    live.textContent = tr(
+      'Element selection mode on. Press Esc to exit.',
+      '已进入元素选择模式，按 Esc 退出'
+    );
   }
 
   function exitSelection() {
@@ -875,7 +937,7 @@ function createDebugger(ctx) {
     box.style.display = 'none';
     chip.style.display = 'none';
     document.documentElement.style.cursor = '';
-    live.textContent = '已退出元素选择模式';
+    live.textContent = tr('Element selection mode off', '已退出元素选择模式');
     updateVisibility();
   }
 
@@ -926,10 +988,16 @@ function createDebugger(ctx) {
     }
     if (selecting) exitSelection();
     else if (!disabled) void enterSelection();
-    else void refreshAvailability().then(() => {
-      if (!disabled) void enterSelection();
-      else toast('error', '没有可写入的输入框', '打开一个会话后再试');
-    });
+    else
+      void refreshAvailability().then(() => {
+        if (!disabled) void enterSelection();
+        else
+          toast(
+            'error',
+            tr('No input box to write to', '没有可写入的输入框'),
+            tr('Open a session and try again', '打开一个会话后再试')
+          );
+      });
   });
   ball.addEventListener('pointerenter', () => {
     clearTimeout(tipTimer);
@@ -972,6 +1040,12 @@ function createDebugger(ctx) {
     attributeFilter: ['data-state', 'open', 'data-vx-source'],
   });
   disposers.push(() => observer.disconnect());
+  const languageObserver = new MutationObserver(refreshLabels);
+  languageObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['lang'],
+  });
+  disposers.push(() => languageObserver.disconnect());
   const availabilityTimer = setInterval(() => {
     if (ball.style.display !== 'none') void refreshAvailability();
   }, 2000);
@@ -1004,7 +1078,7 @@ export default {
     const instance = createDebugger(ctx);
     const disposeCommand = ctx.ui?.registerCommand?.({
       id: 'select-element',
-      title: 'UI 调试器：选择界面元素',
+      title: tr('UI Debugger: select UI element', 'UI 调试器：选择界面元素'),
       category: 'Developer',
       icon: 'mouse-pointer-click',
       handler: () => instance.enterSelection(),

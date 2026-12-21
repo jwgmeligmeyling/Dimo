@@ -4,6 +4,8 @@ import type {
   AgentPreflightView,
 } from 'shared/types';
 
+import i18n from '@/i18n';
+
 import {
   isNativeEngineAgent,
   type NativeEngineAgentHint,
@@ -13,6 +15,18 @@ const BOOTSTRAP_DEPENDENCY_IDS = new Set([
   'dependency.node',
   'dependency.npm',
   'dependency.uv',
+]);
+
+/** Host labels of the primary runtime row, in either UI language: a stored
+ * snapshot can predate a language switch. */
+export const PRIMARY_RUNTIME_LABELS: ReadonlySet<string> = new Set([
+  'ACP 适配器',
+  '原生引擎运行时',
+  '运行入口',
+  'ACP adapter',
+  'Native engine runtime',
+  'Runtime entry',
+  'Runtime entry point',
 ]);
 
 function storageKey(agentId: AgentId): string {
@@ -62,11 +76,8 @@ export function presentPreflightItems(
         next.id === 'acp' ||
         next.id === 'native_runtime' ||
         (nativeEngine && next.id === 'runtime');
-      if (
-        isPrimaryItem &&
-        (next.label === 'ACP 适配器' || next.label === '原生引擎运行时')
-      ) {
-        next = { ...next, label: '运行入口' };
+      if (isPrimaryItem && PRIMARY_RUNTIME_LABELS.has(next.label)) {
+        next = { ...next, label: i18n.t('settings:agents.runtimeEntry') };
       }
       return next;
     });

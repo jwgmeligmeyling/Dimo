@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import {
   enumerateAudioInputs,
   loadMicrophoneOrder,
@@ -218,7 +219,9 @@ export class VoiceSessionController {
   _setError(code, message, action = 'retry') {
     this.state = 'error';
     this.errorCode = code || 'transcription-failed';
-    this.lastError = String(message || '语音输入失败');
+    this.lastError = String(
+      message || tr('Voice input failed', '语音输入失败')
+    );
     this.errorAction = action;
     this.notify();
   }
@@ -467,8 +470,11 @@ export class VoiceSessionController {
             if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
               this._setError(
                 'microphone-blocked',
-                '浏览器未授予麦克风权限，请在系统设置中允许访问',
-                'settings',
+                tr(
+                  'Microphone permission was not granted. Allow access in system settings.',
+                  '浏览器未授予麦克风权限，请在系统设置中允许访问'
+                ),
+                'settings'
               );
             }
           };
@@ -522,8 +528,11 @@ export class VoiceSessionController {
               this._cleanupMediaResources();
               this._setError(
                 'microphone-disconnected',
-                '麦克风已断开连接，请检查音频输入设备后重试',
-                'settings',
+                tr(
+                  'The microphone was disconnected. Check your audio input device and try again.',
+                  '麦克风已断开连接，请检查音频输入设备后重试'
+                ),
+                'settings'
               );
             };
             audioTrack.addEventListener('ended', this._trackEndedHandler);
@@ -570,11 +579,20 @@ export class VoiceSessionController {
                 ? 'microphone-disconnected'
                 : 'microphone-failed',
             isPermission
-              ? '麦克风权限被拒绝，请在系统/应用权限设置中允许麦克风访问'
+              ? tr(
+                  'Microphone access was denied. Allow it in system/app permission settings.',
+                  '麦克风权限被拒绝，请在系统/应用权限设置中允许麦克风访问'
+                )
               : isMissing
-                ? '未检测到可用麦克风，请插入设备后重试'
-                : `无法启动麦克风录音：${String(err?.message || err)}`,
-            isPermission || isMissing ? 'settings' : 'retry',
+                ? tr(
+                    'No microphone was found. Connect one and try again.',
+                    '未检测到可用麦克风，请插入设备后重试'
+                  )
+                : tr(
+                    `Could not start recording: ${String(err?.message || err)}`,
+                    `无法启动麦克风录音：${String(err?.message || err)}`
+                  ),
+            isPermission || isMissing ? 'settings' : 'retry'
           );
           return { started: false, error: this.lastError, errorCode: this.errorCode };
         }
@@ -766,9 +784,22 @@ export class VoiceSessionController {
       }
 
       if (!result || !String(result.text || result.rawText || '').trim()) {
-        this.lastFailedCapture = capture.audioBase64 || capture.wavBase64 ? capture : null;
-        this._setError('no-speech', '未识别到有效语音内容，请重试', 'retry');
-        return { stopped: true, inserted: false, error: this.lastError, errorCode: this.errorCode };
+        this.lastFailedCapture =
+          capture.audioBase64 || capture.wavBase64 ? capture : null;
+        this._setError(
+          'no-speech',
+          tr(
+            'No speech was recognized. Try again.',
+            '未识别到有效语音内容，请重试'
+          ),
+          'retry'
+        );
+        return {
+          stopped: true,
+          inserted: false,
+          error: this.lastError,
+          errorCode: this.errorCode,
+        };
       }
 
       let rawText = String(result.rawText || result.text || '').trim();

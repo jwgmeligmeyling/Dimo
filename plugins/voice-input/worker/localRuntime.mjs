@@ -11,6 +11,7 @@
  * - Optional `whisper-cli` binary fallback if present on PATH
  */
 
+import { tr } from './i18n.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -325,7 +326,10 @@ export class LocalSpeechRuntime {
     if (existing.installed && options.force !== true) {
       this.installState = {
         status: 'installed',
-        message: `transcribe.cpp v${existing.version} 已就绪`,
+        message: tr(
+          `transcribe.cpp v${existing.version} is ready`,
+          `transcribe.cpp v${existing.version} 已就绪`
+        ),
         error: null,
         startedAt: null,
       };
@@ -338,7 +342,10 @@ export class LocalSpeechRuntime {
 
     this.installState = {
       status: 'installing',
-      message: `正在安装本地推理引擎 transcribe-cpp@${TRANSCRIBE_CPP_VERSION}…`,
+      message: tr(
+        `Installing the local inference engine transcribe-cpp@${TRANSCRIBE_CPP_VERSION}…`,
+        `正在安装本地推理引擎 transcribe-cpp@${TRANSCRIBE_CPP_VERSION}…`
+      ),
       error: null,
       startedAt: Date.now(),
     };
@@ -401,7 +408,14 @@ export class LocalSpeechRuntime {
             stderrTail = `${stderrTail}${String(buf)}`.slice(-600);
           });
           child.on('error', (err) => {
-            reject(new Error(`无法执行 npm 安装推理引擎：${String(err?.message || err)}`));
+            reject(
+              new Error(
+                tr(
+                  `Could not run npm to install the inference engine: ${String(err?.message || err)}`,
+                  `无法执行 npm 安装推理引擎：${String(err?.message || err)}`
+                )
+              )
+            );
           });
           child.on('close', (code) => {
             this._installAbort = null;
@@ -410,8 +424,11 @@ export class LocalSpeechRuntime {
             } else {
               reject(
                 new Error(
-                  `安装 transcribe-cpp 失败 (exit ${code})${stderrTail ? `：${stderrTail.trim().slice(-240)}` : ''}`,
-                ),
+                  tr(
+                    `Installing transcribe-cpp failed (exit ${code})${stderrTail ? `: ${stderrTail.trim().slice(-240)}` : ''}`,
+                    `安装 transcribe-cpp 失败 (exit ${code})${stderrTail ? `：${stderrTail.trim().slice(-240)}` : ''}`
+                  )
+                )
               );
             }
           });
@@ -419,12 +436,20 @@ export class LocalSpeechRuntime {
 
         const verified = await this.resolveTranscribeCpp();
         if (!verified.installed) {
-          throw new Error('npm 安装完成但未找到 transcribe-cpp 入口模块');
+          throw new Error(
+            tr(
+              'npm finished, but the transcribe-cpp entry module was not found',
+              'npm 安装完成但未找到 transcribe-cpp 入口模块'
+            )
+          );
         }
 
         this.installState = {
           status: 'installed',
-          message: `transcribe.cpp v${verified.version} 安装完成`,
+          message: tr(
+            `transcribe.cpp v${verified.version} installed`,
+            `transcribe.cpp v${verified.version} 安装完成`
+          ),
           error: null,
           startedAt: null,
         };
@@ -466,7 +491,12 @@ export class LocalSpeechRuntime {
     }
   }
 
-  _killChild(reason = '本地语音推理进程已终止') {
+  _killChild(
+    reason = tr(
+      'The local speech inference process was stopped',
+      '本地语音推理进程已终止'
+    )
+  ) {
     this._clearUnloadTimer();
     const child = this._child;
     this._child = null;
@@ -492,7 +522,9 @@ export class LocalSpeechRuntime {
     if (this._child && !this._child.killed && this._childEntry === entryPath) {
       return this._child;
     }
-    this._killChild('重新初始化本地推理进程');
+    this._killChild(
+      tr('Reinitializing the local inference process', '重新初始化本地推理进程')
+    );
 
     const childEnv = {
       ...this.env,
@@ -526,7 +558,11 @@ export class LocalSpeechRuntime {
       if (msg.ok) {
         waiter.resolve(msg.result);
       } else {
-        waiter.reject(new Error(String(msg.error || '本地推理失败')));
+        waiter.reject(
+          new Error(
+            String(msg.error || tr('Local inference failed', '本地推理失败'))
+          )
+        );
       }
     });
 
@@ -538,7 +574,10 @@ export class LocalSpeechRuntime {
         this._loadedBackend = null;
       }
       const detail = stderrBuf.trim().slice(-200);
-      const reason = `本地语音推理进程意外退出 (${sig || code})${detail ? `：${detail}` : ''}`;
+      const reason = tr(
+        `The local speech inference process exited unexpectedly (${sig || code})${detail ? `: ${detail}` : ''}`,
+        `本地语音推理进程意外退出 (${sig || code})${detail ? `：${detail}` : ''}`
+      );
       for (const [, waiter] of this._pending) {
         clearTimeout(waiter.timer);
         waiter.reject(new Error(reason));
@@ -554,15 +593,31 @@ export class LocalSpeechRuntime {
   _sendChildRequest(entryPath, payload, { timeoutMs = TRANSCRIBE_TIMEOUT_MS, signal } = {}) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
-        reject(Object.assign(new Error('本地语音转写已取消'), { name: 'AbortError' }));
+        reject(
+          Object.assign(
+            new Error(
+              tr('Local transcription was canceled', '本地语音转写已取消')
+            ),
+            { name: 'AbortError' }
+          )
+        );
         return;
       }
       const child = this._ensureChild(entryPath);
       const id = this._nextReqId++;
 
       const onAbort = () => {
-        this._killChild('本地语音转写已取消');
-        reject(Object.assign(new Error('本地语音转写已取消'), { name: 'AbortError' }));
+        this._killChild(
+          tr('Local transcription was canceled', '本地语音转写已取消')
+        );
+        reject(
+          Object.assign(
+            new Error(
+              tr('Local transcription was canceled', '本地语音转写已取消')
+            ),
+            { name: 'AbortError' }
+          )
+        );
       };
 
       if (signal) {
@@ -572,8 +627,20 @@ export class LocalSpeechRuntime {
       const timer = setTimeout(() => {
         this._pending.delete(id);
         if (signal) signal.removeEventListener('abort', onAbort);
-        this._killChild('本地语音推理超时，已安全终止子进程');
-        reject(new Error('本地语音推理超时，请尝试切换为 CPU 模式或更轻量的模型'));
+        this._killChild(
+          tr(
+            'Local speech inference timed out; the child process was stopped safely',
+            '本地语音推理超时，已安全终止子进程'
+          )
+        );
+        reject(
+          new Error(
+            tr(
+              'Local speech inference timed out. Try CPU mode or a lighter model.',
+              '本地语音推理超时，请尝试切换为 CPU 模式或更轻量的模型'
+            )
+          )
+        );
       }, timeoutMs);
 
       this._pending.set(id, {
@@ -633,7 +700,14 @@ export class LocalSpeechRuntime {
           { timeout: TRANSCRIBE_TIMEOUT_MS, windowsHide: true },
           (err, out, stderr) => {
             if (err) {
-              reject(new Error(`whisper-cli 执行失败：${String(stderr || err.message || err)}`));
+              reject(
+                new Error(
+                  tr(
+                    `whisper-cli failed: ${String(stderr || err.message || err)}`,
+                    `whisper-cli 执行失败：${String(stderr || err.message || err)}`
+                  )
+                )
+              );
               return;
             }
             resolve(String(out || ''));
@@ -709,7 +783,10 @@ export class LocalSpeechRuntime {
         });
       }
       const err = new Error(
-        '尚未安装本地语音推理引擎（transcribe.cpp），请在状态栏「本地模型」面板点击「安装推理引擎」。',
+        tr(
+          'The local speech inference engine (transcribe.cpp) is not installed. Click "Install engine" in the "Local models" panel in the status bar.',
+          '尚未安装本地语音推理引擎（transcribe.cpp），请在状态栏「本地模型」面板点击「安装推理引擎」。'
+        )
       );
       err.code = 'local-engine-missing';
       err.action = 'models';
@@ -758,7 +835,12 @@ export class LocalSpeechRuntime {
       return await tryRun(true, Math.max(GPU_LOAD_TIMEOUT_MS, TRANSCRIBE_TIMEOUT_MS));
     } catch (gpuErr) {
       if (gpuErr?.name === 'AbortError' || signal?.aborted) throw gpuErr;
-      this._killChild('GPU 加速不可用，正在回退到 CPU 本地推理');
+      this._killChild(
+        tr(
+          'GPU acceleration is unavailable; falling back to local CPU inference',
+          'GPU 加速不可用，正在回退到 CPU 本地推理'
+        )
+      );
       return await tryRun(false, TRANSCRIBE_TIMEOUT_MS);
     }
   }
@@ -766,7 +848,12 @@ export class LocalSpeechRuntime {
   async unload() {
     this._clearUnloadTimer();
     const hadLoaded = Boolean(this._loadedModelId || this._child);
-    this._killChild('已手动卸载本地语音模型释放内存');
+    this._killChild(
+      tr(
+        'The local speech model was unloaded to free memory',
+        '已手动卸载本地语音模型释放内存'
+      )
+    );
     return { unloaded: hadLoaded };
   }
 
@@ -774,6 +861,6 @@ export class LocalSpeechRuntime {
     if (typeof this._installAbort === 'function') {
       this._installAbort();
     }
-    this._killChild('插件已卸载');
+    this._killChild(tr('The plugin was unloaded', '插件已卸载'));
   }
 }

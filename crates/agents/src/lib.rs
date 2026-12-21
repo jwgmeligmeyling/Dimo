@@ -51,6 +51,7 @@ pub mod install_planner;
 pub mod launch_gate;
 pub mod lifecycle;
 pub mod local_detection;
+mod localized_text;
 pub mod managed_toolchain;
 pub mod management_boundary;
 pub mod management_state;
@@ -273,6 +274,7 @@ pub use lifecycle::{
     LifecycleComponent, LifecycleFacts, LifecyclePlan, LifecycleService,
 };
 pub use local_detection::{npm_package_name, version_at_least};
+pub use localized_text::LocalizedText;
 pub use managed_toolchain::{
     MANAGED_BUN_VERSION, MANAGED_NODE_VERSION, MANAGED_UV_VERSION, ManagedBunArtifact,
     ManagedNodeArtifact, ManagedUvArtifact, bun_verified_for_install, managed_bun_archive_name,

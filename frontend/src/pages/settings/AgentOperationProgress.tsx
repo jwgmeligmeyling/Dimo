@@ -76,7 +76,7 @@ function operationMessage(
   nativeEngine: boolean
 ): string {
   if (!language?.startsWith('en') && operation.message?.trim()) {
-    return operation.message;
+    return localizedOperationLogLine(t, language, operation.message);
   }
   if (operation.status === 'succeeded') return t('agents.operationComplete');
   if (operation.status === 'failed') return t('agents.operationFailed');
@@ -93,48 +93,59 @@ function operationMessage(
   return t(`agents.operationProgress.${operation.kind}`);
 }
 
+const CHINESE_LOG_LINES = {
+  正在进行基础环境检查: 'envCheck',
+  '正在进行 ACP 检查': 'acpCheck',
+  正在检查原生引擎环境: 'nativeEnvCheck',
+  正在检查运行环境: 'nativeEnvCheck',
+  正在进行安装准备: 'prepare',
+  正在解析已锁定的安装方案: 'resolvePlan',
+  '正在安装 Agent 运行时': 'installNativeRuntime',
+  正在安装运行时: 'installNativeRuntime',
+  '正在安装 ACP': 'installAcp',
+  正在验证原生引擎就绪: 'verifyNative',
+  '正在验证 ACP 握手': 'verifyAcp',
+  正在绑定用户环境命令: 'publishCommand',
+  正在发布本地终端命令: 'publishCommand',
+  安装完成: 'complete',
+  安装与验证完成: 'completeNative',
+  '安装与 ACP 验证完成': 'complete',
+  操作已取消: 'canceled',
+  正在取消操作: 'canceling',
+} as const;
+
+const ENGLISH_LOG_LINES = {
+  'Checking base environment': 'envCheck',
+  'Checking ACP': 'acpCheck',
+  'Checking native engine environment': 'nativeEnvCheck',
+  'Preparing installation': 'prepare',
+  'Resolving the locked installation plan': 'resolvePlan',
+  'Installing Agent runtime': 'installNativeRuntime',
+  'Installing ACP': 'installAcp',
+  'Verifying native engine readiness': 'verifyNative',
+  'Verifying the ACP handshake': 'verifyAcp',
+  'Publishing the local terminal command': 'publishCommand',
+  'Installation and verification complete': 'completeNative',
+  'Installation and ACP verification completed': 'complete',
+  'Operation canceled': 'canceled',
+  'Canceling the operation': 'canceling',
+} as const;
+
+type OperationLogKey =
+  (typeof CHINESE_LOG_LINES)[keyof typeof CHINESE_LOG_LINES];
+
+/** The Host writes log lines in the language active at that time. Known lines
+ * from the other language are translated; the rest are shown as written. */
 function localizedOperationLogLine(
   t: TFunction<'settings'>,
   language: string | undefined,
   line: string
 ): string {
-  if (!language?.startsWith('en')) return line;
-  const key = {
-    正在进行基础环境检查: 'envCheck',
-    '正在进行 ACP 检查': 'acpCheck',
-    正在检查原生引擎环境: 'nativeEnvCheck',
-    正在检查运行环境: 'nativeEnvCheck',
-    正在进行安装准备: 'prepare',
-    正在解析已锁定的安装方案: 'resolvePlan',
-    '正在安装 Agent 运行时': 'installNativeRuntime',
-    正在安装运行时: 'installNativeRuntime',
-    '正在安装 ACP': 'installAcp',
-    正在验证原生引擎就绪: 'verifyNative',
-    '正在验证 ACP 握手': 'verifyAcp',
-    正在绑定用户环境命令: 'publishCommand',
-    正在发布本地终端命令: 'publishCommand',
-    安装完成: 'complete',
-    安装与验证完成: 'completeNative',
-    '安装与 ACP 验证完成': 'complete',
-    操作已取消: 'canceled',
-    正在取消操作: 'canceling',
-  }[line] as
-    | 'envCheck'
-    | 'acpCheck'
-    | 'nativeEnvCheck'
-    | 'prepare'
-    | 'resolvePlan'
-    | 'installRuntime'
-    | 'installNativeRuntime'
-    | 'installAcp'
-    | 'verifyNative'
-    | 'verifyAcp'
-    | 'publishCommand'
-    | 'completeNative'
-    | 'complete'
-    | 'canceled'
-    | 'canceling'
-    | undefined;
+  const otherLanguage: Readonly<Record<string, OperationLogKey>> =
+    language?.startsWith('en') ? CHINESE_LOG_LINES : ENGLISH_LOG_LINES;
+  const key = Object.hasOwn(otherLanguage, line)
+    ? otherLanguage[line]
+    : undefined;
   return key ? t(`agents.operationLog.${key}`) : line;
 }
 

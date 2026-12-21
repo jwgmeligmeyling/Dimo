@@ -3,20 +3,20 @@ use super::*;
 pub(super) const OPENCLAW_FIELDS: &[NativeConfigField] = &[
     text_field(
         "openclaw_gateway_url",
-        "Gateway URL",
-        "OpenClaw 远程 Gateway 地址",
+        same("Gateway URL"),
+        text("Remote OpenClaw Gateway URL", "OpenClaw 远程 Gateway 地址"),
         &["gateway", "remote", "url"],
     ),
     secret_field(
         "openclaw_gateway_token",
-        "Gateway Token",
-        "Gateway 认证 Token",
+        same("Gateway Token"),
+        text("Gateway authentication token", "Gateway 认证 Token"),
         &["gateway", "auth", "token"],
     ),
     text_field(
         "openclaw_session",
-        "Session Key",
-        "复用的 OpenClaw 会话键",
+        same("Session Key"),
+        text("OpenClaw session key to reuse", "复用的 OpenClaw 会话键"),
         &["acp", "sessionKey"],
     ),
 ];
@@ -29,62 +29,62 @@ pub(super) const OPENCLAW_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding
     fields: OPENCLAW_FIELDS,
 }];
 
-pub(super) const CLINE_PROVIDER_OPTIONS: &[(&str, &str)] = &[
-    ("anthropic", "Anthropic"),
-    ("openai", "OpenAI"),
-    ("openai-native", "OpenAI Native"),
-    ("openrouter", "OpenRouter"),
-    ("gemini", "Gemini"),
-    ("deepseek", "DeepSeek"),
-    ("bedrock", "AWS Bedrock"),
-    ("vertex", "GCP Vertex"),
-    ("ollama", "Ollama"),
-    ("lmstudio", "LM Studio"),
+pub(super) const CLINE_PROVIDER_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("anthropic", same("Anthropic")),
+    ("openai", same("OpenAI")),
+    ("openai-native", same("OpenAI Native")),
+    ("openrouter", same("OpenRouter")),
+    ("gemini", same("Gemini")),
+    ("deepseek", same("DeepSeek")),
+    ("bedrock", same("AWS Bedrock")),
+    ("vertex", same("GCP Vertex")),
+    ("ollama", same("Ollama")),
+    ("lmstudio", same("LM Studio")),
 ];
 pub(super) const CLINE_STATE_FIELDS: &[NativeConfigField] = &[
     authentication(select_field(
         "cline_provider",
-        "Provider",
-        "Cline API Provider",
+        same("Provider"),
+        same("Cline API Provider"),
         &["apiProvider"],
         CLINE_PROVIDER_OPTIONS,
     )),
     authentication(text_field(
         "cline_model",
-        "模型",
-        "Cline 模型 ID",
+        text("Model", "模型"),
+        text("Cline model ID", "Cline 模型 ID"),
         &["apiModelId"],
     )),
     authentication(text_field(
         "cline_base_url",
-        "API URL",
-        "OpenAI 兼容端点",
+        same("API URL"),
+        text("OpenAI-compatible endpoint", "OpenAI 兼容端点"),
         &["openAiBaseUrl"],
     )),
 ];
 pub(super) const CLINE_SECRET_FIELDS: &[NativeConfigField] = &[
     authentication(secret_field(
         "cline_anthropic_key",
-        "Anthropic API Key",
-        "Cline Anthropic 凭据",
+        same("Anthropic API Key"),
+        text("Anthropic credential for Cline", "Cline Anthropic 凭据"),
         &["apiKey"],
     )),
     authentication(secret_field(
         "cline_openai_key",
-        "OpenAI API Key",
-        "Cline OpenAI 凭据",
+        same("OpenAI API Key"),
+        text("OpenAI credential for Cline", "Cline OpenAI 凭据"),
         &["openAiApiKey"],
     )),
     authentication(secret_field(
         "cline_openrouter_key",
-        "OpenRouter API Key",
-        "Cline OpenRouter 凭据",
+        same("OpenRouter API Key"),
+        text("OpenRouter credential for Cline", "Cline OpenRouter 凭据"),
         &["openRouterApiKey"],
     )),
     authentication(secret_field(
         "cline_gemini_key",
-        "Gemini API Key",
-        "Cline Gemini 凭据",
+        same("Gemini API Key"),
+        text("Gemini credential for Cline", "Cline Gemini 凭据"),
         &["geminiApiKey"],
     )),
 ];
@@ -107,257 +107,278 @@ pub(super) const CLINE_CONFIG: &[NativeConfigBinding] = &[
     },
 ];
 
-pub(super) const HERMES_PROVIDER_OPTIONS: &[(&str, &str)] = &[
-    ("openrouter", "OpenRouter"),
-    ("openai-api", "OpenAI / Compatible"),
-    ("custom", "自定义 OpenAI 兼容端点"),
-    ("anthropic", "Anthropic"),
-    ("gemini", "Google AI Studio"),
-    ("deepseek", "DeepSeek"),
-    ("xai", "xAI Grok"),
-    ("zai", "Z.AI / GLM"),
-    ("minimax", "MiniMax"),
-    ("minimax-cn", "MiniMax（中国）"),
-    ("kimi-coding", "Kimi / Moonshot"),
-    ("kimi-coding-cn", "Kimi / Moonshot（中国）"),
-    ("nvidia", "NVIDIA NIM"),
-    ("alibaba", "Qwen / DashScope"),
-    ("alibaba-coding-plan", "Alibaba Coding Plan"),
-    ("copilot", "GitHub Copilot"),
-    ("lmstudio", "LM Studio"),
-    ("azure-foundry", "Azure Foundry"),
-    ("stepfun", "StepFun"),
-    ("arcee", "Arcee AI"),
-    ("gmi", "GMI Cloud"),
-    ("huggingface", "Hugging Face"),
-    ("kilocode", "Kilo Code"),
-    ("opencode-zen", "OpenCode Zen"),
-    ("opencode-go", "OpenCode Go"),
-    ("xiaomi", "Xiaomi MiMo"),
-    ("tencent-tokenhub", "Tencent TokenHub"),
-    ("ollama-cloud", "Ollama Cloud"),
-    ("novita", "Novita AI"),
-    ("nous", "Nous Portal（OAuth）"),
-    ("openai-codex", "OpenAI Codex（OAuth）"),
-    ("minimax-oauth", "MiniMax（OAuth）"),
-    ("xai-oauth", "xAI Grok（OAuth）"),
-    ("qwen-oauth", "Qwen（OAuth）"),
-    ("google-gemini-cli", "Gemini CLI（OAuth）"),
-    ("copilot-acp", "GitHub Copilot ACP（OAuth）"),
-    ("bedrock", "AWS Bedrock"),
+pub(super) const HERMES_PROVIDER_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("openrouter", same("OpenRouter")),
+    ("openai-api", same("OpenAI / Compatible")),
+    (
+        "custom",
+        text(
+            "Custom OpenAI-compatible endpoint",
+            "自定义 OpenAI 兼容端点",
+        ),
+    ),
+    ("anthropic", same("Anthropic")),
+    ("gemini", same("Google AI Studio")),
+    ("deepseek", same("DeepSeek")),
+    ("xai", same("xAI Grok")),
+    ("zai", same("Z.AI / GLM")),
+    ("minimax", same("MiniMax")),
+    ("minimax-cn", text("MiniMax (China)", "MiniMax（中国）")),
+    ("kimi-coding", same("Kimi / Moonshot")),
+    (
+        "kimi-coding-cn",
+        text("Kimi / Moonshot (China)", "Kimi / Moonshot（中国）"),
+    ),
+    ("nvidia", same("NVIDIA NIM")),
+    ("alibaba", same("Qwen / DashScope")),
+    ("alibaba-coding-plan", same("Alibaba Coding Plan")),
+    ("copilot", same("GitHub Copilot")),
+    ("lmstudio", same("LM Studio")),
+    ("azure-foundry", same("Azure Foundry")),
+    ("stepfun", same("StepFun")),
+    ("arcee", same("Arcee AI")),
+    ("gmi", same("GMI Cloud")),
+    ("huggingface", same("Hugging Face")),
+    ("kilocode", same("Kilo Code")),
+    ("opencode-zen", same("OpenCode Zen")),
+    ("opencode-go", same("OpenCode Go")),
+    ("xiaomi", same("Xiaomi MiMo")),
+    ("tencent-tokenhub", same("Tencent TokenHub")),
+    ("ollama-cloud", same("Ollama Cloud")),
+    ("novita", same("Novita AI")),
+    ("nous", text("Nous Portal (OAuth)", "Nous Portal（OAuth）")),
+    (
+        "openai-codex",
+        text("OpenAI Codex (OAuth)", "OpenAI Codex（OAuth）"),
+    ),
+    ("minimax-oauth", text("MiniMax (OAuth)", "MiniMax（OAuth）")),
+    ("xai-oauth", text("xAI Grok (OAuth)", "xAI Grok（OAuth）")),
+    ("qwen-oauth", text("Qwen (OAuth)", "Qwen（OAuth）")),
+    (
+        "google-gemini-cli",
+        text("Gemini CLI (OAuth)", "Gemini CLI（OAuth）"),
+    ),
+    (
+        "copilot-acp",
+        text("GitHub Copilot ACP (OAuth)", "GitHub Copilot ACP（OAuth）"),
+    ),
+    ("bedrock", same("AWS Bedrock")),
 ];
 pub(super) const HERMES_YAML_FIELDS: &[NativeConfigField] = &[
     authentication(select_field(
         "hermes_provider",
-        "Provider",
-        "Hermes 模型 Provider",
+        same("Provider"),
+        text("Hermes model provider", "Hermes 模型 Provider"),
         &["model", "provider"],
         HERMES_PROVIDER_OPTIONS,
     )),
     authentication(text_field(
         "hermes_model",
-        "模型",
-        "Hermes 默认模型",
+        text("Model", "模型"),
+        text("Default Hermes model", "Hermes 默认模型"),
         &["model", "default"],
     )),
     authentication(text_field(
         "hermes_base_url",
-        "API URL",
-        "Provider 自定义端点",
+        same("API URL"),
+        text("Custom provider endpoint", "Provider 自定义端点"),
         &["model", "base_url"],
     )),
     authentication(secret_field(
         "hermes_inline_key",
-        "自定义 API Key",
-        "custom Provider 的内联凭据",
+        text("Custom API key", "自定义 API Key"),
+        text(
+            "Inline credential for the custom provider",
+            "custom Provider 的内联凭据",
+        ),
         &["model", "api_key"],
     )),
 ];
 pub(super) const HERMES_ENV_FIELDS: &[NativeConfigField] = &[
     secret_field(
         "hermes_anthropic_key",
-        "Anthropic API Key",
-        "ANTHROPIC_API_KEY",
+        same("Anthropic API Key"),
+        same("ANTHROPIC_API_KEY"),
         &["ANTHROPIC_API_KEY"],
     ),
     secret_field(
         "hermes_openai_key",
-        "OpenAI API Key",
-        "OPENAI_API_KEY",
+        same("OpenAI API Key"),
+        same("OPENAI_API_KEY"),
         &["OPENAI_API_KEY"],
     ),
     text_field(
         "hermes_openai_base_url",
-        "OpenAI API URL",
-        "OPENAI_BASE_URL",
+        same("OpenAI API URL"),
+        same("OPENAI_BASE_URL"),
         &["OPENAI_BASE_URL"],
     ),
     secret_field(
         "hermes_openrouter_key",
-        "OpenRouter API Key",
-        "OPENROUTER_API_KEY",
+        same("OpenRouter API Key"),
+        same("OPENROUTER_API_KEY"),
         &["OPENROUTER_API_KEY"],
     ),
     secret_field(
         "hermes_kimi_key",
-        "Kimi API Key",
-        "KIMI_API_KEY",
+        same("Kimi API Key"),
+        same("KIMI_API_KEY"),
         &["KIMI_API_KEY"],
     ),
     secret_field(
         "hermes_gemini_key",
-        "Google AI Studio API Key",
-        "GOOGLE_API_KEY",
+        same("Google AI Studio API Key"),
+        same("GOOGLE_API_KEY"),
         &["GOOGLE_API_KEY"],
     ),
     secret_field(
         "hermes_deepseek_key",
-        "DeepSeek API Key",
-        "DEEPSEEK_API_KEY",
+        same("DeepSeek API Key"),
+        same("DEEPSEEK_API_KEY"),
         &["DEEPSEEK_API_KEY"],
     ),
     secret_field(
         "hermes_xai_key",
-        "xAI API Key",
-        "XAI_API_KEY",
+        same("xAI API Key"),
+        same("XAI_API_KEY"),
         &["XAI_API_KEY"],
     ),
     secret_field(
         "hermes_zai_key",
-        "Z.AI API Key",
-        "GLM_API_KEY",
+        same("Z.AI API Key"),
+        same("GLM_API_KEY"),
         &["GLM_API_KEY"],
     ),
     secret_field(
         "hermes_minimax_key",
-        "MiniMax API Key",
-        "MINIMAX_API_KEY",
+        same("MiniMax API Key"),
+        same("MINIMAX_API_KEY"),
         &["MINIMAX_API_KEY"],
     ),
     secret_field(
         "hermes_minimax_cn_key",
-        "MiniMax 中国 API Key",
-        "MINIMAX_CN_API_KEY",
+        text("MiniMax China API Key", "MiniMax 中国 API Key"),
+        same("MINIMAX_CN_API_KEY"),
         &["MINIMAX_CN_API_KEY"],
     ),
     secret_field(
         "hermes_kimi_cn_key",
-        "Kimi 中国 API Key",
-        "KIMI_CN_API_KEY",
+        text("Kimi China API Key", "Kimi 中国 API Key"),
+        same("KIMI_CN_API_KEY"),
         &["KIMI_CN_API_KEY"],
     ),
     secret_field(
         "hermes_nvidia_key",
-        "NVIDIA API Key",
-        "NVIDIA_API_KEY",
+        same("NVIDIA API Key"),
+        same("NVIDIA_API_KEY"),
         &["NVIDIA_API_KEY"],
     ),
     secret_field(
         "hermes_alibaba_key",
-        "DashScope API Key",
-        "DASHSCOPE_API_KEY",
+        same("DashScope API Key"),
+        same("DASHSCOPE_API_KEY"),
         &["DASHSCOPE_API_KEY"],
     ),
     secret_field(
         "hermes_alibaba_coding_plan_key",
-        "Alibaba Coding Plan API Key",
-        "ALIBABA_CODING_PLAN_API_KEY",
+        same("Alibaba Coding Plan API Key"),
+        same("ALIBABA_CODING_PLAN_API_KEY"),
         &["ALIBABA_CODING_PLAN_API_KEY"],
     ),
     secret_field(
         "hermes_copilot_key",
-        "GitHub Copilot Token",
-        "COPILOT_GITHUB_TOKEN",
+        same("GitHub Copilot Token"),
+        same("COPILOT_GITHUB_TOKEN"),
         &["COPILOT_GITHUB_TOKEN"],
     ),
     secret_field(
         "hermes_lmstudio_key",
-        "LM Studio API Key",
-        "LM_API_KEY",
+        same("LM Studio API Key"),
+        same("LM_API_KEY"),
         &["LM_API_KEY"],
     ),
     text_field(
         "hermes_lmstudio_base_url",
-        "LM Studio API URL",
-        "LM_BASE_URL",
+        same("LM Studio API URL"),
+        same("LM_BASE_URL"),
         &["LM_BASE_URL"],
     ),
     secret_field(
         "hermes_azure_foundry_key",
-        "Azure Foundry API Key",
-        "AZURE_FOUNDRY_API_KEY",
+        same("Azure Foundry API Key"),
+        same("AZURE_FOUNDRY_API_KEY"),
         &["AZURE_FOUNDRY_API_KEY"],
     ),
     text_field(
         "hermes_azure_foundry_base_url",
-        "Azure Foundry API URL",
-        "AZURE_FOUNDRY_BASE_URL",
+        same("Azure Foundry API URL"),
+        same("AZURE_FOUNDRY_BASE_URL"),
         &["AZURE_FOUNDRY_BASE_URL"],
     ),
     secret_field(
         "hermes_stepfun_key",
-        "StepFun API Key",
-        "STEPFUN_API_KEY",
+        same("StepFun API Key"),
+        same("STEPFUN_API_KEY"),
         &["STEPFUN_API_KEY"],
     ),
     secret_field(
         "hermes_arcee_key",
-        "Arcee AI API Key",
-        "ARCEEAI_API_KEY",
+        same("Arcee AI API Key"),
+        same("ARCEEAI_API_KEY"),
         &["ARCEEAI_API_KEY"],
     ),
     secret_field(
         "hermes_gmi_key",
-        "GMI API Key",
-        "GMI_API_KEY",
+        same("GMI API Key"),
+        same("GMI_API_KEY"),
         &["GMI_API_KEY"],
     ),
     secret_field(
         "hermes_huggingface_key",
-        "Hugging Face Token",
-        "HF_TOKEN",
+        same("Hugging Face Token"),
+        same("HF_TOKEN"),
         &["HF_TOKEN"],
     ),
     secret_field(
         "hermes_kilocode_key",
-        "Kilo Code API Key",
-        "KILOCODE_API_KEY",
+        same("Kilo Code API Key"),
+        same("KILOCODE_API_KEY"),
         &["KILOCODE_API_KEY"],
     ),
     secret_field(
         "hermes_opencode_zen_key",
-        "OpenCode Zen API Key",
-        "OPENCODE_ZEN_API_KEY",
+        same("OpenCode Zen API Key"),
+        same("OPENCODE_ZEN_API_KEY"),
         &["OPENCODE_ZEN_API_KEY"],
     ),
     secret_field(
         "hermes_opencode_go_key",
-        "OpenCode Go API Key",
-        "OPENCODE_GO_API_KEY",
+        same("OpenCode Go API Key"),
+        same("OPENCODE_GO_API_KEY"),
         &["OPENCODE_GO_API_KEY"],
     ),
     secret_field(
         "hermes_xiaomi_key",
-        "Xiaomi MiMo API Key",
-        "XIAOMI_API_KEY",
+        same("Xiaomi MiMo API Key"),
+        same("XIAOMI_API_KEY"),
         &["XIAOMI_API_KEY"],
     ),
     secret_field(
         "hermes_tencent_tokenhub_key",
-        "Tencent TokenHub API Key",
-        "TOKENHUB_API_KEY",
+        same("Tencent TokenHub API Key"),
+        same("TOKENHUB_API_KEY"),
         &["TOKENHUB_API_KEY"],
     ),
     secret_field(
         "hermes_ollama_cloud_key",
-        "Ollama Cloud API Key",
-        "OLLAMA_API_KEY",
+        same("Ollama Cloud API Key"),
+        same("OLLAMA_API_KEY"),
         &["OLLAMA_API_KEY"],
     ),
     secret_field(
         "hermes_novita_key",
-        "Novita API Key",
-        "NOVITA_API_KEY",
+        same("Novita API Key"),
+        same("NOVITA_API_KEY"),
         &["NOVITA_API_KEY"],
     ),
 ];
@@ -383,26 +404,35 @@ pub(super) const HERMES_CONFIG: &[NativeConfigBinding] = &[
 pub(super) const CODEBUDDY_FIELDS: &[NativeConfigField] = &[
     secret_field(
         "codebuddy_api_key",
-        "API Key",
-        "CodeBuddy API Key",
+        same("API Key"),
+        same("CodeBuddy API Key"),
         &["CODEBUDDY_API_KEY"],
     ),
     select_field(
         "codebuddy_environment",
-        "环境",
-        "公网、内网或私有部署",
+        text("Environment", "环境"),
+        text(
+            "Public network, internal network, or self-hosted",
+            "公网、内网或私有部署",
+        ),
         &["CODEBUDDY_INTERNET_ENVIRONMENT"],
         &[
-            ("overseas", "海外公网"),
-            ("internal", "中国内网"),
-            ("ioa", "iOA"),
-            ("self_hosted", "私有部署"),
+            (
+                "overseas",
+                text("Public network (outside China)", "海外公网"),
+            ),
+            ("internal", text("China internal network", "中国内网")),
+            ("ioa", same("iOA")),
+            ("self_hosted", text("Self-hosted", "私有部署")),
         ],
     ),
     text_field(
         "codebuddy_base_url",
-        "私有部署 URL",
-        "CodeBuddy 自托管服务地址",
+        text("Self-hosted URL", "私有部署 URL"),
+        text(
+            "URL of the self-hosted CodeBuddy service",
+            "CodeBuddy 自托管服务地址",
+        ),
         &["CODEBUDDY_BASE_URL"],
     ),
 ];
@@ -415,68 +445,86 @@ pub(super) const CODEBUDDY_CONFIG: &[NativeConfigBinding] = &[NativeConfigBindin
     fields: CODEBUDDY_FIELDS,
 }];
 
-pub(super) const KIMI_INTERFACE_OPTIONS: &[(&str, &str)] = &[
-    ("kimi", "Kimi"),
-    ("openai", "OpenAI Chat Completions"),
-    ("openai_responses", "OpenAI Responses"),
-    ("anthropic", "Anthropic"),
-    ("google-genai", "Google GenAI"),
+pub(super) const KIMI_INTERFACE_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("kimi", same("Kimi")),
+    ("openai", same("OpenAI Chat Completions")),
+    ("openai_responses", same("OpenAI Responses")),
+    ("anthropic", same("Anthropic")),
+    ("google-genai", same("Google GenAI")),
 ];
 pub(super) const KIMI_FIELDS: &[NativeConfigField] = &[
     authentication(select_field(
         "kimi_interface",
-        "接口类型",
-        "Provider 使用的 API 协议",
+        text("API type", "接口类型"),
+        text("API protocol the provider uses", "Provider 使用的 API 协议"),
         &["providers", "dimo", "type"],
         KIMI_INTERFACE_OPTIONS,
     )),
     authentication(text_field(
         "kimi_base_url",
-        "API URL",
-        "Provider 基础地址",
+        same("API URL"),
+        text("Provider base URL", "Provider 基础地址"),
         &["providers", "dimo", "base_url"],
     )),
     authentication(secret_field(
         "kimi_api_key",
-        "内联 API Key",
-        "直接写入 Provider 的 API Key",
+        text("Inline API key", "内联 API Key"),
+        text(
+            "API key saved directly on the provider",
+            "直接写入 Provider 的 API Key",
+        ),
         &["providers", "dimo", "api_key"],
     )),
     authentication(json_field(
         "kimi_provider_env",
-        "Provider 环境变量",
-        "Provider 需要注入的额外环境变量对象",
+        text("Provider environment variables", "Provider 环境变量"),
+        text(
+            "Object of extra environment variables to inject for the provider",
+            "Provider 需要注入的额外环境变量对象",
+        ),
         &["providers", "dimo", "env"],
     )),
     authentication(tagged_text_field(
         "kimi_model",
-        "模型 ID",
-        "Kimi Code 默认模型",
+        text("Model ID", "模型 ID"),
+        text("Default Kimi Code model", "Kimi Code 默认模型"),
         &["models", "dimo", "model"],
         ("provider", "dimo"),
     )),
     number_field(
         "kimi_context",
-        "上下文长度",
-        "模型最大上下文 Token",
+        text("Context length", "上下文长度"),
+        text(
+            "Maximum context tokens for the model",
+            "模型最大上下文 Token",
+        ),
         &["models", "dimo", "max_context_size"],
     ),
     json_field(
         "kimi_capabilities",
-        "模型能力",
-        "Kimi capabilities 数组，例如 [\"tool_use\", \"thinking\"]",
+        text("Model capabilities", "模型能力"),
+        text(
+            "Kimi capabilities array, for example [\"tool_use\", \"thinking\"]",
+            "Kimi capabilities 数组，例如 [\"tool_use\", \"thinking\"]",
+        ),
         &["models", "dimo", "capabilities"],
     ),
     json_field(
         "kimi_support_efforts",
-        "可选推理强度",
-        "Kimi ACP 暴露给会话的 support_efforts 数组",
+        text("Available reasoning efforts", "可选推理强度"),
+        text(
+            "The support_efforts array Kimi ACP exposes to sessions",
+            "Kimi ACP 暴露给会话的 support_efforts 数组",
+        ),
         &["models", "dimo", "support_efforts"],
     ),
     text_field(
         "kimi_default_effort",
-        "默认推理强度",
-        "必须是 support_efforts 中的一个值",
+        text("Default reasoning effort", "默认推理强度"),
+        text(
+            "Must be one of the support_efforts values",
+            "必须是 support_efforts 中的一个值",
+        ),
         &["models", "dimo", "default_effort"],
     ),
 ];
@@ -489,66 +537,81 @@ pub(super) const KIMI_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
     fields: KIMI_FIELDS,
 }];
 
-pub(super) const GROK_PERMISSION_OPTIONS: &[(&str, &str)] = &[
-    ("ask", "询问"),
-    ("auto", "自动执行"),
-    ("always-approve", "跳过权限确认"),
+pub(super) const GROK_PERMISSION_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("ask", text("Ask", "询问")),
+    ("auto", text("Run automatically", "自动执行")),
+    (
+        "always-approve",
+        text("Bypass permission prompts", "跳过权限确认"),
+    ),
 ];
 pub(super) const GROK_FIELDS: &[NativeConfigField] = &[
     select_field(
         "grok_permission",
-        "权限模式",
-        "Grok 工具权限策略",
+        text("Permission mode", "权限模式"),
+        text("Grok tool permission policy", "Grok 工具权限策略"),
         &["ui", "permission_mode"],
         GROK_PERMISSION_OPTIONS,
     ),
     select_field(
         "grok_effort",
-        "推理强度",
-        "默认 reasoning effort",
+        text("Reasoning effort", "推理强度"),
+        text("Default reasoning effort", "默认 reasoning effort"),
         &["models", "default_reasoning_effort"],
         EFFORT_OPTIONS,
     ),
     authentication(text_field(
         "grok_custom_model_id",
-        "自定义模型 ID",
-        "Dimo 管理的自定义模型标识",
+        text("Custom model ID", "自定义模型 ID"),
+        text(
+            "ID of the custom model managed by Dimo",
+            "Dimo 管理的自定义模型标识",
+        ),
         &["model", "dimo", "model"],
     )),
     authentication(text_field(
         "grok_base_url",
-        "API URL",
-        "自定义模型端点",
+        same("API URL"),
+        text("Custom model endpoint", "自定义模型端点"),
         &["model", "dimo", "base_url"],
     )),
     authentication(secret_field(
         "grok_api_key",
-        "xAI API Key",
-        "自定义模型凭据",
+        same("xAI API Key"),
+        text("Custom model credential", "自定义模型凭据"),
         &["model", "dimo", "api_key"],
     )),
     authentication(select_field(
         "grok_api_backend",
-        "API 协议",
-        "自定义模型使用的请求协议",
+        text("API protocol", "API 协议"),
+        text(
+            "Request protocol the custom model uses",
+            "自定义模型使用的请求协议",
+        ),
         &["model", "dimo", "api_backend"],
         &[
-            ("responses", "OpenAI Responses"),
-            ("chat_completions", "OpenAI Chat Completions"),
-            ("messages", "Anthropic Messages"),
+            ("responses", same("OpenAI Responses")),
+            ("chat_completions", same("OpenAI Chat Completions")),
+            ("messages", same("Anthropic Messages")),
         ],
     )),
     authentication(number_field(
         "grok_context_window",
-        "上下文长度",
-        "自定义模型的 context_window",
+        text("Context length", "上下文长度"),
+        text(
+            "context_window of the custom model",
+            "自定义模型的 context_window",
+        ),
         &["model", "dimo", "context_window"],
     )),
     with_default(
         number_field(
             "grok_auto_compact_threshold",
-            "自动压缩阈值（%）",
-            "session.auto_compact_threshold_percent（0–100）",
+            text("Automatic compaction threshold (%)", "自动压缩阈值（%）"),
+            text(
+                "session.auto_compact_threshold_percent (0–100)",
+                "session.auto_compact_threshold_percent（0–100）",
+            ),
             &["session", "auto_compact_threshold_percent"],
         ),
         "85",
@@ -563,38 +626,52 @@ pub(super) const GROK_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
     fields: GROK_FIELDS,
 }];
 
-pub(super) const CURSOR_SANDBOX_OPTIONS: &[(&str, &str)] =
-    &[("enabled", "启用"), ("disabled", "关闭")];
+pub(super) const CURSOR_SANDBOX_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("enabled", text("On", "启用")),
+    ("disabled", text("Off", "关闭")),
+];
 pub(super) const CURSOR_FIELDS: &[NativeConfigField] = &[
     text_field(
         "cursor_model",
-        "默认模型",
-        "作为 Cursor 根级 --model 启动参数传入",
+        text("Default model", "默认模型"),
+        text(
+            "Passed to Cursor as the top-level --model launch argument",
+            "作为 Cursor 根级 --model 启动参数传入",
+        ),
         &["dimo", "model"],
     ),
     boolean_field(
         "cursor_force",
-        "Run Everything",
-        "作为 Cursor 根级 --force 启动参数传入",
+        same("Run Everything"),
+        text(
+            "Passed to Cursor as the top-level --force launch argument",
+            "作为 Cursor 根级 --force 启动参数传入",
+        ),
         &["dimo", "force"],
     ),
     select_field(
         "cursor_sandbox_mode",
-        "沙箱",
-        "Cursor CLI sandbox.mode",
+        text("Sandbox", "沙箱"),
+        same("Cursor CLI sandbox.mode"),
         &["sandbox", "mode"],
         CURSOR_SANDBOX_OPTIONS,
     ),
     json_field(
         "cursor_allow_rules",
-        "允许规则",
-        "命令与工具 allow 规则（JSON）",
+        text("Allow rules", "允许规则"),
+        text(
+            "Allow rules for commands and tools (JSON)",
+            "命令与工具 allow 规则（JSON）",
+        ),
         &["permissions", "allow"],
     ),
     json_field(
         "cursor_deny_rules",
-        "拒绝规则",
-        "命令与工具 deny 规则（JSON）",
+        text("Deny rules", "拒绝规则"),
+        text(
+            "Deny rules for commands and tools (JSON)",
+            "命令与工具 deny 规则（JSON）",
+        ),
         &["permissions", "deny"],
     ),
 ];
@@ -608,8 +685,8 @@ pub(super) const CURSOR_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
 }];
 pub(super) const DEEPSEEK_HARNESS_FIELDS: &[NativeConfigField] = &[authentication(secret_field(
     "deepseek_harness_api_key",
-    "API Key",
-    "DeepSeek API Key",
+    same("API Key"),
+    same("DeepSeek API Key"),
     &["refs", "DEEPSEEK_API_KEY"],
 ))];
 pub(super) const DEEPSEEK_HARNESS_CONFIG: &[NativeConfigBinding] = &[
@@ -642,8 +719,8 @@ pub(super) const QODER_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
 
 pub(super) const fn text_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
 ) -> NativeConfigField {
     NativeConfigField {
@@ -661,8 +738,8 @@ pub(super) const fn text_field(
 
 pub(super) const fn tagged_text_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
     object_discriminator: (&'static str, &'static str),
 ) -> NativeConfigField {
@@ -681,8 +758,8 @@ pub(super) const fn tagged_text_field(
 
 pub(super) const fn secret_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
 ) -> NativeConfigField {
     NativeConfigField {
@@ -700,8 +777,8 @@ pub(super) const fn secret_field(
 
 pub(super) const fn tagged_secret_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
     object_discriminator: (&'static str, &'static str),
 ) -> NativeConfigField {
@@ -720,10 +797,10 @@ pub(super) const fn tagged_secret_field(
 
 pub(super) const fn select_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
-    options: &'static [(&'static str, &'static str)],
+    options: &'static [(&'static str, LocalizedText)],
 ) -> NativeConfigField {
     NativeConfigField {
         field_id,
@@ -740,8 +817,8 @@ pub(super) const fn select_field(
 
 pub(super) const fn boolean_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
 ) -> NativeConfigField {
     NativeConfigField {
@@ -759,8 +836,8 @@ pub(super) const fn boolean_field(
 
 pub(super) const fn boolean_field_default(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
     default_value: &'static str,
 ) -> NativeConfigField {
@@ -771,8 +848,8 @@ pub(super) const fn boolean_field_default(
 
 pub(super) const fn number_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
 ) -> NativeConfigField {
     NativeConfigField {
@@ -790,8 +867,8 @@ pub(super) const fn number_field(
 
 pub(super) const fn json_field(
     field_id: &'static str,
-    label: &'static str,
-    description: &'static str,
+    label: LocalizedText,
+    description: LocalizedText,
     path: &'static [&'static str],
 ) -> NativeConfigField {
     NativeConfigField {
@@ -940,8 +1017,11 @@ pub(super) const ZCODE_SETTINGS: &[AgentSettingsFeature] = &[
 ];
 pub(super) const ZCODE_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
     "login",
-    "登录 ZCode",
-    "打开浏览器完成 ZCode 官方账号登录",
+    text("Sign in to ZCode", "登录 ZCode"),
+    text(
+        "Complete the official ZCode account sign-in in your browser",
+        "打开浏览器完成 ZCode 官方账号登录",
+    ),
     ProfileManagementActionKind::Login,
     &[
         program("zcode", &["login"]),

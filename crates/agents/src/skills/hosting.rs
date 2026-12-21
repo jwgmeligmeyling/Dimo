@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::AgentKind;
+use workspace_utils::ui_locale::UiLocale;
 
 use super::{
     crud::{
@@ -19,6 +19,7 @@ use super::{
         PluginSkillProjectionStatus, SkillError,
     },
 };
+use crate::{AgentKind, LocalizedText};
 
 pub const HOST_MULTI_AGENT_PLUGIN_ID: &str = "host.multi-agent";
 pub const HOST_MULTI_AGENT_SKILL_ID: &str = "dimo-bot";
@@ -26,32 +27,56 @@ pub const BOT_SKILL_PROJECTION_MARKER: &str = ".dimo-bot-skill-projection";
 pub const BOT_SKILL_MANAGED_MARKER: &str = ".dimo-bot-skill-managed";
 pub(super) const LEGACY_MULTI_AGENT_SKILL_ID: &str = "dimo-multi-agent";
 
-const HOST_BOT_SKILL_FILES: &[(&str, &str)] = &[
-    ("SKILL.md", include_str!("dimo-bot/SKILL.md")),
-    ("SPACE-RULES.md", include_str!("dimo-bot/SPACE-RULES.md")),
-    ("MEMORY.md", include_str!("dimo-bot/MEMORY.md")),
+const HOST_BOT_SKILL_FILES: &[(&str, LocalizedText)] = &[
+    (
+        "SKILL.md",
+        LocalizedText::same(include_str!("dimo-bot/SKILL.md")),
+    ),
+    (
+        "SPACE-RULES.md",
+        LocalizedText::new(
+            include_str!("dimo-bot/SPACE-RULES.md"),
+            include_str!("dimo-bot/SPACE-RULES.zh-CN.md"),
+        ),
+    ),
+    (
+        "MEMORY.md",
+        LocalizedText::new(
+            include_str!("dimo-bot/MEMORY.md"),
+            include_str!("dimo-bot/MEMORY.zh-CN.md"),
+        ),
+    ),
 ];
 
 const BUILTIN_WORKFLOW_PULSE_OWNER: &str = "host.workflow-pulse";
 const BUILTIN_WORKFLOW_PULSE_OWNER_FILE: &str = ".dimo-builtin-owner";
-const BUILTIN_WORKFLOW_PULSE_SKILLS: &[(&str, &str)] = &[
-    ("dimo-cli", include_str!("dimo-cli/SKILL.md")),
+const BUILTIN_WORKFLOW_PULSE_SKILLS: &[(&str, LocalizedText)] = &[
+    (
+        "dimo-cli",
+        LocalizedText::same(include_str!("dimo-cli/SKILL.md")),
+    ),
     (
         "dimo-workflow-creator",
-        include_str!("dimo-workflow-creator/SKILL.md"),
+        LocalizedText::same(include_str!("dimo-workflow-creator/SKILL.md")),
     ),
     (
         "pulse-workflow-author",
-        include_str!("pulse-workflow-author/SKILL.md"),
+        LocalizedText::same(include_str!("pulse-workflow-author/SKILL.md")),
     ),
     (
         "pulse-automation-architect",
-        include_str!("pulse-automation-architect/SKILL.md"),
+        LocalizedText::same(include_str!("pulse-automation-architect/SKILL.md")),
     ),
-    ("dimo-browser", include_str!("dimo-browser/SKILL.md")),
+    (
+        "dimo-browser",
+        LocalizedText::new(
+            include_str!("dimo-browser/SKILL.md"),
+            include_str!("dimo-browser/SKILL.zh-CN.md"),
+        ),
+    ),
     (
         "dimo-chat-visuals",
-        include_str!("dimo-chat-visuals/SKILL.md"),
+        LocalizedText::same(include_str!("dimo-chat-visuals/SKILL.md")),
     ),
 ];
 const BOT_HOME_SHARED_BUILTIN_SKILLS: &[&str] = &["dimo-cli", "dimo-browser", "dimo-chat-visuals"];
@@ -245,6 +270,7 @@ pub fn sync_host_multi_agent_skill(enabled: bool) -> Result<(), SkillError> {
         enabled,
         &system_skill_hosting_layout(),
         &dimo_bot_skill_dir(),
+        UiLocale::current(),
     )
 }
 
@@ -252,6 +278,7 @@ pub(super) fn sync_host_multi_agent_skill_with_layout(
     enabled: bool,
     layout: &SkillHostingLayout,
     dest: &Path,
+    locale: UiLocale,
 ) -> Result<(), SkillError> {
     static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = SYNC_LOCK
@@ -271,8 +298,13 @@ pub(super) fn sync_host_multi_agent_skill_with_layout(
     {
         remove_if_exists(dest)?;
     }
-    std::fs::create_dir_all(dest)
-        .map_err(|error| SkillError::Other(format!("创建 {} 失败: {error}", display_path(dest))))?;
+    std::fs::create_dir_all(dest).map_err(|error| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to create {}: {error}",
+            "创建 {} 失败: {error}",
+            display_path(dest)
+        ))
+    })?;
 
     if let Ok(entries) = std::fs::read_dir(dest) {
         for entry in entries.flatten() {
@@ -289,18 +321,30 @@ pub(super) fn sync_host_multi_agent_skill_with_layout(
     }
 
     for (relative_path, contents) in HOST_BOT_SKILL_FILES {
+        let contents = contents.pick(locale);
         let file_path = dest.join(relative_path);
         if let Some(parent) = file_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        if std::fs::read_to_string(&file_path).ok().as_deref() == Some(*contents) {
+        if std::fs::read_to_string(&file_path).ok().as_deref() == Some(contents) {
             continue;
         }
         std::fs::write(&file_path, contents).map_err(|error| {
-            SkillError::Other(format!("写入 {} 失败: {error}", display_path(&file_path)))
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to write {}: {error}",
+                "写入 {} 失败: {error}",
+                display_path(&file_path)
+            ))
         })?;
     }
     Ok(())
+}
+
+/// Whether every host Bot skill file under `dir` holds the `locale` text.
+pub(super) fn host_bot_skill_is_current(dir: &Path, locale: UiLocale) -> bool {
+    HOST_BOT_SKILL_FILES.iter().all(|(name, contents)| {
+        std::fs::read_to_string(dir.join(name)).ok().as_deref() == Some(contents.pick(locale))
+    })
 }
 
 /// Projects the host `dimo-bot`, `dimo-cli`, `dimo-browser`, and `dimo-chat-visuals`
@@ -308,18 +352,25 @@ pub(super) fn sync_host_multi_agent_skill_with_layout(
 /// workspace skill directories (`.agents/skills`, `.claude/skills`, plus any
 /// dot-prefixed workspace skill directory required by `agent_id`).
 ///
+/// Host Skills are rewritten first when they do not match the current UI
+/// language, so a language switch reaches Bots on their next turn.
+///
 /// Ordinary non-Bot workspaces are never touched; `dimo-bot` stays isolated to Bot Homes.
 pub fn sync_bot_home_skills(bot_home: &Path, agent_id: Option<&str>) -> Result<(), SkillError> {
     let host_skill_dir = dimo_bot_skill_dir();
-    if !host_skill_dir.join("SKILL.md").is_file() {
-        sync_host_multi_agent_skill(true)?;
+    let locale = UiLocale::current();
+    if !host_bot_skill_is_current(&host_skill_dir, locale) {
+        let synced = sync_host_multi_agent_skill(true);
+        if !host_skill_dir.join("SKILL.md").is_file() {
+            synced?;
+        }
     }
     if let Some(skills_parent) = host_skill_dir.parent() {
         let needs_builtin_sync = BOT_HOME_SHARED_BUILTIN_SKILLS.iter().any(|skill_id| {
             let expected = BUILTIN_WORKFLOW_PULSE_SKILLS
                 .iter()
                 .find(|(id, _)| id == skill_id)
-                .map(|(_, content)| *content);
+                .map(|(_, content)| content.pick(locale));
             let current =
                 std::fs::read_to_string(skills_parent.join(skill_id).join("SKILL.md")).ok();
             current.as_deref() != expected
@@ -380,7 +431,8 @@ pub(super) fn sync_bot_home_skills_with_host_dir(
     let target_roots = bot_home_skill_projection_roots(bot_home, agent_id);
     for (top_dot_dir, skills_root) in target_roots {
         std::fs::create_dir_all(&skills_root).map_err(|error| {
-            SkillError::Other(format!(
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to create {}: {error}",
                 "创建 {} 失败: {error}",
                 display_path(&skills_root)
             ))
@@ -484,7 +536,11 @@ fn sync_single_bot_skill_entry(src: &Path, dest: &Path) -> Result<(), SkillError
         return Ok(());
     }
     copy_dir_all(src, dest).map_err(|error| {
-        SkillError::Other(format!("复制技能到 {} 失败: {error}", display_path(dest)))
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to copy skill to {}: {error}",
+            "复制技能到 {} 失败: {error}",
+            display_path(dest)
+        ))
     })?;
     let _ = std::fs::write(dest.join(BOT_SKILL_MANAGED_MARKER), "managed\n");
     Ok(())
@@ -551,11 +607,15 @@ pub fn sync_builtin_host_skills() -> Result<(), SkillError> {
 /// Project built-in CLI, Browser, Workflow & Pulse authoring skills into
 /// `~/.dimo/skills` and every supported Agent CLI global skill directory.
 pub fn sync_builtin_workflow_pulse_skills() -> Result<(), SkillError> {
-    sync_builtin_workflow_pulse_skills_with_layout(&system_skill_hosting_layout())
+    sync_builtin_workflow_pulse_skills_with_layout(
+        &system_skill_hosting_layout(),
+        UiLocale::current(),
+    )
 }
 
 pub(super) fn sync_builtin_workflow_pulse_skills_with_layout(
     layout: &SkillHostingLayout,
+    locale: UiLocale,
 ) -> Result<(), SkillError> {
     static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = SYNC_LOCK
@@ -563,6 +623,7 @@ pub(super) fn sync_builtin_workflow_pulse_skills_with_layout(
         .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     for (skill_id, contents) in BUILTIN_WORKFLOW_PULSE_SKILLS {
+        let contents = contents.pick(locale);
         let store_dir = layout.store.join(skill_id);
         if let Ok(meta) = std::fs::symlink_metadata(&store_dir)
             && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
@@ -570,13 +631,21 @@ pub(super) fn sync_builtin_workflow_pulse_skills_with_layout(
             remove_if_exists(&store_dir)?;
         }
         std::fs::create_dir_all(&store_dir).map_err(|error| {
-            SkillError::Other(format!("创建 {} 失败: {error}", display_path(&store_dir)))
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to create {}: {error}",
+                "创建 {} 失败: {error}",
+                display_path(&store_dir)
+            ))
         })?;
 
         let skill_md = store_dir.join("SKILL.md");
-        if std::fs::read_to_string(&skill_md).ok().as_deref() != Some(*contents) {
+        if std::fs::read_to_string(&skill_md).ok().as_deref() != Some(contents) {
             std::fs::write(&skill_md, contents).map_err(|error| {
-                SkillError::Other(format!("写入 {} 失败: {error}", display_path(&skill_md)))
+                SkillError::Other(workspace_utils::ui_text!(
+                    "Failed to write {}: {error}",
+                    "写入 {} 失败: {error}",
+                    display_path(&skill_md)
+                ))
             })?;
         }
         let owner_file = store_dir.join(BUILTIN_WORKFLOW_PULSE_OWNER_FILE);
@@ -584,7 +653,11 @@ pub(super) fn sync_builtin_workflow_pulse_skills_with_layout(
             != Some(BUILTIN_WORKFLOW_PULSE_OWNER)
         {
             std::fs::write(&owner_file, BUILTIN_WORKFLOW_PULSE_OWNER).map_err(|error| {
-                SkillError::Other(format!("写入 {} 失败: {error}", display_path(&owner_file)))
+                SkillError::Other(workspace_utils::ui_text!(
+                    "Failed to write {}: {error}",
+                    "写入 {} 失败: {error}",
+                    display_path(&owner_file)
+                ))
             })?;
         }
 
@@ -608,7 +681,7 @@ pub(super) fn sync_builtin_workflow_pulse_skills_with_layout(
                 || std::fs::read_to_string(dest.join("SKILL.md"))
                     .ok()
                     .as_deref()
-                    != Some(*contents);
+                    != Some(contents);
             if needs_update {
                 place_skill(&store_dir, &dest, true)?;
             }
@@ -729,8 +802,12 @@ pub(super) fn project_plugin_skills_with_layout(
             .join(plugin_id)
             .join(&skill_id);
         place_skill(source, &stable, false)?;
-        std::fs::write(stable.join(".dimo-plugin-owner"), plugin_id)
-            .map_err(|error| SkillError::Other(format!("记录插件 Skill 来源失败: {error}")))?;
+        std::fs::write(stable.join(".dimo-plugin-owner"), plugin_id).map_err(|error| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to record the plugin skill source: {error}",
+                "记录插件 Skill 来源失败: {error}"
+            ))
+        })?;
 
         for (agent_id, directory) in &layout.agent_dirs {
             let destination = physical_path_key(&directory.join(&skill_id));
@@ -813,8 +890,12 @@ pub async fn set_skill_hosting_with_custom_targets(
     // target it is about to overwrite or remove.
     let staging = staging_dir();
     let src = staging.join(&id);
-    std::fs::create_dir_all(&src)
-        .map_err(|e| SkillError::Other(format!("创建暂存目录失败: {e}")))?;
+    std::fs::create_dir_all(&src).map_err(|e| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to create staging folder: {e}",
+            "创建暂存目录失败: {e}"
+        ))
+    })?;
     let snapshot = if located.is_dir() {
         copy_dir_all(&located, &src)
     } else {
@@ -822,7 +903,12 @@ pub async fn set_skill_hosting_with_custom_targets(
     };
 
     let result = snapshot
-        .map_err(|e| SkillError::Other(format!("快照技能失败: {e}")))
+        .map_err(|e| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to snapshot skill: {e}",
+                "快照技能失败: {e}"
+            ))
+        })
         .and_then(|_| apply_hosting(&src, &id, global, &agents, link, &custom_targets));
 
     let _ = std::fs::remove_dir_all(&staging);

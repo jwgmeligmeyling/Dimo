@@ -111,8 +111,8 @@ async fn lock_pool(agent_id: &str, components: &[(&str, &Path)]) -> db::DbPool {
 fn two_entry_action() -> agents::ProfileManagementAction {
     agents::ProfileManagementAction {
         id: "login",
-        label: "登录",
-        description: "登录",
+        label: agents::LocalizedText::new("Sign in", "登录"),
+        description: agents::LocalizedText::new("Sign in", "登录"),
         kind: ProfileManagementActionKind::Login,
         programs: &[
             agents::ProfileManagementProgram {

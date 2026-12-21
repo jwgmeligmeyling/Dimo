@@ -667,9 +667,12 @@ pub(in crate::manager) fn interaction_question_from_permission(
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .unwrap_or("请选择一个选项")
+                .map_or_else(
+                    || workspace_utils::ui_text!("Choose an option", "请选择一个选项"),
+                    str::to_string,
+                )
         } else {
-            trimmed
+            trimmed.to_string()
         }
     };
     let options = args
@@ -685,7 +688,7 @@ pub(in crate::manager) fn interaction_question_from_permission(
         .collect::<Vec<_>>();
     Some(crate::ext_question::question_schema([serde_json::json!({
         "id": call_id,
-        "header": crate::ext_question::question_header(prompt, 0),
+        "header": crate::ext_question::question_header(&prompt, 0),
         "question": prompt,
         "multiSelect": false,
         "allowCustom": false,

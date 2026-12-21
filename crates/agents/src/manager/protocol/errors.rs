@@ -230,8 +230,11 @@ impl AirSessionFailure {
             (Some(t), None) => t.to_string(),
             (None, Some(m)) => m.to_string(),
             (None, None) => match kind {
-                Some(kind) => format!("Agent 会话失败 [{kind}]"),
-                _ => "Agent 会话执行失败".to_string(),
+                Some(kind) => workspace_utils::ui_text!(
+                    "Agent session failed [{kind}]",
+                    "Agent 会话失败 [{kind}]"
+                ),
+                _ => workspace_utils::ui_text!("Agent session failed", "Agent 会话执行失败"),
             },
         };
         if let Some(kind) = kind
@@ -241,7 +244,10 @@ impl AirSessionFailure {
         }
         if let Some(ms) = self.retry_after_ms.filter(|ms| *ms > 0) {
             let secs = ms.div_ceil(1000);
-            base.push_str(&format!("（建议等待 {secs}s 后重试）"));
+            base.push_str(&workspace_utils::ui_text!(
+                " (wait {secs}s before retrying)",
+                "（建议等待 {secs}s 后重试）"
+            ));
         }
         sanitize_diagnostic(&base)
     }
@@ -344,7 +350,8 @@ pub(in crate::manager) fn format_adapter_turn_error(message: &str) -> String {
     if lower.contains("model unreachable")
         && (lower.contains("502") || lower.contains("failed to connect to backend api"))
     {
-        format!(
+        workspace_utils::ui_text!(
+            "{sanitized} (Antigravity's local OAuth proxy failed to connect to the Google Cloud Code backend cloudcode-pa.googleapis.com, or the connection timed out. Check your system proxy/TUN routing rules and network connectivity for googleapis.com, then try again)",
             "{sanitized}（Antigravity 本地 OAuth 代理连接 Google Cloud Code 后端 cloudcode-pa.googleapis.com 失败或超时，请检查针对 googleapis.com 的系统代理/TUN 分流规则与网络连通性后重试）"
         )
     } else {
@@ -393,19 +400,28 @@ pub(in crate::manager) fn turn_failure_error_event(
             let message = match cause {
                 EmptyTurnCause::UnreadableUpdates => {
                     if stderr_text.is_empty() {
-                        "Agent 发送了无法识别的流式更新，导致本回合未显示任何有效输出。".to_string()
+                        workspace_utils::ui_text!(
+                            "The agent sent streaming updates that Dimo could not recognize, so this turn shows no usable output.",
+                            "Agent 发送了无法识别的流式更新，导致本回合未显示任何有效输出。"
+                        )
                     } else {
-                        format!(
+                        workspace_utils::ui_text!(
+                            "The agent sent streaming updates that Dimo could not recognize, so this turn shows no usable output. Recent stderr: {stderr_text}",
                             "Agent 发送了无法识别的流式更新，导致本回合未显示任何有效输出。最近 stderr: {stderr_text}"
                         )
                     }
                 }
                 EmptyTurnCause::AgentStderr => {
-                    format!("Agent 未产生任何输出即结束了回合。最近 stderr: {stderr_text}")
+                    workspace_utils::ui_text!(
+                        "The agent ended the turn without producing any output. Recent stderr: {stderr_text}",
+                        "Agent 未产生任何输出即结束了回合。最近 stderr: {stderr_text}"
+                    )
                 }
                 EmptyTurnCause::SilentEndTurn => {
-                    "Agent 未产生任何输出即结束了回合。可能是认证失效、网络中断或上游服务异常。"
-                        .to_string()
+                    workspace_utils::ui_text!(
+                        "The agent ended the turn without producing any output. Its sign-in may have expired, the network may have dropped, or the upstream service may be failing.",
+                        "Agent 未产生任何输出即结束了回合。可能是认证失效、网络中断或上游服务异常。"
+                    )
                 }
             };
             Some(AgentErrorEvent {
@@ -418,7 +434,12 @@ pub(in crate::manager) fn turn_failure_error_event(
             let message = air_failure
                 .as_ref()
                 .map(AirSessionFailure::format_message)
-                .unwrap_or_else(|| "模型拒绝了本次请求，Agent 未生成回复。".to_string());
+                .unwrap_or_else(|| {
+                    workspace_utils::ui_text!(
+                        "The model refused this request, so the agent did not produce a reply.",
+                        "模型拒绝了本次请求，Agent 未生成回复。"
+                    )
+                });
             Some(AgentErrorEvent {
                 message,
                 code: Some("turn_failed_refusal".to_string()),
@@ -429,7 +450,7 @@ pub(in crate::manager) fn turn_failure_error_event(
             let message = air_failure
                 .as_ref()
                 .map(AirSessionFailure::format_message)
-                .unwrap_or_else(|| "已达到单轮最大输出长度限制，回复在完成前被截断。".to_string());
+                .unwrap_or_else(|| workspace_utils::ui_text!("The reply hit the maximum output length for a single turn and was cut off before it finished.", "已达到单轮最大输出长度限制，回复在完成前被截断。"));
             Some(AgentErrorEvent {
                 message,
                 code: Some("turn_failed_max_tokens".to_string()),
@@ -441,7 +462,7 @@ pub(in crate::manager) fn turn_failure_error_event(
                 .as_ref()
                 .map(AirSessionFailure::format_message)
                 .unwrap_or_else(|| {
-                    "已达到单轮最大调用次数限制，Agent 已停止继续执行。".to_string()
+                    workspace_utils::ui_text!("The agent hit the maximum number of requests for a single turn and stopped.", "已达到单轮最大调用次数限制，Agent 已停止继续执行。")
                 });
             Some(AgentErrorEvent {
                 message,
@@ -741,6 +762,23 @@ pub(in crate::manager) fn is_session_contention_error(message: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_failure_messages_are_english_by_default() {
+        let failure = AirSessionFailure {
+            kind: None,
+            title: None,
+            message: None,
+            retry_after_ms: Some(1500),
+        };
+        assert_eq!(
+            failure.format_message(),
+            "Agent session failed (wait 2s before retrying)"
+        );
+        let proxy = format_adapter_turn_error("Model unreachable: 502 Bad Gateway");
+        assert!(proxy.contains("cloudcode-pa.googleapis.com"));
+        assert!(proxy.is_ascii(), "{proxy}");
+    }
 
     #[test]
     fn prompt_session_lost_error_matches_acp_and_native_agent_variants() {

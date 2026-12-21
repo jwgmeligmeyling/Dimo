@@ -1,5 +1,13 @@
 use super::*;
 
+pub(super) const fn text(en: &'static str, zh: &'static str) -> LocalizedText {
+    LocalizedText::new(en, zh)
+}
+
+pub(super) const fn same(text: &'static str) -> LocalizedText {
+    LocalizedText::same(text)
+}
+
 pub(super) const DESKTOP_PLATFORMS: &[&str] = &[
     "darwin-aarch64",
     "darwin-x86_64",
@@ -156,49 +164,122 @@ pub(super) const fn external_acp(
 }
 
 pub(super) const NODE_20_DEPENDENCIES: &[ProfileDependency] = &[
-    dependency("node", "Node.js", "node", &["--version"], ">=20", true),
-    dependency("npm", "npm", "npm", &["--version"], "随 Node.js 安装", true),
+    dependency(
+        "node",
+        same("Node.js"),
+        "node",
+        &["--version"],
+        same(">=20"),
+        true,
+    ),
+    dependency(
+        "npm",
+        same("npm"),
+        "npm",
+        &["--version"],
+        text("Bundled with Node.js", "随 Node.js 安装"),
+        true,
+    ),
 ];
 pub(super) const NODE_22_DEPENDENCIES: &[ProfileDependency] = &[
-    dependency("node", "Node.js", "node", &["--version"], ">=22", true),
-    dependency("npm", "npm", "npm", &["--version"], "随 Node.js 安装", true),
+    dependency(
+        "node",
+        same("Node.js"),
+        "node",
+        &["--version"],
+        same(">=22"),
+        true,
+    ),
+    dependency(
+        "npm",
+        same("npm"),
+        "npm",
+        &["--version"],
+        text("Bundled with Node.js", "随 Node.js 安装"),
+        true,
+    ),
 ];
 pub(super) const NODE_22_19_DEPENDENCIES: &[ProfileDependency] = &[
-    dependency("node", "Node.js", "node", &["--version"], ">=22.19", true),
-    dependency("npm", "npm", "npm", &["--version"], "随 Node.js 安装", true),
+    dependency(
+        "node",
+        same("Node.js"),
+        "node",
+        &["--version"],
+        same(">=22.19"),
+        true,
+    ),
+    dependency(
+        "npm",
+        same("npm"),
+        "npm",
+        &["--version"],
+        text("Bundled with Node.js", "随 Node.js 安装"),
+        true,
+    ),
 ];
 pub(super) const NODE_24_16_DEPENDENCIES: &[ProfileDependency] = &[
-    dependency("node", "Node.js", "node", &["--version"], ">=24.16.0", true),
-    dependency("npm", "npm", "npm", &["--version"], "随 Node.js 安装", true),
+    dependency(
+        "node",
+        same("Node.js"),
+        "node",
+        &["--version"],
+        same(">=24.16.0"),
+        true,
+    ),
+    dependency(
+        "npm",
+        same("npm"),
+        "npm",
+        &["--version"],
+        text("Bundled with Node.js", "随 Node.js 安装"),
+        true,
+    ),
 ];
 pub(super) const OMP_DEPENDENCIES: &[ProfileDependency] = &[
-    dependency("node", "Node.js", "node", &["--version"], ">=20", true),
-    dependency("npm", "npm", "npm", &["--version"], "随 Node.js 安装", true),
+    dependency(
+        "node",
+        same("Node.js"),
+        "node",
+        &["--version"],
+        same(">=20"),
+        true,
+    ),
+    dependency(
+        "npm",
+        same("npm"),
+        "npm",
+        &["--version"],
+        text("Bundled with Node.js", "随 Node.js 安装"),
+        true,
+    ),
     ProfileDependency {
         id: "bun",
-        label: "Bun",
+        label: same("Bun"),
         executable: "bun",
         version_args: &["--version"],
-        requirement: ">=1.3.14",
+        requirement: same(">=1.3.14"),
         required: true,
         repairable: true,
     },
 ];
 pub(super) const ARCHIVE_DEPENDENCIES: &[ProfileDependency] = &[dependency(
     "archive",
-    "归档解压工具",
+    text("Archive extractor", "归档解压工具"),
     "tar",
     &["--version"],
-    "系统自带（Windows ZIP 无需）",
+    text(
+        "Bundled with the OS (not needed for ZIP on Windows)",
+        "系统自带（Windows ZIP 无需）",
+    ),
     false,
 )];
 
 pub(super) const fn dependency(
     id: &'static str,
-    label: &'static str,
+    label: LocalizedText,
     executable: &'static str,
     version_args: &'static [&'static str],
-    requirement: &'static str,
+    requirement: LocalizedText,
     required: bool,
 ) -> ProfileDependency {
     ProfileDependency {
@@ -212,420 +293,129 @@ pub(super) const fn dependency(
     }
 }
 
-// Claude Code and Codex run their official vendor CLIs directly as native engines.
-pub(super) const CLAUDE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Claude",
-        "启动 Claude Code 官方账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("claude", &["auth", "login", "--claudeai"])],
+pub(super) const EMPTY_OPTIONS: &[(&str, LocalizedText)] = &[];
+pub(super) const EFFORT_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("low", text("Low", "低")),
+    ("medium", text("Medium", "中")),
+    ("high", text("High", "高")),
+    ("xhigh", text("Extra high", "极高")),
+];
+pub(super) const CLAUDE_PERMISSION_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("default", text("Ask by default", "默认询问")),
+    (
+        "acceptEdits",
+        text("Accept edits automatically", "自动接受编辑"),
     ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Claude Code 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("claude", &["auth", "logout"])],
-    ),
-    url_action(
-        "subscription",
-        "管理订阅",
-        "打开 Claude 套餐与账单页面",
-        "https://claude.ai/settings/billing",
+    ("plan", text("Plan mode", "计划模式")),
+    (
+        "bypassPermissions",
+        text("Bypass permission prompts", "跳过权限确认"),
     ),
 ];
-pub(super) const CODEX_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 ChatGPT",
-        "启动 Codex 官方设备码登录",
-        ProfileManagementActionKind::Login,
-        &[program("codex", &["login", "--device-auth"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Codex 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("codex", &["logout"])],
-    ),
-    url_action(
-        "subscription",
-        "管理订阅",
-        "打开 ChatGPT 套餐管理页面",
-        "https://chatgpt.com/#pricing",
-    ),
+pub(super) const CLAUDE_UPDATE_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("stable", text("Stable", "稳定版")),
+    ("latest", text("Latest", "最新版")),
 ];
-pub(super) const MUSE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Meta Muse",
-        "启动 Muse Code 官方账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("muse", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Muse Code 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("muse", &["logout"])],
-    ),
-    url_action(
-        "subscription",
-        "管理订阅",
-        "打开 Meta Muse Code 账号与文档页面",
-        "https://dev.meta.ai/docs/muse-code",
-    ),
-];
-// Login negotiates the advertised OAuth method over the CLI’s ACP transport.
-pub(super) const ANTIGRAVITY_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录",
-        "在浏览器中完成 Antigravity 账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("agy", ANTIGRAVITY_LAUNCH_ARGS)],
-    ),
-    terminal_action(
-        "logout",
-        "退出 Antigravity",
-        "移除 Antigravity 本地账号会话",
-        ProfileManagementActionKind::Logout,
-        &[program("agy", &["logout"])],
-    ),
-];
-pub(super) const OPENCLAW_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "onboard",
-    "初始化 OpenClaw",
-    "运行官方引导并配置 Gateway",
-    ProfileManagementActionKind::Setup,
-    &[program("openclaw", &["onboard"])],
-)];
-pub(super) const OPENCODE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "连接 Provider",
-        "启动 OpenCode 官方认证流程",
-        ProfileManagementActionKind::Login,
-        &[program("opencode", &["auth", "login"])],
-    ),
-    terminal_action(
-        "logout",
-        "断开 Provider",
-        "启动 OpenCode 官方注销流程",
-        ProfileManagementActionKind::Logout,
-        &[program("opencode", &["auth", "logout"])],
-    ),
-];
-pub(super) const CLINE_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "login",
-    "登录 Cline",
-    "启动 Cline 官方认证流程",
-    ProfileManagementActionKind::Login,
-    &[program("cline", &["auth"])],
-)];
-pub(super) const HERMES_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "setup",
-        "运行 Hermes Setup",
-        "配置 Provider 与凭据",
-        ProfileManagementActionKind::Setup,
-        &[
-            program("hermes", &["acp", "--setup"]),
-            program("hermes-acp", &["--setup"]),
-        ],
-    ),
-    terminal_action(
-        "model",
-        "配置模型",
-        "打开 Hermes 模型配置流程",
-        ProfileManagementActionKind::Setup,
-        &[program("hermes", &["model"])],
-    ),
-];
-pub(super) const CODEBUDDY_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "login",
-    "登录 CodeBuddy",
-    "启动 CodeBuddy 官方登录",
-    ProfileManagementActionKind::Login,
-    &[program("codebuddy", &["login"])],
-)];
-pub(super) const QODER_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "login",
-    "登录 Qoder",
-    "打开浏览器完成 Qoder 官方账号登录",
-    ProfileManagementActionKind::Login,
-    &[program("qodercli", &["login"])],
-)];
-pub(super) const KIRO_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Kiro",
-        "打开浏览器完成 Kiro 官方账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("kiro-cli", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Kiro 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("kiro-cli", &["logout"])],
-    ),
-];
-pub(super) const AUGGIE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Auggie",
-        "打开浏览器完成 Augment 账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("auggie", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Auggie 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("auggie", &["logout"])],
-    ),
-];
-pub(super) const TRAE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 TRAE",
-        "打开浏览器完成 TRAE 账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("traex", &["login"]), program("traecli", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 TRAE 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[
-            program("traex", &["logout"]),
-            program("traecli", &["logout"]),
-        ],
-    ),
-];
-pub(super) const COMMAND_CODE_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Command Code",
-        "打开浏览器完成 Command Code 账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("command-code", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Command Code 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("command-code", &["logout"])],
-    ),
-];
-pub(super) const KIMI_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Kimi",
-        "切换到 Kimi Code 订阅账号并启动设备码登录",
-        ProfileManagementActionKind::Login,
-        &[program("kimi", &["acp", "--login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Kimi Code 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("kimi", &["acp"])],
-    ),
-];
-pub(super) const PI_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "login",
-    "配置 Pi Provider",
-    "启动 Pi，在终端中使用 /login",
-    ProfileManagementActionKind::Login,
-    &[program("pi", &[])],
-)];
-pub(super) const GROK_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Grok",
-        "使用 SuperGrok / X Premium+ 账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("grok", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Grok 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("grok", &["logout"])],
-    ),
-    url_action(
-        "subscription",
-        "管理订阅",
-        "打开 Grok 套餐与账单页面",
-        "https://grok.com?_s=usage",
-    ),
-];
-pub(super) const CURSOR_ACTIONS: &[ProfileManagementAction] = &[
-    terminal_action(
-        "login",
-        "登录 Cursor",
-        "使用 Cursor 订阅账号登录",
-        ProfileManagementActionKind::Login,
-        &[program("cursor-agent", &["login"])],
-    ),
-    terminal_action(
-        "logout",
-        "退出登录",
-        "注销 Cursor Agent 本地账号",
-        ProfileManagementActionKind::Logout,
-        &[program("cursor-agent", &["logout"])],
-    ),
-    url_action(
-        "subscription",
-        "管理订阅",
-        "打开 Cursor 套餐管理页面",
-        "https://www.cursor.com/settings",
-    ),
-];
-pub(super) const DEEPSEEK_HARNESS_ACTIONS: &[ProfileManagementAction] = &[terminal_action(
-    "setup",
-    "配置 API Key",
-    "把 DeepSeek API Key 写入本地凭据",
-    ProfileManagementActionKind::Setup,
-    &[program("deepseek-acp", &["--setup"])],
-)];
-
-pub(super) const fn program(
-    program: &'static str,
-    args: &'static [&'static str],
-) -> ProfileManagementProgram {
-    ProfileManagementProgram { program, args }
-}
-
-pub(super) const fn terminal_action(
-    id: &'static str,
-    label: &'static str,
-    description: &'static str,
-    kind: ProfileManagementActionKind,
-    programs: &'static [ProfileManagementProgram],
-) -> ProfileManagementAction {
-    ProfileManagementAction {
-        id,
-        label,
-        description,
-        kind,
-        programs,
-        url: None,
-    }
-}
-
-pub(super) const fn url_action(
-    id: &'static str,
-    label: &'static str,
-    description: &'static str,
-    url: &'static str,
-) -> ProfileManagementAction {
-    ProfileManagementAction {
-        id,
-        label,
-        description,
-        kind: ProfileManagementActionKind::Subscription,
-        programs: &[],
-        url: Some(url),
-    }
-}
-
-pub(super) const EMPTY_OPTIONS: &[(&str, &str)] = &[];
-pub(super) const EFFORT_OPTIONS: &[(&str, &str)] = &[
-    ("low", "低"),
-    ("medium", "中"),
-    ("high", "高"),
-    ("xhigh", "极高"),
-];
-pub(super) const CLAUDE_PERMISSION_OPTIONS: &[(&str, &str)] = &[
-    ("default", "默认询问"),
-    ("acceptEdits", "自动接受编辑"),
-    ("plan", "计划模式"),
-    ("bypassPermissions", "跳过权限确认"),
-];
-pub(super) const CLAUDE_UPDATE_OPTIONS: &[(&str, &str)] =
-    &[("stable", "稳定版"), ("latest", "最新版")];
 pub(super) const CLAUDE_SETTINGS_FIELDS: &[NativeConfigField] = &[
     authentication(text_field(
         "anthropic_base_url",
-        "API URL",
-        "Anthropic API 或兼容网关地址",
+        same("API URL"),
+        text(
+            "URL of the Anthropic API or a compatible gateway",
+            "Anthropic API 或兼容网关地址",
+        ),
         &["env", "ANTHROPIC_BASE_URL"],
     )),
     authentication(secret_field(
         "anthropic_api_key",
-        "API Key",
-        "写入 Claude Code 的 ANTHROPIC_API_KEY",
+        same("API Key"),
+        text(
+            "Saved as ANTHROPIC_API_KEY for Claude Code",
+            "写入 Claude Code 的 ANTHROPIC_API_KEY",
+        ),
         &["env", "ANTHROPIC_API_KEY"],
     )),
     authentication(text_field(
         "haiku_model",
-        "Haiku 默认模型",
-        "haiku 别名解析到的模型",
+        text("Default Haiku model", "Haiku 默认模型"),
+        text(
+            "Model the haiku alias resolves to",
+            "haiku 别名解析到的模型",
+        ),
         &["env", "ANTHROPIC_DEFAULT_HAIKU_MODEL"],
     )),
     authentication(text_field(
         "sonnet_model",
-        "Sonnet 默认模型",
-        "sonnet 别名解析到的模型",
+        text("Default Sonnet model", "Sonnet 默认模型"),
+        text(
+            "Model the sonnet alias resolves to",
+            "sonnet 别名解析到的模型",
+        ),
         &["env", "ANTHROPIC_DEFAULT_SONNET_MODEL"],
     )),
     authentication(text_field(
         "opus_model",
-        "Opus 默认模型",
-        "opus 别名解析到的模型",
+        text("Default Opus model", "Opus 默认模型"),
+        text("Model the opus alias resolves to", "opus 别名解析到的模型"),
         &["env", "ANTHROPIC_DEFAULT_OPUS_MODEL"],
     )),
     select_field(
         "effort_level",
-        "推理强度",
-        "支持模型的持久化 effortLevel",
+        text("Reasoning effort", "推理强度"),
+        text(
+            "Persistent effortLevel for models that support it",
+            "支持模型的持久化 effortLevel",
+        ),
         &["effortLevel"],
         EFFORT_OPTIONS,
     ),
     select_field(
         "permission_mode",
-        "默认权限模式",
-        "Claude Code 启动后的默认权限策略",
+        text("Default permission mode", "默认权限模式"),
+        text(
+            "Permission policy Claude Code starts with",
+            "Claude Code 启动后的默认权限策略",
+        ),
         &["permissions", "defaultMode"],
         CLAUDE_PERMISSION_OPTIONS,
     ),
     boolean_field_default(
         "include_co_authored_by",
-        "提交署名",
-        "在提交和 Pull Request 中加入 Claude 署名",
+        text("Commit attribution", "提交署名"),
+        text(
+            "Credit Claude in commits and pull requests",
+            "在提交和 Pull Request 中加入 Claude 署名",
+        ),
         &["includeCoAuthoredBy"],
         "true",
     ),
     select_field(
         "claude_send_attribution_header",
-        "发送归因请求头",
-        "控制 CLAUDE_CODE_ATTRIBUTION_HEADER",
+        text("Send attribution header", "发送归因请求头"),
+        text(
+            "Controls CLAUDE_CODE_ATTRIBUTION_HEADER",
+            "控制 CLAUDE_CODE_ATTRIBUTION_HEADER",
+        ),
         &["env", "CLAUDE_CODE_ATTRIBUTION_HEADER"],
-        &[("0", "关闭"), ("1", "开启")],
+        &[("0", text("Off", "关闭")), ("1", text("On", "开启"))],
     ),
     select_field(
         "claude_disable_nonessential_traffic",
-        "禁用非必要流量",
-        "控制遥测与非必要网络请求",
+        text("Disable nonessential traffic", "禁用非必要流量"),
+        text(
+            "Controls telemetry and nonessential network requests",
+            "控制遥测与非必要网络请求",
+        ),
         &["env", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"],
-        &[("0", "关闭"), ("1", "开启")],
+        &[("0", text("Off", "关闭")), ("1", text("On", "开启"))],
     ),
     select_field(
         "auto_updates_channel",
-        "更新通道",
-        "Claude Code 自动更新使用的发布通道",
+        text("Update channel", "更新通道"),
+        text(
+            "Release channel Claude Code uses for automatic updates",
+            "Claude Code 自动更新使用的发布通道",
+        ),
         &["autoUpdatesChannel"],
         CLAUDE_UPDATE_OPTIONS,
     ),
@@ -640,96 +430,137 @@ pub(super) const CLAUDE_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
 }];
 pub(super) const CODEX_AUTH_FIELDS: &[NativeConfigField] = &[authentication(secret_field(
     "openai_api_key",
-    "OpenAI API Key",
-    "写入 Codex 的本地认证文件",
+    same("OpenAI API Key"),
+    text(
+        "Saved to the local Codex auth file",
+        "写入 Codex 的本地认证文件",
+    ),
     &["OPENAI_API_KEY"],
 ))];
-pub(super) const CODEX_REASONING_OPTIONS: &[(&str, &str)] = &[
-    ("minimal", "最少"),
-    ("low", "低"),
-    ("medium", "中"),
-    ("high", "高"),
-    ("xhigh", "极高"),
-    ("max", "Max"),
-    ("ultra", "Ultra"),
+pub(super) const CODEX_REASONING_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("minimal", text("Minimal", "最少")),
+    ("low", text("Low", "低")),
+    ("medium", text("Medium", "中")),
+    ("high", text("High", "高")),
+    ("xhigh", text("Extra high", "极高")),
+    ("max", same("Max")),
+    ("ultra", same("Ultra")),
 ];
-pub(super) const CODEX_SUMMARY_OPTIONS: &[(&str, &str)] = &[
-    ("auto", "自动"),
-    ("concise", "简洁"),
-    ("detailed", "详细"),
-    ("none", "不显示"),
+pub(super) const CODEX_SUMMARY_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("auto", text("Auto", "自动")),
+    ("concise", text("Concise", "简洁")),
+    ("detailed", text("Detailed", "详细")),
+    ("none", text("Hidden", "不显示")),
 ];
-pub(super) const CODEX_VERBOSITY_OPTIONS: &[(&str, &str)] =
-    &[("low", "简洁"), ("medium", "适中"), ("high", "详细")];
-pub(super) const CODEX_APPROVAL_OPTIONS: &[(&str, &str)] = &[
-    ("untrusted", "仅信任安全命令"),
-    ("on-request", "按需确认"),
-    ("never", "从不确认"),
-    ("granular", "按能力分别确认"),
+pub(super) const CODEX_VERBOSITY_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("low", text("Concise", "简洁")),
+    ("medium", text("Balanced", "适中")),
+    ("high", text("Detailed", "详细")),
 ];
-pub(super) const CODEX_SANDBOX_OPTIONS: &[(&str, &str)] = &[
-    ("read-only", "只读"),
-    ("workspace-write", "工作区可写"),
-    ("danger-full-access", "完全访问"),
+pub(super) const CODEX_APPROVAL_OPTIONS: &[(&str, LocalizedText)] = &[
+    (
+        "untrusted",
+        text("Trust safe commands only", "仅信任安全命令"),
+    ),
+    ("on-request", text("Ask when needed", "按需确认")),
+    ("never", text("Never ask", "从不确认")),
+    ("granular", text("Set per capability", "按能力分别确认")),
 ];
-pub(super) const CODEX_WEB_SEARCH_OPTIONS: &[(&str, &str)] =
-    &[("disabled", "关闭"), ("cached", "缓存"), ("live", "实时")];
+pub(super) const CODEX_SANDBOX_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("read-only", text("Read-only", "只读")),
+    ("workspace-write", text("Workspace write", "工作区可写")),
+    ("danger-full-access", text("Full access", "完全访问")),
+];
+pub(super) const CODEX_WEB_SEARCH_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("disabled", text("Off", "关闭")),
+    ("cached", text("Cached", "缓存")),
+    ("live", text("Live", "实时")),
+];
 pub(super) const CODEX_CONFIG_FIELDS: &[NativeConfigField] = &[
     authentication(text_field(
         "codex_openai_base_url",
-        "API URL",
-        "Codex 使用的 API 或兼容网关地址",
+        same("API URL"),
+        text(
+            "URL of the API or compatible gateway Codex uses",
+            "Codex 使用的 API 或兼容网关地址",
+        ),
         &["openai_base_url"],
     )),
     authentication(text_field(
         "codex_model_provider",
-        "模型提供商",
-        "model_providers 中的提供商标识",
+        text("Model provider", "模型提供商"),
+        text(
+            "Provider ID in model_providers",
+            "model_providers 中的提供商标识",
+        ),
         &["model_provider"],
     )),
     select_field(
         "codex_reasoning_effort",
-        "推理强度",
-        "Codex 模型的 reasoning effort",
+        text("Reasoning effort", "推理强度"),
+        text(
+            "Reasoning effort for Codex models",
+            "Codex 模型的 reasoning effort",
+        ),
         &["model_reasoning_effort"],
         CODEX_REASONING_OPTIONS,
     ),
     select_field(
         "codex_reasoning_summary",
-        "推理摘要",
-        "推理摘要的显示方式",
+        text("Reasoning summary", "推理摘要"),
+        text("How reasoning summaries are shown", "推理摘要的显示方式"),
         &["model_reasoning_summary"],
         CODEX_SUMMARY_OPTIONS,
     ),
     select_field(
         "codex_verbosity",
-        "回答详细度",
-        "支持模型的输出详细度",
+        text("Response verbosity", "回答详细度"),
+        text(
+            "Output verbosity for models that support it",
+            "支持模型的输出详细度",
+        ),
         &["model_verbosity"],
         CODEX_VERBOSITY_OPTIONS,
     ),
     with_default(
         select_field(
             "codex_service_tier",
-            "服务等级",
-            "OpenAI service_tier：auto、fast 或 flex",
+            text("Service tier", "服务等级"),
+            text(
+                "OpenAI service_tier: auto, fast, or flex",
+                "OpenAI service_tier：auto、fast 或 flex",
+            ),
             &["service_tier"],
-            &[("auto", "auto"), ("fast", "fast"), ("flex", "flex")],
+            &[
+                ("auto", same("auto")),
+                ("fast", same("fast")),
+                ("flex", same("flex")),
+            ],
         ),
         "auto",
     ),
     select_field(
         "codex_personality",
-        "交流风格",
-        "Codex 会话使用的 personality",
+        text("Personality", "交流风格"),
+        text(
+            "Personality used in Codex sessions",
+            "Codex 会话使用的 personality",
+        ),
         &["personality"],
-        &[("friendly", "友好"), ("pragmatic", "务实"), ("none", "无")],
+        &[
+            ("friendly", text("Friendly", "友好")),
+            ("pragmatic", text("Pragmatic", "务实")),
+            ("none", text("None", "无")),
+        ],
     ),
     with_default(
         select_field(
             "codex_approval_policy",
-            "命令确认",
-            "执行命令前的确认策略",
+            text("Command approval", "命令确认"),
+            text(
+                "When to ask before running commands",
+                "执行命令前的确认策略",
+            ),
             &["approval_policy"],
             CODEX_APPROVAL_OPTIONS,
         ),
@@ -737,46 +568,64 @@ pub(super) const CODEX_CONFIG_FIELDS: &[NativeConfigField] = &[
     ),
     boolean_field(
         "codex_approval_sandbox",
-        "沙箱命令确认",
-        "允许 Codex 针对沙箱外命令发起确认",
+        text("Sandbox approval", "沙箱命令确认"),
+        text(
+            "Let Codex ask to run commands outside the sandbox",
+            "允许 Codex 针对沙箱外命令发起确认",
+        ),
         &["approval_policy", "granular", "sandbox_approval"],
     ),
     boolean_field(
         "codex_approval_rules",
-        "规则确认",
-        "允许 Codex 针对规则匹配结果发起确认",
+        text("Rule approval", "规则确认"),
+        text(
+            "Let Codex ask when a command matches a rule",
+            "允许 Codex 针对规则匹配结果发起确认",
+        ),
         &["approval_policy", "granular", "rules"],
     ),
     boolean_field(
         "codex_approval_skills",
-        "Skill 确认",
-        "允许 Codex 在运行 Skill 前发起确认",
+        text("Skill approval", "Skill 确认"),
+        text(
+            "Let Codex ask before running a skill",
+            "允许 Codex 在运行 Skill 前发起确认",
+        ),
         &["approval_policy", "granular", "skill_approval"],
     ),
     boolean_field(
         "codex_approval_permissions",
-        "权限请求确认",
-        "允许 Codex 请求额外文件或系统权限",
+        text("Permission requests", "权限请求确认"),
+        text(
+            "Let Codex request additional file or system permissions",
+            "允许 Codex 请求额外文件或系统权限",
+        ),
         &["approval_policy", "granular", "request_permissions"],
     ),
     boolean_field(
         "codex_approval_mcp",
-        "MCP 交互确认",
-        "允许 MCP server 通过 Codex 发起交互确认",
+        text("MCP elicitations", "MCP 交互确认"),
+        text(
+            "Let MCP servers ask for input through Codex",
+            "允许 MCP server 通过 Codex 发起交互确认",
+        ),
         &["approval_policy", "granular", "mcp_elicitations"],
     ),
     select_field(
         "codex_sandbox_mode",
-        "文件访问",
-        "Codex 的本地文件访问范围",
+        text("File access", "文件访问"),
+        text("Local files Codex can access", "Codex 的本地文件访问范围"),
         &["sandbox_mode"],
         CODEX_SANDBOX_OPTIONS,
     ),
     with_default(
         select_field(
             "codex_web_search",
-            "网页搜索",
-            "Codex 网页搜索的数据来源",
+            text("Web search", "网页搜索"),
+            text(
+                "Data source for Codex web search",
+                "Codex 网页搜索的数据来源",
+            ),
             &["web_search"],
             CODEX_WEB_SEARCH_OPTIONS,
         ),
@@ -784,26 +633,38 @@ pub(super) const CODEX_CONFIG_FIELDS: &[NativeConfigField] = &[
     ),
     boolean_field(
         "codex_responses_websockets",
-        "关闭 WebSocket 连接",
-        "关闭 Responses API 的 WebSocket 传输，写入活跃 model_providers 提供商的 supports_websockets；Codex 内置提供商不支持由此开关改变",
+        text("Disable WebSocket connections", "关闭 WebSocket 连接"),
+        text(
+            "Turns off WebSocket transport for the Responses API by writing supports_websockets on the active model_providers entry. Built-in Codex providers cannot be changed with this switch",
+            "关闭 Responses API 的 WebSocket 传输，写入活跃 model_providers 提供商的 supports_websockets；Codex 内置提供商不支持由此开关改变",
+        ),
         &["features", "responses_websockets_v2"],
     ),
     boolean_field(
         "codex_network_access",
-        "沙箱网络访问",
-        "允许 workspace-write 沙箱访问网络",
+        text("Sandbox network access", "沙箱网络访问"),
+        text(
+            "Allow network access in the workspace-write sandbox",
+            "允许 workspace-write 沙箱访问网络",
+        ),
         &["sandbox_workspace_write", "network_access"],
     ),
     boolean_field(
         "codex_exclude_tmpdir",
-        "排除 TMPDIR",
-        "从默认可写目录中排除用户 TMPDIR",
+        text("Exclude TMPDIR", "排除 TMPDIR"),
+        text(
+            "Exclude the user's TMPDIR from the default writable directories",
+            "从默认可写目录中排除用户 TMPDIR",
+        ),
         &["sandbox_workspace_write", "exclude_tmpdir_env_var"],
     ),
     boolean_field(
         "codex_exclude_slash_tmp",
-        "排除 /tmp",
-        "从默认可写目录中排除 /tmp",
+        text("Exclude /tmp", "排除 /tmp"),
+        text(
+            "Exclude /tmp from the default writable directories",
+            "从默认可写目录中排除 /tmp",
+        ),
         &["sandbox_workspace_write", "exclude_slash_tmp"],
     ),
 ];
@@ -826,22 +687,34 @@ pub(super) const CODEX_CONFIG: &[NativeConfigBinding] = &[
     },
 ];
 
-pub(super) const MUSE_PERMISSION_PROFILE_OPTIONS: &[(&str, &str)] = &[
-    (":ask-me", "按需确认 (:ask-me)"),
-    (":unrestricted", "无限制执行 (:unrestricted)"),
+pub(super) const MUSE_PERMISSION_PROFILE_OPTIONS: &[(&str, LocalizedText)] = &[
+    (
+        ":ask-me",
+        text("Ask when needed (:ask-me)", "按需确认 (:ask-me)"),
+    ),
+    (
+        ":unrestricted",
+        text("Unrestricted (:unrestricted)", "无限制执行 (:unrestricted)"),
+    ),
 ];
 pub(super) const MUSE_SETTINGS_FIELDS: &[NativeConfigField] = &[
     text_field(
         "muse_model",
-        "默认模型",
-        "Muse Code 默认使用的模型 ID",
+        text("Default model", "默认模型"),
+        text(
+            "Model ID Muse Code uses by default",
+            "Muse Code 默认使用的模型 ID",
+        ),
         &["model"],
     ),
     with_default(
         select_field(
             "muse_permission_profile",
-            "默认权限配置",
-            "Muse Code 启动时的默认权限策略 (permissions.default_profile)",
+            text("Default permission profile", "默认权限配置"),
+            text(
+                "Permission policy Muse Code starts with (permissions.default_profile)",
+                "Muse Code 启动时的默认权限策略 (permissions.default_profile)",
+            ),
             &["permissions", "default_profile"],
             MUSE_PERMISSION_PROFILE_OPTIONS,
         ),
@@ -849,21 +722,30 @@ pub(super) const MUSE_SETTINGS_FIELDS: &[NativeConfigField] = &[
     ),
     boolean_field_default(
         "muse_show_reasoning",
-        "显示推理过程",
-        "控制 Muse Code 是否展示推理摘要 (show_reasoning)",
+        text("Show reasoning", "显示推理过程"),
+        text(
+            "Controls whether Muse Code shows reasoning summaries (show_reasoning)",
+            "控制 Muse Code 是否展示推理摘要 (show_reasoning)",
+        ),
         &["show_reasoning"],
         "true",
     ),
     number_field(
         "muse_session_retention_days",
-        "会话保留天数",
-        "本地会话历史的保留天数 (session_retention_days)",
+        text("Session retention (days)", "会话保留天数"),
+        text(
+            "Days to keep local session history (session_retention_days)",
+            "本地会话历史的保留天数 (session_retention_days)",
+        ),
         &["session_retention_days"],
     ),
     authentication(text_field(
         "muse_base_url",
-        "API URL",
-        "自定义 Meta Muse API 端点 (endpoint_transport.base_url)",
+        same("API URL"),
+        text(
+            "Custom Meta Muse API endpoint (endpoint_transport.base_url)",
+            "自定义 Meta Muse API 端点 (endpoint_transport.base_url)",
+        ),
         &["endpoint_transport", "base_url"],
     )),
 ];
@@ -879,47 +761,62 @@ pub(super) const MUSE_CONFIG: &[NativeConfigBinding] = &[NativeConfigBinding {
 pub(super) const OPENCODE_AUTH_FIELDS: &[NativeConfigField] = &[
     authentication(tagged_secret_field(
         "opencode_anthropic_api_key",
-        "Anthropic API Key",
-        "OpenCode 的 Anthropic provider 凭据",
+        same("Anthropic API Key"),
+        text(
+            "Anthropic provider credential for OpenCode",
+            "OpenCode 的 Anthropic provider 凭据",
+        ),
         &["anthropic", "key"],
         ("type", "api"),
     )),
     authentication(tagged_secret_field(
         "opencode_openai_api_key",
-        "OpenAI API Key",
-        "OpenCode 的 OpenAI provider 凭据",
+        same("OpenAI API Key"),
+        text(
+            "OpenAI provider credential for OpenCode",
+            "OpenCode 的 OpenAI provider 凭据",
+        ),
         &["openai", "key"],
         ("type", "api"),
     )),
     authentication(tagged_secret_field(
         "opencode_google_api_key",
-        "Google API Key",
-        "OpenCode 的 Google provider 凭据",
+        same("Google API Key"),
+        text(
+            "Google provider credential for OpenCode",
+            "OpenCode 的 Google provider 凭据",
+        ),
         &["google", "key"],
         ("type", "api"),
     )),
 ];
-pub(super) const OPENCODE_SHARE_OPTIONS: &[(&str, &str)] =
-    &[("manual", "手动"), ("auto", "自动"), ("disabled", "关闭")];
+pub(super) const OPENCODE_SHARE_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("manual", text("Manual", "手动")),
+    ("auto", text("Auto", "自动")),
+    ("disabled", text("Off", "关闭")),
+];
 pub(super) const OPENCODE_SETTINGS_FIELDS: &[NativeConfigField] = &[
     select_field(
         "opencode_share",
-        "会话分享",
-        "会话链接的创建策略",
+        text("Session sharing", "会话分享"),
+        text("When session links are created", "会话链接的创建策略"),
         &["share"],
         OPENCODE_SHARE_OPTIONS,
     ),
     boolean_field_default(
         "opencode_autoupdate",
-        "自动更新",
-        "启动时自动更新 OpenCode",
+        text("Automatic updates", "自动更新"),
+        text(
+            "Update OpenCode automatically at startup",
+            "启动时自动更新 OpenCode",
+        ),
         &["autoupdate"],
         "true",
     ),
     text_field(
         "opencode_username",
-        "显示名称",
-        "对话中显示的用户名称",
+        text("Display name", "显示名称"),
+        text("User name shown in conversations", "对话中显示的用户名称"),
         &["username"],
     ),
 ];
@@ -944,28 +841,34 @@ pub(super) const OPENCODE_CONFIG: &[NativeConfigBinding] = &[
 
 pub(super) const MIMO_AUTH_FIELDS: &[NativeConfigField] = &[authentication(tagged_secret_field(
     "mimo_api_key",
-    "MiMo API Key",
-    "Xiaomi MiMo first-party API key in auth.json",
+    same("MiMo API Key"),
+    same("Xiaomi MiMo first-party API key in auth.json"),
     &["mimo", "key"],
     ("type", "api"),
 ))];
 pub(super) const MIMO_SETTINGS_FIELDS: &[NativeConfigField] = &[
     text_field(
         "mimo_model",
-        "默认模型",
-        "provider/model，例如 mimo/mimo-auto",
+        text("Default model", "默认模型"),
+        text(
+            "provider/model, for example mimo/mimo-auto",
+            "provider/model，例如 mimo/mimo-auto",
+        ),
         &["model"],
     ),
     text_field(
         "mimo_default_agent",
-        "默认 Agent",
-        "未指定时使用的主 Agent（build / plan / compose）",
+        text("Default agent", "默认 Agent"),
+        text(
+            "Primary agent used when none is specified (build / plan / compose)",
+            "未指定时使用的主 Agent（build / plan / compose）",
+        ),
         &["default_agent"],
     ),
     text_field(
         "mimo_username",
-        "显示名称",
-        "对话中显示的用户名称",
+        text("Display name", "显示名称"),
+        text("User name shown in conversations", "对话中显示的用户名称"),
         &["username"],
     ),
 ];
@@ -990,22 +893,28 @@ pub(super) const MIMO_CONFIG: &[NativeConfigBinding] = &[
 pub(super) const MIMO_ACTIONS: &[ProfileManagementAction] = &[
     terminal_action(
         "login",
-        "登录 MiMo",
-        "启动 Xiaomi MiMo 官方账号登录",
+        text("Sign in to MiMo", "登录 MiMo"),
+        text(
+            "Start the official Xiaomi MiMo account sign-in",
+            "启动 Xiaomi MiMo 官方账号登录",
+        ),
         ProfileManagementActionKind::Login,
         &[program("mimo", &["auth", "login"])],
     ),
     terminal_action(
         "logout",
-        "退出登录",
-        "注销 Xiaomi MiMo 本地账号",
+        text("Sign out", "退出登录"),
+        text(
+            "Sign out of the local Xiaomi MiMo account",
+            "注销 Xiaomi MiMo 本地账号",
+        ),
         ProfileManagementActionKind::Logout,
         &[program("mimo", &["auth", "logout"])],
     ),
     url_action(
         "subscription",
-        "管理订阅",
-        "打开 Xiaomi MiMo 平台",
+        text("Manage subscription", "管理订阅"),
+        text("Open the Xiaomi MiMo platform", "打开 Xiaomi MiMo 平台"),
         "https://mimo.xiaomi.com/coder",
     ),
 ];
@@ -1013,91 +922,112 @@ pub(super) const MIMO_ACTIONS: &[ProfileManagementAction] = &[
 pub(super) const PI_AUTH_FIELDS: &[NativeConfigField] = &[
     authentication(tagged_secret_field(
         "pi_anthropic_api_key",
-        "Anthropic API Key",
-        "Pi 的 Anthropic provider 凭据",
+        same("Anthropic API Key"),
+        text(
+            "Anthropic provider credential for Pi",
+            "Pi 的 Anthropic provider 凭据",
+        ),
         &["anthropic", "key"],
         ("type", "api_key"),
     )),
     authentication(tagged_secret_field(
         "pi_openai_api_key",
-        "OpenAI API Key",
-        "Pi 的 OpenAI provider 凭据",
+        same("OpenAI API Key"),
+        text(
+            "OpenAI provider credential for Pi",
+            "Pi 的 OpenAI provider 凭据",
+        ),
         &["openai", "key"],
         ("type", "api_key"),
     )),
     authentication(tagged_secret_field(
         "pi_google_api_key",
-        "Google API Key",
-        "Pi 的 Google provider 凭据",
+        same("Google API Key"),
+        text(
+            "Google provider credential for Pi",
+            "Pi 的 Google provider 凭据",
+        ),
         &["google", "key"],
         ("type", "api_key"),
     )),
     authentication(tagged_secret_field(
         "pi_opencode_api_key",
-        "OpenCode API Key",
-        "Pi 的 OpenCode provider 凭据",
+        same("OpenCode API Key"),
+        text(
+            "OpenCode provider credential for Pi",
+            "Pi 的 OpenCode provider 凭据",
+        ),
         &["opencode", "key"],
         ("type", "api_key"),
     )),
 ];
-pub(super) const PI_THINKING_OPTIONS: &[(&str, &str)] = &[
-    ("off", "关闭"),
-    ("minimal", "最少"),
-    ("low", "低"),
-    ("medium", "中"),
-    ("high", "高"),
-    ("xhigh", "极高"),
+pub(super) const PI_THINKING_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("off", text("Off", "关闭")),
+    ("minimal", text("Minimal", "最少")),
+    ("low", text("Low", "低")),
+    ("medium", text("Medium", "中")),
+    ("high", text("High", "高")),
+    ("xhigh", text("Extra high", "极高")),
 ];
-pub(super) const PI_THEME_OPTIONS: &[(&str, &str)] = &[("dark", "深色"), ("light", "浅色")];
+pub(super) const PI_THEME_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("dark", text("Dark", "深色")),
+    ("light", text("Light", "浅色")),
+];
 pub(super) const PI_SETTINGS_FIELDS: &[NativeConfigField] = &[
     text_field(
         "pi_default_provider",
-        "默认提供商",
-        "Pi 启动时使用的 provider",
+        text("Default provider", "默认提供商"),
+        text("Provider Pi starts with", "Pi 启动时使用的 provider"),
         &["defaultProvider"],
     ),
     text_field(
         "pi_default_model",
-        "默认模型",
-        "Pi 启动时使用的模型 ID",
+        text("Default model", "默认模型"),
+        text("Model ID Pi starts with", "Pi 启动时使用的模型 ID"),
         &["defaultModel"],
     ),
     select_field(
         "pi_thinking_level",
-        "默认推理强度",
-        "Pi 的 defaultThinkingLevel",
+        text("Default reasoning effort", "默认推理强度"),
+        text("Pi defaultThinkingLevel", "Pi 的 defaultThinkingLevel"),
         &["defaultThinkingLevel"],
         PI_THINKING_OPTIONS,
     ),
     select_field(
         "pi_theme",
-        "终端主题",
-        "Pi 内置终端主题",
+        text("Terminal theme", "终端主题"),
+        text("Built-in Pi terminal theme", "Pi 内置终端主题"),
         &["theme"],
         PI_THEME_OPTIONS,
     ),
     boolean_field(
         "pi_hide_thinking",
-        "隐藏推理内容",
-        "在输出中隐藏 thinking block",
+        text("Hide reasoning", "隐藏推理内容"),
+        text(
+            "Hide thinking blocks in the output",
+            "在输出中隐藏 thinking block",
+        ),
         &["hideThinkingBlock"],
     ),
     boolean_field(
         "pi_quiet_startup",
-        "精简启动界面",
-        "隐藏 Pi 的启动信息",
+        text("Quiet startup", "精简启动界面"),
+        text("Hide Pi startup messages", "隐藏 Pi 的启动信息"),
         &["quietStartup"],
     ),
     boolean_field(
         "pi_compaction_enabled",
-        "自动压缩上下文",
-        "启用自动 compaction",
+        text("Compact context automatically", "自动压缩上下文"),
+        text("Enable automatic compaction", "启用自动 compaction"),
         &["compaction", "enabled"],
     ),
     number_field(
         "pi_compaction_reserve_tokens",
-        "压缩预留 Token",
-        "为模型回复预留的 Token 数",
+        text("Compaction reserve tokens", "压缩预留 Token"),
+        text(
+            "Tokens reserved for the model's reply",
+            "为模型回复预留的 Token 数",
+        ),
         &["compaction", "reserveTokens"],
     ),
 ];
@@ -1126,59 +1056,85 @@ pub(super) const PI_CONFIG: &[NativeConfigBinding] = &[
         format: NativeConfigFormat::Json,
         fields: &[json_field(
             "pi_custom_providers",
-            "自定义 Provider",
-            "Pi models.json 的 providers 对象",
+            text("Custom providers", "自定义 Provider"),
+            text(
+                "The providers object in Pi's models.json",
+                "Pi models.json 的 providers 对象",
+            ),
             &["providers"],
         )],
     },
 ];
 
-pub(super) const ANTIGRAVITY_AUTH_OPTIONS: &[(&str, &str)] = &[
-    ("oauth-personal", "Google 账号"),
-    ("oauth-business", "Gemini Enterprise"),
-    ("gemini-api-key", "Gemini API Key"),
-    ("agent-platform", "Agent Platform"),
+pub(super) const ANTIGRAVITY_AUTH_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("oauth-personal", text("Google account", "Google 账号")),
+    ("oauth-business", same("Gemini Enterprise")),
+    ("gemini-api-key", same("Gemini API Key")),
+    ("agent-platform", same("Agent Platform")),
 ];
-pub(super) const ANTIGRAVITY_TOOL_PERMISSION_OPTIONS: &[(&str, &str)] = &[
-    ("request-review", "请求确认"),
-    ("proceed-in-sandbox", "沙箱内自动执行"),
-    ("strict", "严格确认"),
-    ("always-proceed", "始终执行"),
+pub(super) const ANTIGRAVITY_TOOL_PERMISSION_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("request-review", text("Request review", "请求确认")),
+    (
+        "proceed-in-sandbox",
+        text("Proceed in sandbox", "沙箱内自动执行"),
+    ),
+    ("strict", text("Strict review", "严格确认")),
+    ("always-proceed", text("Always proceed", "始终执行")),
 ];
-pub(super) const ANTIGRAVITY_AGENT_MODE_OPTIONS: &[(&str, &str)] =
-    &[("plan", "计划"), ("accept-edits", "自动接受编辑")];
+pub(super) const ANTIGRAVITY_AGENT_MODE_OPTIONS: &[(&str, LocalizedText)] = &[
+    ("plan", text("Plan", "计划")),
+    (
+        "accept-edits",
+        text("Accept edits automatically", "自动接受编辑"),
+    ),
+];
 pub(super) const ANTIGRAVITY_FIELDS: &[NativeConfigField] = &[
     authentication(select_field(
         "antigravity_auth",
-        "认证方式",
-        "Antigravity 使用的认证来源",
+        text("Authentication method", "认证方式"),
+        text(
+            "Authentication source Antigravity uses",
+            "Antigravity 使用的认证来源",
+        ),
         &["auth", "type"],
         ANTIGRAVITY_AUTH_OPTIONS,
     )),
     authentication(text_field(
         "antigravity_cloud_project",
-        "Google Cloud Project",
-        "Gemini Enterprise / Agent Platform 项目",
+        same("Google Cloud Project"),
+        text(
+            "Gemini Enterprise / Agent Platform project",
+            "Gemini Enterprise / Agent Platform 项目",
+        ),
         &["gcp", "project"],
     )),
     authentication(text_field(
         "antigravity_cloud_location",
-        "Google Cloud Location",
-        "例如 global 或 us-central1",
+        same("Google Cloud Location"),
+        text(
+            "For example, global or us-central1",
+            "例如 global 或 us-central1",
+        ),
         &["gcp", "location"],
     )),
 ];
 pub(super) const ANTIGRAVITY_ENV_FIELDS: &[NativeConfigField] = &[
     authentication(secret_field(
         "antigravity_api_key",
-        "Gemini API Key",
-        "gemini-api-key 模式使用的密钥",
+        same("Gemini API Key"),
+        text(
+            "Key used in gemini-api-key mode",
+            "gemini-api-key 模式使用的密钥",
+        ),
         &["GEMINI_API_KEY"],
     )),
     authentication(secret_field(
         "antigravity_google_api_key",
-        "Agent Platform API Key",
-        "agent-platform 模式使用的密钥",
+        same("Agent Platform API Key"),
+        text(
+            "Key used in agent-platform mode",
+            "agent-platform 模式使用的密钥",
+        ),
         &["GOOGLE_API_KEY"],
     )),
 ];
@@ -1186,8 +1142,11 @@ pub(super) const ANTIGRAVITY_CLI_FIELDS: &[NativeConfigField] = &[
     with_default(
         select_field(
             "antigravity_tool_permission",
-            "工具权限",
-            "终端、写入与网页工具的确认策略",
+            text("Tool permissions", "工具权限"),
+            text(
+                "When to ask before using terminal, write, and web tools",
+                "终端、写入与网页工具的确认策略",
+            ),
             &["toolPermission"],
             ANTIGRAVITY_TOOL_PERMISSION_OPTIONS,
         ),
@@ -1195,28 +1154,37 @@ pub(super) const ANTIGRAVITY_CLI_FIELDS: &[NativeConfigField] = &[
     ),
     select_field(
         "antigravity_agent_mode",
-        "执行模式",
-        "启动后的默认执行模式",
+        text("Execution mode", "执行模式"),
+        text("Execution mode used at startup", "启动后的默认执行模式"),
         &["agentMode"],
         ANTIGRAVITY_AGENT_MODE_OPTIONS,
     ),
     boolean_field_default(
         "antigravity_terminal_sandbox",
-        "终端沙箱",
-        "将 Agent 发起的终端命令限制在操作系统容器内",
+        text("Terminal sandbox", "终端沙箱"),
+        text(
+            "Restrict terminal commands run by the agent to an OS-level container",
+            "将 Agent 发起的终端命令限制在操作系统容器内",
+        ),
         &["enableTerminalSandbox"],
         "false",
     ),
     boolean_field(
         "antigravity_telemetry",
-        "遥测",
-        "向 Google 发送匿名用量与崩溃报告",
+        text("Telemetry", "遥测"),
+        text(
+            "Send anonymous usage and crash reports to Google",
+            "向 Google 发送匿名用量与崩溃报告",
+        ),
         &["enableTelemetry"],
     ),
     json_field(
         "antigravity_permissions",
-        "权限规则",
-        "allow / deny / ask 细粒度权限列表",
+        text("Permission rules", "权限规则"),
+        text(
+            "Fine-grained allow / deny / ask permission lists",
+            "allow / deny / ask 细粒度权限列表",
+        ),
         &["permissions"],
     ),
 ];

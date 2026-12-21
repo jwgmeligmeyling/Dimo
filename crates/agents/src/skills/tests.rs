@@ -3,6 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use workspace_utils::ui_locale::UiLocale;
+
 #[cfg(unix)]
 use super::crud::place_skill;
 use super::{
@@ -11,8 +13,8 @@ use super::{
         symlink_dir,
     },
     hosting::{
-        LEGACY_MULTI_AGENT_SKILL_ID, merge_hosting_destination, owned_plugin_projection,
-        physical_path_key, project_plugin_skills_with_layout,
+        LEGACY_MULTI_AGENT_SKILL_ID, host_bot_skill_is_current, merge_hosting_destination,
+        owned_plugin_projection, physical_path_key, project_plugin_skills_with_layout,
         remove_plugin_skill_projections_with_layout, sync_bot_home_skills_with_host_dir,
         sync_builtin_workflow_pulse_skills_with_layout, sync_host_multi_agent_skill_with_layout,
     },
@@ -241,7 +243,7 @@ fn host_bot_skill_is_written_only_under_dimo_home() {
     std::fs::write(plugin_store.join("SKILL.md"), "stale store").unwrap();
 
     let dest = temp.path().join("dimo-home/skills/dimo-bot");
-    sync_host_multi_agent_skill_with_layout(true, &layout, &dest).unwrap();
+    sync_host_multi_agent_skill_with_layout(true, &layout, &dest, UiLocale::En).unwrap();
 
     assert!(dest.join("SKILL.md").is_file());
     assert!(dest.join("SPACE-RULES.md").is_file());
@@ -269,7 +271,7 @@ fn host_bot_skill_is_written_only_under_dimo_home() {
             .exists()
     );
 
-    sync_host_multi_agent_skill_with_layout(false, &layout, &dest).unwrap();
+    sync_host_multi_agent_skill_with_layout(false, &layout, &dest, UiLocale::En).unwrap();
     assert!(!dest.exists());
 }
 
@@ -595,8 +597,27 @@ fn marketplace_target_validation_accepts_declared_custom_agents() {
 #[test]
 fn dimo_bot_skill_states_space_protocol_and_core_tools() {
     let skill = include_str!("dimo-bot/SKILL.md");
-    let playbook = include_str!("dimo-bot/SPACE-RULES.md");
-    let memory = include_str!("dimo-bot/MEMORY.md");
+    let en = (
+        include_str!("dimo-bot/SPACE-RULES.md"),
+        include_str!("dimo-bot/MEMORY.md"),
+        ["[Done]", "[Context and constraints]", "[Remaining work and closure]"],
+    );
+    let zh = (
+        include_str!("dimo-bot/SPACE-RULES.zh-CN.md"),
+        include_str!("dimo-bot/MEMORY.zh-CN.md"),
+        ["【已完成】", "【上下文与约束】", "【待办与闭环】"],
+    );
+    for (playbook, memory, handoff_sections) in [en, zh] {
+        assert_dimo_bot_skill_contract(skill, playbook, memory, handoff_sections);
+    }
+}
+
+fn assert_dimo_bot_skill_contract(
+    skill: &str,
+    playbook: &str,
+    memory: &str,
+    handoff_sections: [&str; 3],
+) {
     for body in [skill, playbook, memory] {
         assert!(
             !body.contains("我正在查看项目中"),
@@ -679,9 +700,9 @@ fn dimo_bot_skill_states_space_protocol_and_core_tools() {
         "SPACE-RULES.md must document collection handoffs, shared BotItems, CLI handoffs, and IM WhoCanAsk"
     );
     assert!(
-        playbook.contains("【已完成】")
-            && playbook.contains("【上下文与约束】")
-            && playbook.contains("【待办与闭环】"),
+        handoff_sections
+            .iter()
+            .all(|section| playbook.contains(section)),
         "SPACE-RULES.md must retain concise incremental handoff sections"
     );
     // Guarded 4-tier MEMORY.md invariants
@@ -741,7 +762,7 @@ fn sync_host_multi_agent_skill_updates_in_place_without_deleting_live_dir() {
     };
     let dest = temp.path().join("dimo-bot");
 
-    sync_host_multi_agent_skill_with_layout(true, &layout, &dest).unwrap();
+    sync_host_multi_agent_skill_with_layout(true, &layout, &dest, UiLocale::En).unwrap();
     assert!(dest.join("SKILL.md").is_file());
     assert!(dest.join("SPACE-RULES.md").is_file());
     assert!(dest.join("MEMORY.md").is_file());
@@ -751,7 +772,7 @@ fn sync_host_multi_agent_skill_updates_in_place_without_deleting_live_dir() {
     std::fs::write(&stale, "stale").unwrap();
     let _open_handle = std::fs::File::open(dest.join("SKILL.md")).unwrap();
 
-    sync_host_multi_agent_skill_with_layout(true, &layout, &dest).unwrap();
+    sync_host_multi_agent_skill_with_layout(true, &layout, &dest, UiLocale::En).unwrap();
     assert!(!stale.exists(), "stale entry should be pruned");
     assert!(dest.join("SKILL.md").is_file());
 }
@@ -764,7 +785,7 @@ fn sync_bot_home_skills_projects_builtin_and_custom_skills_and_prunes_stale_entr
         store: temp.path().join("store"),
         agent_dirs: BTreeMap::new(),
     };
-    sync_host_multi_agent_skill_with_layout(true, &layout, &host_skill_dir).unwrap();
+    sync_host_multi_agent_skill_with_layout(true, &layout, &host_skill_dir, UiLocale::En).unwrap();
 
     let bot_home = temp.path().join("bot-home");
     let custom_skill = bot_home.join("skills/deploy-guard");
@@ -824,6 +845,59 @@ fn sync_bot_home_skills_projects_builtin_and_custom_skills_and_prunes_stale_entr
 }
 
 #[test]
+fn host_skills_follow_the_ui_language_and_english_ones_contain_no_chinese() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = temp.path().join("skills");
+    let layout = SkillHostingLayout {
+        store: store.clone(),
+        agent_dirs: BTreeMap::from([("codex".to_string(), temp.path().join("codex"))]),
+    };
+    let bot_skill = store.join("dimo-bot");
+    let bot_home = temp.path().join("bot-home");
+    std::fs::create_dir_all(&bot_home).unwrap();
+    let project = |locale| {
+        sync_host_multi_agent_skill_with_layout(true, &layout, &bot_skill, locale).unwrap();
+        sync_builtin_workflow_pulse_skills_with_layout(&layout, locale).unwrap();
+        sync_bot_home_skills_with_host_dir(&bot_home, Some("codex"), &bot_skill).unwrap();
+    };
+    let roots = [
+        store.clone(),
+        temp.path().join("codex"),
+        bot_home.join(".agents/skills"),
+    ];
+
+    project(UiLocale::En);
+    assert!(host_bot_skill_is_current(&bot_skill, UiLocale::En));
+    assert!(!host_bot_skill_is_current(&bot_skill, UiLocale::ZhCn));
+    for root in &roots {
+        for entry in std::fs::read_dir(root).unwrap().flatten() {
+            for file in std::fs::read_dir(entry.path()).unwrap().flatten() {
+                let text = std::fs::read_to_string(file.path()).unwrap();
+                assert!(
+                    !text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)),
+                    "{} contains Chinese",
+                    file.path().display()
+                );
+            }
+        }
+    }
+
+    // Switching the UI language replaces the projected copies in place.
+    project(UiLocale::ZhCn);
+    assert!(host_bot_skill_is_current(&bot_skill, UiLocale::ZhCn));
+    assert_eq!(
+        std::fs::read_to_string(roots[2].join("dimo-bot/SPACE-RULES.md")).unwrap(),
+        include_str!("dimo-bot/SPACE-RULES.zh-CN.md")
+    );
+    for root in &roots {
+        assert_eq!(
+            std::fs::read_to_string(root.join("dimo-browser/SKILL.md")).unwrap(),
+            include_str!("dimo-browser/SKILL.zh-CN.md")
+        );
+    }
+}
+
+#[test]
 fn remove_skill_entry_handles_directory_symlinks_and_readonly_directories() {
     let temp = tempfile::tempdir().unwrap();
     let target_dir = temp.path().join("target-skill");
@@ -869,7 +943,7 @@ fn sync_builtin_workflow_pulse_skills_projects_into_store_and_agents() {
         store: temp.path().join("store"),
         agent_dirs: BTreeMap::from([("codex".to_string(), codex_dir.clone())]),
     };
-    sync_builtin_workflow_pulse_skills_with_layout(&layout).unwrap();
+    sync_builtin_workflow_pulse_skills_with_layout(&layout, UiLocale::En).unwrap();
 
     for skill_id in [
         "dimo-cli",
@@ -926,7 +1000,7 @@ fn sync_builtin_dimo_cli_updates_owned_copies_and_respects_user_owned_dir() {
         ]),
     };
 
-    sync_builtin_workflow_pulse_skills_with_layout(&layout).unwrap();
+    sync_builtin_workflow_pulse_skills_with_layout(&layout, UiLocale::En).unwrap();
 
     let expected = include_str!("dimo-cli/SKILL.md");
     assert_eq!(
@@ -957,8 +1031,9 @@ fn sync_bot_home_skills_projects_dimo_bot_browser_and_dimo_cli() {
         agent_dirs: BTreeMap::new(),
     };
     let host_bot_skill_dir = skills_store.join("dimo-bot");
-    sync_host_multi_agent_skill_with_layout(true, &layout, &host_bot_skill_dir).unwrap();
-    sync_builtin_workflow_pulse_skills_with_layout(&layout).unwrap();
+    sync_host_multi_agent_skill_with_layout(true, &layout, &host_bot_skill_dir, UiLocale::En)
+        .unwrap();
+    sync_builtin_workflow_pulse_skills_with_layout(&layout, UiLocale::En).unwrap();
 
     let bot_home = temp.path().join("bot-home");
     std::fs::create_dir_all(&bot_home).unwrap();

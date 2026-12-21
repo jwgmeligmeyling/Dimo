@@ -46,7 +46,9 @@ export default {
 
     ctx.ui.registerSettingsPage({
       id: 'computer-use',
-      title: '电脑控制',
+      title: /^zh\b/i.test(document.documentElement.lang)
+        ? '电脑控制'
+        : 'Computer Use',
       icon: 'terminal',
       component: ComputerUseSettingsComponent,
     });

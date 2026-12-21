@@ -132,7 +132,7 @@ fn question_header(question: &AskUserQuestion, index: usize) -> String {
     let text = question.question.trim();
     if text.chars().count() <= 16 {
         return if text.is_empty() {
-            format!("问题 {}", index + 1)
+            workspace_utils::ui_text!("Question {}", "问题 {}", index + 1)
         } else {
             text.to_string()
         };

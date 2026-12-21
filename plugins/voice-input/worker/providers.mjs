@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import { stripBase64DataUrlPrefix } from './audio.mjs';
 import { isLocalhostUrl } from './config.mjs';
 import { buildWhisperPrompt, parseVocabularyList } from './textProcessing.mjs';
@@ -334,14 +335,19 @@ export function extractTranscriptionText(payload) {
 
 export function classifyCloudError(status, detail = '', provider = 'cloud') {
   const cleanDetail = String(detail || '').trim();
-  const suffix = cleanDetail ? `（${cleanDetail.slice(0, 140)}）` : '';
+  const suffix = cleanDetail
+    ? tr(` (${cleanDetail.slice(0, 140)})`, `（${cleanDetail.slice(0, 140)}）`)
+    : '';
 
   if (status === 401 || status === 402 || status === 403) {
     return {
       code: 'rejected-key',
       action: 'settings',
       retryable: false,
-      message: `API 密钥无效或额度不足（HTTP ${status}）${suffix}`,
+      message: tr(
+        `The API key is invalid or out of quota (HTTP ${status})${suffix}`,
+        `API 密钥无效或额度不足（HTTP ${status}）${suffix}`
+      ),
     };
   }
   if (status === 404) {
@@ -349,7 +355,10 @@ export function classifyCloudError(status, detail = '', provider = 'cloud') {
       code: 'model-unavailable',
       action: 'settings',
       retryable: false,
-      message: `语音模型或接口路径不可用（HTTP 404）${suffix}`,
+      message: tr(
+        `The speech model or endpoint is unavailable (HTTP 404)${suffix}`,
+        `语音模型或接口路径不可用（HTTP 404）${suffix}`
+      ),
     };
   }
   if (status === 429) {
@@ -357,7 +366,10 @@ export function classifyCloudError(status, detail = '', provider = 'cloud') {
       code: 'rate-limit',
       action: 'retry',
       retryable: true,
-      message: `请求过于频繁（HTTP 429），请稍后重试${suffix}`,
+      message: tr(
+        `Too many requests (HTTP 429). Try again later.${suffix}`,
+        `请求过于频繁（HTTP 429），请稍后重试${suffix}`
+      ),
     };
   }
   if (status >= 500) {
@@ -365,13 +377,19 @@ export function classifyCloudError(status, detail = '', provider = 'cloud') {
       code: 'unavailable',
       action: 'retry',
       retryable: true,
-      message: `${provider} 语音服务暂时不可用（HTTP ${status}）${suffix}`,
+      message: tr(
+        `The ${provider} speech service is temporarily unavailable (HTTP ${status})${suffix}`,
+        `${provider} 语音服务暂时不可用（HTTP ${status}）${suffix}`
+      ),
     };
   }
   return {
     code: 'transcription-failed',
     action: 'retry',
     retryable: true,
-    message: `语音转写请求失败（HTTP ${status || 'ERR'}）${suffix}`,
+    message: tr(
+      `Transcription request failed (HTTP ${status || 'ERR'})${suffix}`,
+      `语音转写请求失败（HTTP ${status || 'ERR'}）${suffix}`
+    ),
   };
 }

@@ -314,7 +314,12 @@ pub async fn save_agent_skill_with_storage(
     let target = dirs
         .into_iter()
         .find(|dir| dir.scope == scope && !dir.read_only)
-        .ok_or_else(|| SkillError::Validation("当前作用域没有可写的技能目录".to_string()))?;
+        .ok_or_else(|| {
+            SkillError::Validation(workspace_utils::ui_text!(
+                "This scope has no writable skills folder",
+                "当前作用域没有可写的技能目录"
+            ))
+        })?;
 
     // Preserve an existing flat-file layout (Codex); otherwise use a directory.
     let md_file = target.path.join(format!("{id}.md"));
@@ -427,9 +432,10 @@ pub async fn delete_agent_skill_with_storage(
     for dir in dirs.into_iter().filter(|dir| dir.scope == scope) {
         if let Some(entry) = resolve_skill_entry(&dir, &id, allow_md) {
             if dir.read_only {
-                return Err(SkillError::Validation(
-                    "系统技能为只读，无法删除".to_string(),
-                ));
+                return Err(SkillError::Validation(workspace_utils::ui_text!(
+                    "System skills are read-only and can't be deleted",
+                    "系统技能为只读，无法删除"
+                )));
             }
             let entry_to_remove = entry.clone();
             tokio::task::spawn_blocking(move || remove_skill_entry(&entry_to_remove))
@@ -579,8 +585,13 @@ pub(super) fn symlink_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 pub(super) fn remove_if_exists(path: &Path) -> Result<(), SkillError> {
     if std::fs::symlink_metadata(path).is_ok() {
-        remove_skill_entry(path)
-            .map_err(|e| SkillError::Other(format!("删除 {} 失败: {e}", display_path(path))))?;
+        remove_skill_entry(path).map_err(|e| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to delete {}: {e}",
+                "删除 {} 失败: {e}",
+                display_path(path)
+            ))
+        })?;
     }
     Ok(())
 }
@@ -590,15 +601,24 @@ pub(super) fn remove_if_exists(path: &Path) -> Result<(), SkillError> {
 /// copy if the OS rejects it (Windows without Developer Mode / admin).
 pub(super) fn place_skill(src: &Path, dest: &Path, link: bool) -> Result<(), SkillError> {
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SkillError::Other(format!("创建目录失败: {e}")))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            SkillError::Other(workspace_utils::ui_text!(
+                "Failed to create folder: {e}",
+                "创建目录失败: {e}"
+            ))
+        })?;
     }
     remove_if_exists(dest)?;
     if link && symlink_dir(src, dest).is_ok() {
         return Ok(());
     }
-    copy_dir_all(src, dest)
-        .map_err(|e| SkillError::Other(format!("复制技能到 {} 失败: {e}", display_path(dest))))
+    copy_dir_all(src, dest).map_err(|e| {
+        SkillError::Other(workspace_utils::ui_text!(
+            "Failed to copy skill to {}: {e}",
+            "复制技能到 {} 失败: {e}",
+            display_path(dest)
+        ))
+    })
 }
 
 pub async fn scan_local_skills_with_custom_targets(

@@ -73,7 +73,7 @@ fn build_effort_option(spec: &EngineEffortSpec) -> AcpSessionConfigOption {
         .collect();
     AcpSessionConfigOption::select(
         "effort",
-        "推理强度",
+        workspace_utils::ui_text!("Reasoning effort", "推理强度"),
         spec.default_value.clone(),
         SessionConfigSelectOptions::Ungrouped(choices),
     )

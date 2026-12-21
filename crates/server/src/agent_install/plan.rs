@@ -395,7 +395,7 @@ pub(super) fn profile_node_requirements(plan: &ResolvedInstallPlan) -> Vec<Strin
     }
     for dep in profile.dependencies {
         if dep.required && dep.executable.eq_ignore_ascii_case("node") {
-            let req = dep.requirement.trim();
+            let req = dep.requirement.en().trim();
             if !req.is_empty() && !requirements.iter().any(|existing| existing == req) {
                 requirements.push(req.to_string());
             }

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ComputerUseSettingsView, {
   catalogItems,
   resolveBrokerSurface,
@@ -37,11 +37,16 @@ beforeAll(() => {
       KeyboardEvent: dom.window.KeyboardEvent,
       MouseEvent: dom.window.MouseEvent,
       Node: dom.window.Node,
+      MutationObserver: dom.window.MutationObserver,
       IS_REACT_ACT_ENVIRONMENT: true,
     });
   } else {
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   }
+});
+
+beforeEach(() => {
+  document.documentElement.lang = 'zh-CN';
 });
 
 describe('ComputerUseSettingsView (OS-level fast authorization)', () => {
@@ -238,6 +243,71 @@ describe('ComputerUseSettingsView (OS-level fast authorization)', () => {
     await act(async () => {
       closeAppPickerBtn?.click();
     });
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('shows no Chinese in an English UI', async () => {
+    document.documentElement.lang = 'en';
+    const settings: ComputerToolsSettings = {
+      enabled: true,
+      envOverride: null,
+      grantTimeoutSecs: 0,
+      stopShortcut: 'Ctrl+Alt+Shift+Period',
+      defaultStopShortcut: 'Ctrl+Alt+Shift+Period',
+      allowForeground: true,
+      defaultDelivery: 'background',
+      defaultBlocklist: [
+        { key: 'keychain', name: 'Keychain Access', blocked: true },
+      ],
+      customBlocklist: [],
+      allowWindowTools: true,
+      allowClipboard: true,
+    } as ComputerToolsSettings;
+    const activity = [
+      { app: 'Notepad', action: 'snapshot', outcome: 'done', at: Date.now() },
+    ];
+    const invokeMock = vi.fn(
+      async (handler: string, input?: Record<string, unknown> | null) => {
+        const method =
+          handler === 'surface.createSession' ? input?.rpcMethod : handler;
+        if (method === 'computer.getSettings') return settings;
+        if (method === 'computer.activity') return activity;
+        if (method === 'computer.snapshotState') {
+          return { settings, activity };
+        }
+        return {};
+      }
+    );
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        React.createElement(ComputerUseSettingsView, {
+          environment: {
+            pluginId: 'dimo-plugin-computer-use',
+            surfaceId: 'computer-use',
+            slot: 'settings.page',
+            invoke: invokeMock,
+          },
+        })
+      );
+    });
+
+    expect(container.textContent).toContain('Global emergency stop shortcut');
+    expect(container.textContent).toContain('Accessibility snapshot');
+    expect(container.textContent).toContain('Keychain Access');
+    expect(container.innerHTML).not.toMatch(/\p{Script=Han}/u);
+
+    await act(async () => {
+      document.documentElement.lang = 'zh-CN';
+    });
+    expect(container.textContent).toContain('全局紧急停止快捷键');
+    expect(container.textContent).toContain('钥匙串访问');
 
     await act(async () => {
       root.unmount();

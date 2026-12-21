@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentSessionConfigOption } from 'shared/types';
+import i18n from '@/i18n';
 import {
   advertisedSessionConfigValues,
   configOptionDisplayState,
@@ -341,5 +342,33 @@ describe('Agent-advertised choice presentation', () => {
         },
       ])
     ).toEqual({ model: 'grok-4.6', effort: 'high' });
+  });
+});
+
+describe('built-in reasoning-effort label', () => {
+  const effort = (label: string, key = 'effort'): AgentSessionConfigOption => ({
+    key,
+    label,
+    category: 'thought_level',
+    value: 'high',
+    choices: [{ value: 'high', label: 'High' }],
+  });
+  const shown = (option: AgentSessionConfigOption) =>
+    visibleSessionConfigOptions([option])[0].label;
+
+  it('follows the UI language even when the controls were stored in another', async () => {
+    const language = i18n.language;
+    try {
+      await i18n.changeLanguage('en');
+      expect(shown(effort('推理强度'))).toBe('Reasoning effort');
+      await i18n.changeLanguage('zh-CN');
+      expect(shown(effort('Reasoning effort'))).toBe('推理强度');
+      expect(shown(effort('Work intensity'))).toBe('Work intensity');
+      expect(shown(effort('Reasoning effort', 'reasoning_effort'))).toBe(
+        'Reasoning effort'
+      );
+    } finally {
+      await i18n.changeLanguage(language);
+    }
   });
 });

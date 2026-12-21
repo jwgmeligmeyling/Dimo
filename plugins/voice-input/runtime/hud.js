@@ -8,6 +8,8 @@
  *   with Retry (using retained failed audio) / Settings buttons during `error`.
  */
 
+import { tr } from './i18n.js';
+
 export const VOICE_HUD_POSITION_STORAGE_KEY = 'dimo.voice-input.hud-position';
 
 function loadPersistedHudPosition() {
@@ -91,6 +93,14 @@ export function createFloatingHudController(controller, options = {}) {
   let errorRetryBtn = null;
   let errorSettingsBtn = null;
 
+  // Setters for the fixed labels of the elements on screen. `render` runs them
+  // again so the labels follow a UI language change.
+  let labelSetters = [];
+  const setLabel = (apply) => {
+    labelSetters.push(apply);
+    apply();
+  };
+
   const accentColor = 'var(--color-accent, hsl(var(--primary)))';
   const onAccentColor =
     'var(--color-on-accent, hsl(var(--primary-foreground, 0 0% 100%)))';
@@ -131,6 +141,7 @@ export function createFloatingHudController(controller, options = {}) {
       hudDragCleanup = null;
     }
     if (hudRoot) {
+      labelSetters = [];
       hudRoot.remove();
       hudRoot = null;
       hudCancelBtn = null;
@@ -145,6 +156,7 @@ export function createFloatingHudController(controller, options = {}) {
 
   const destroyOverlayCard = () => {
     if (hudOverlayCard) {
+      labelSetters = [];
       hudOverlayCard.remove();
       hudOverlayCard = null;
       hudOverlayMode = null;
@@ -191,7 +203,12 @@ export function createFloatingHudController(controller, options = {}) {
     // children[0]: Cancel button
     hudCancelBtn = document.createElement('button');
     hudCancelBtn.type = 'button';
-    hudCancelBtn.setAttribute('aria-label', '取消语音输入');
+    setLabel(() =>
+      hudCancelBtn.setAttribute(
+        'aria-label',
+        tr('Cancel voice input', '取消语音输入')
+      )
+    );
     hudCancelBtn.setAttribute('data-testid', 'voice-hud-cancel');
     hudCancelBtn.style.cssText = [
       'width:22px',
@@ -260,7 +277,12 @@ export function createFloatingHudController(controller, options = {}) {
     // children[2]: Confirm button (contrast-safe on-accent color)
     hudConfirmBtn = document.createElement('button');
     hudConfirmBtn.type = 'button';
-    hudConfirmBtn.setAttribute('aria-label', '完成语音输入');
+    setLabel(() =>
+      hudConfirmBtn.setAttribute(
+        'aria-label',
+        tr('Finish voice input', '完成语音输入')
+      )
+    );
     hudConfirmBtn.setAttribute('data-testid', 'voice-hud-confirm');
     hudConfirmBtn.style.cssText = [
       'width:22px',
@@ -294,7 +316,9 @@ export function createFloatingHudController(controller, options = {}) {
     hudSkipBtn = document.createElement('button');
     hudSkipBtn.type = 'button';
     hudSkipBtn.setAttribute('data-testid', 'voice-hud-skip-cleanup');
-    hudSkipBtn.textContent = '跳过润色';
+    setLabel(() => {
+      hudSkipBtn.textContent = tr('Skip polishing', '跳过润色');
+    });
     hudSkipBtn.style.cssText = [
       'display:none',
       'height:22px',
@@ -463,7 +487,9 @@ export function createFloatingHudController(controller, options = {}) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('data-testid', testId);
-        btn.textContent = label;
+        setLabel(() => {
+          btn.textContent = label();
+        });
         btn.style.cssText =
           'height:24px;padding:0 10px;border-radius:7px;border:none;font-size:12px;font-weight:500;cursor:pointer;';
         btn.onclick = (ev) => {
@@ -476,8 +502,16 @@ export function createFloatingHudController(controller, options = {}) {
         return btn;
       };
 
-      previewCleanedTab = makeTabBtn('润色版', 'cleaned', 'voice-preview-tab-cleaned');
-      previewRawTab = makeTabBtn('原始识别', 'raw', 'voice-preview-tab-raw');
+      previewCleanedTab = makeTabBtn(
+        () => tr('Polished', '润色版'),
+        'cleaned',
+        'voice-preview-tab-cleaned'
+      );
+      previewRawTab = makeTabBtn(
+        () => tr('Raw transcript', '原始识别'),
+        'raw',
+        'voice-preview-tab-raw'
+      );
       tabsWrap.append(previewCleanedTab, previewRawTab);
 
       previewMetaLabel = document.createElement('span');
@@ -514,7 +548,9 @@ export function createFloatingHudController(controller, options = {}) {
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.setAttribute('data-testid', 'voice-preview-cancel');
-      cancelBtn.textContent = '取消 (Esc)';
+      setLabel(() => {
+        cancelBtn.textContent = tr('Cancel (Esc)', '取消 (Esc)');
+      });
       cancelBtn.style.cssText =
         'height:28px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:var(--text-muted, #a1a1aa);font-size:12px;cursor:pointer;';
       cancelBtn.onclick = () => controller.cancelPreview();
@@ -522,7 +558,9 @@ export function createFloatingHudController(controller, options = {}) {
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.setAttribute('data-testid', 'voice-preview-copy');
-      copyBtn.textContent = '复制';
+      setLabel(() => {
+        copyBtn.textContent = tr('Copy', '复制');
+      });
       copyBtn.style.cssText =
         'height:28px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:var(--text-strong, #fafafa);font-size:12px;cursor:pointer;';
       copyBtn.onclick = () => {
@@ -539,7 +577,9 @@ export function createFloatingHudController(controller, options = {}) {
       const insertRawBtn = document.createElement('button');
       insertRawBtn.type = 'button';
       insertRawBtn.setAttribute('data-testid', 'voice-preview-insert-raw');
-      insertRawBtn.textContent = '插入原文';
+      setLabel(() => {
+        insertRawBtn.textContent = tr('Insert raw', '插入原文');
+      });
       insertRawBtn.style.cssText =
         'height:28px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:transparent;color:var(--text-strong, #fafafa);font-size:12px;cursor:pointer;';
       insertRawBtn.onclick = () => void controller.commitPreview(true);
@@ -547,7 +587,9 @@ export function createFloatingHudController(controller, options = {}) {
       const insertBtn = document.createElement('button');
       insertBtn.type = 'button';
       insertBtn.setAttribute('data-testid', 'voice-preview-confirm');
-      insertBtn.textContent = '确认插入 (Enter)';
+      setLabel(() => {
+        insertBtn.textContent = tr('Insert (Enter)', '确认插入 (Enter)');
+      });
       insertBtn.style.cssText = [
         'height:28px',
         'padding:0 12px',
@@ -581,7 +623,11 @@ export function createFloatingHudController(controller, options = {}) {
     }
     if (previewMetaLabel) {
       const ms = draft.latencyMs ? `${draft.latencyMs}ms` : '';
-      previewMetaLabel.textContent = [draft.provider, draft.usedLlm ? 'LLM 润色' : '', ms]
+      previewMetaLabel.textContent = [
+        draft.provider,
+        draft.usedLlm ? tr('LLM polish', 'LLM 润色') : '',
+        ms,
+      ]
         .filter(Boolean)
         .join(' · ');
     }
@@ -621,7 +667,7 @@ export function createFloatingHudController(controller, options = {}) {
       errorRetryBtn = document.createElement('button');
       errorRetryBtn.type = 'button';
       errorRetryBtn.setAttribute('data-testid', 'voice-hud-retry');
-      errorRetryBtn.textContent = '重试';
+      errorRetryBtn.textContent = tr('Retry', '重试');
       errorRetryBtn.style.cssText = [
         'height:26px',
         'padding:0 10px',
@@ -639,7 +685,7 @@ export function createFloatingHudController(controller, options = {}) {
       errorSettingsBtn = document.createElement('button');
       errorSettingsBtn.type = 'button';
       errorSettingsBtn.setAttribute('data-testid', 'voice-hud-settings');
-      errorSettingsBtn.textContent = '设置';
+      errorSettingsBtn.textContent = tr('Settings', '设置');
       errorSettingsBtn.style.cssText =
         'height:26px;padding:0 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:transparent;color:var(--text-strong, #fafafa);font-size:12px;cursor:pointer;flex-shrink:0;';
       errorSettingsBtn.onclick = () => {
@@ -649,7 +695,9 @@ export function createFloatingHudController(controller, options = {}) {
 
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
-      closeBtn.setAttribute('aria-label', '关闭错误提示');
+      setLabel(() =>
+        closeBtn.setAttribute('aria-label', tr('Dismiss error', '关闭错误提示'))
+      );
       closeBtn.setAttribute('data-testid', 'voice-hud-error-close');
       closeBtn.textContent = '×';
       closeBtn.style.cssText =
@@ -661,16 +709,22 @@ export function createFloatingHudController(controller, options = {}) {
     }
 
     if (errorTextEl) {
-      errorTextEl.textContent = snap.lastError || '语音识别失败';
+      errorTextEl.textContent =
+        snap.lastError || tr('Speech recognition failed', '语音识别失败');
     }
     if (errorRetryBtn) {
-      errorRetryBtn.textContent = snap.canRetry ? '重新转写' : '重试';
+      errorRetryBtn.textContent = snap.canRetry
+        ? tr('Transcribe again', '重新转写')
+        : tr('Retry', '重试');
       errorRetryBtn.style.display = 'inline-flex';
     }
     if (errorSettingsBtn) {
       const showSettings = snap.errorAction === 'settings' || snap.errorAction === 'models';
       errorSettingsBtn.style.display = showSettings ? 'inline-flex' : 'none';
-      errorSettingsBtn.textContent = snap.errorAction === 'models' ? '模型设置' : '设置';
+      errorSettingsBtn.textContent =
+        snap.errorAction === 'models'
+          ? tr('Model settings', '模型设置')
+          : tr('Settings', '设置');
     }
   };
 
@@ -684,6 +738,8 @@ export function createFloatingHudController(controller, options = {}) {
       }
       return;
     }
+
+    for (const apply of labelSetters) apply();
 
     if (snap.state === 'preview' && snap.previewDraft) {
       destroyCapsule();
@@ -732,10 +788,14 @@ export function createFloatingHudController(controller, options = {}) {
     });
 
     if (hudPhaseLabel) {
-      if (snap.state === 'preparing') hudPhaseLabel.textContent = '准备中';
-      else if (snap.state === 'recording') hudPhaseLabel.textContent = snap.durationLabel || '0:00';
-      else if (snap.state === 'transcribing') hudPhaseLabel.textContent = '转写中';
-      else if (snap.state === 'post-processing') hudPhaseLabel.textContent = '润色中';
+      if (snap.state === 'preparing')
+        hudPhaseLabel.textContent = tr('Preparing', '准备中');
+      else if (snap.state === 'recording')
+        hudPhaseLabel.textContent = snap.durationLabel || '0:00';
+      else if (snap.state === 'transcribing')
+        hudPhaseLabel.textContent = tr('Transcribing', '转写中');
+      else if (snap.state === 'post-processing')
+        hudPhaseLabel.textContent = tr('Polishing', '润色中');
       else hudPhaseLabel.textContent = '';
     }
 
