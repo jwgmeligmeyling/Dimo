@@ -20,6 +20,7 @@ import type { ElectronBrowserController } from './browser/controller';
 import type { NativeTabsRpcClient } from './browser/nativeTabsRpc';
 import type { DesktopChromeManager } from './chrome';
 import type { DeepLinkManager } from './deeplink';
+import { desktopLanguageFromTag } from './desktopLanguage';
 import type { DesktopToastManager } from './desktopToast';
 import {
   AuthorizedLocalPathRegistry,
@@ -90,6 +91,7 @@ const LOCAL_HOST_ONLY_SHELL_COMMANDS = new Set<string>([
   'take_pending_desktop_toast_activation',
   'take_pending_open_files',
   'update_tray_badge',
+  'set_ui_language',
   'electron_browser_attach',
   'electron_browser_detach',
   'electron_browser_extensions',
@@ -831,6 +833,14 @@ export function registerIpcHandlers(context: IpcContext): void {
           const style = typeof args?.style === 'string' ? args.style : 'default';
           const theme = typeof args?.theme === 'string' ? args.theme : 'light';
           chrome.setAppIcon(callerLabel, style, theme);
+          return null;
+        }
+        case 'set_ui_language': {
+          chrome.setLanguage(
+            desktopLanguageFromTag(
+              typeof args?.language === 'string' ? args.language : undefined
+            )
+          );
           return null;
         }
         case 'electron_browser_extensions':

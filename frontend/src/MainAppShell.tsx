@@ -22,6 +22,7 @@ import { Toaster } from '@/components/ui/toast';
 import { ProjectWindowManager } from '@/components/layout/ProjectWindowManager';
 import { DesktopWindowControls } from '@/components/settings/DesktopWindowControls';
 import { ElectronBrowserHost } from '@/features/host-browser/ElectronBrowserHost';
+import { NativeLanguageSync } from '@/components/layout/NativeLanguageSync';
 import { TrayBadgeSync } from '@/components/layout/TrayBadgeSync';
 import { FocusConversationListener } from '@/components/layout/FocusConversationListener';
 import { HotkeysProvider } from 'react-hotkeys-hook';
@@ -331,6 +332,7 @@ function MainAppContent({ children }: { children: ReactNode }) {
         <AgentWorkbenchProvider>
           {shouldManageProjectWindows ? <ProjectWindowManager /> : null}
           {isMainDesktopWindow ? <TrayBadgeSync /> : null}
+          {isMainDesktopWindow ? <NativeLanguageSync /> : null}
           <ThemedToaster />
           <StartupOverlayContext.Provider
             value={

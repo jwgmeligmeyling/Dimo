@@ -721,6 +721,7 @@ export const DESKTOP_SHELL_COMMANDS = [
   'activate_desktop_toast',
   'hide_desktop_toast',
   'set_app_icon',
+  'set_ui_language',
   'update_tray_badge',
   'host_client_delete',
   'revoke_host_device',

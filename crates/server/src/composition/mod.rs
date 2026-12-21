@@ -171,6 +171,7 @@ impl HeadlessServer {
         mut config: ServerBootstrapConfig,
     ) -> Result<Self, ServerBootstrapError> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        utils::ui_locale::refresh_from_settings(&utils::assets::settings_path());
         if config.desktop_mode {
             config.server = config.server.with_desktop_mode(true);
         }
@@ -884,6 +885,7 @@ impl HeadlessServer {
             settings_watcher = crate::desktop::settings_watcher::start(
                 host.events.clone(),
                 Some(Arc::new(move || {
+                    utils::ui_locale::refresh_from_settings(&utils::assets::settings_path());
                     proxy_handle.spawn(async {
                         crate::init_system_proxy().await;
                     });

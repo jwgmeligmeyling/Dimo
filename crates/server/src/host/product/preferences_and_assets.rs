@@ -96,6 +96,7 @@ impl ServerApplicationDomains {
         )
         .await
         .map_err(internal_error)?;
+        utils::ui_locale::refresh(stored.get("language").and_then(Value::as_str));
         if touches_account_connectivity {
             crate::host::connectivity::account_daemon::notify_connectivity_changed();
         }

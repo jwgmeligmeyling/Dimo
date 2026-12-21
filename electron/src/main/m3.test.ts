@@ -226,6 +226,7 @@ import {
   encodeSinglePngIco,
   resolveAppIconAssetPath,
 } from './chrome';
+import { DESKTOP_CHROME_COPY } from './desktopLanguage';
 import {
   isValidCrashReportFilename,
   writeFallbackCrashReport,
@@ -709,6 +710,7 @@ describe('desktop chrome assets, badge bitmap, and crash fallback', () => {
     const onOpenSettings = vi.fn();
     const template = buildMacOsMenuTemplate({
       appName: 'Dimo',
+      copy: DESKTOP_CHROME_COPY.en,
       onNewWindow: vi.fn(),
       onOpenSettings,
       onExitRequested: vi.fn(),
@@ -734,6 +736,7 @@ describe('desktop chrome assets, badge bitmap, and crash fallback', () => {
       const windows = new WindowManager({ preloadPath: '/preload.js' });
       const chrome = new DesktopChromeManager({
         windows,
+        language: 'en',
         onExitRequested: async () => undefined,
       });
       chrome.install();

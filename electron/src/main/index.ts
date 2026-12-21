@@ -23,6 +23,7 @@ import {
   installCrashHandlers,
 } from './crashReporter';
 import { DeepLinkManager } from './deeplink';
+import { resolveDesktopLanguage, SYSTEM_LOCALE_ENV } from './desktopLanguage';
 import { DesktopToastManager } from './desktopToast';
 import { registerIpcHandlers } from './ipc';
 import { PowerResumeBridge } from './powerBridge';
@@ -507,7 +508,9 @@ if (!gotLock) {
         visualStore,
       });
 
+      const systemLocale = app.getPreferredSystemLanguages()[0] ?? app.getLocale();
       const sidecarStartPromise = sidecar.start({
+        env: { ...process.env, [SYSTEM_LOCALE_ENV]: systemLocale },
         repoRoot,
         resourcesDir,
         dataDir: activeDataDir,
@@ -629,6 +632,7 @@ if (!gotLock) {
         repoRoot,
         dataDir: initialDataDir,
         defaultIconPath: iconPath,
+        language: resolveDesktopLanguage(initialDataDir, systemLocale),
         onExitRequested: gracefulExit,
       });
       chrome.install();

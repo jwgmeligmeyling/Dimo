@@ -21,6 +21,7 @@ pub mod stream_lines;
 pub mod text;
 pub mod tokio;
 pub mod tunnel;
+pub mod ui_locale;
 pub mod version;
 
 pub const DEFAULT_SITE_ORIGIN: &str = "https://dimo-ai.com";

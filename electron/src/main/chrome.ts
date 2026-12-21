@@ -12,6 +12,11 @@ import {
 
 import { isLocalDesktopWindowLabel } from '../shared/ipcContract';
 import { LAUNCH_ARG_NEW_WINDOW, LAUNCH_ARG_OPEN_SETTINGS } from './deeplink';
+import {
+  DESKTOP_CHROME_COPY,
+  type DesktopChromeCopy,
+  type DesktopLanguage,
+} from './desktopLanguage';
 import type { WindowManager } from './windows';
 
 export const APP_ICON_ASSET_FILES = {
@@ -162,6 +167,7 @@ export interface DesktopChromeManagerOptions {
   repoRoot?: string;
   dataDir?: string;
   defaultIconPath?: string;
+  language: DesktopLanguage;
   onExitRequested: () => Promise<void>;
 }
 
@@ -169,9 +175,25 @@ export class DesktopChromeManager {
   private readonly options: DesktopChromeManagerOptions;
   private tray: Tray | null = null;
   private currentAppIcon: NativeImage | null = null;
+  private language: DesktopLanguage;
 
   constructor(options: DesktopChromeManagerOptions) {
     this.options = options;
+    this.language = options.language;
+  }
+
+  private get copy(): DesktopChromeCopy {
+    return DESKTOP_CHROME_COPY[this.language];
+  }
+
+  /** Follows the UI language chosen in Settings without recreating the tray icon. */
+  setLanguage(language: DesktopLanguage): void {
+    if (language === this.language) {
+      return;
+    }
+    this.language = language;
+    this.tray?.setContextMenu(this.buildTrayMenu());
+    this.installPlatformMenus();
   }
 
   setDataDir(dataDir: string | undefined): void {
@@ -180,6 +202,10 @@ export class DesktopChromeManager {
 
   install(): void {
     this.installTray();
+    this.installPlatformMenus();
+  }
+
+  private installPlatformMenus(): void {
     if (process.platform === 'darwin') {
       this.installMacOsMenu();
       this.installMacOsDockMenu();
@@ -356,42 +382,7 @@ export class DesktopChromeManager {
     try {
       const tray = new Tray(icon);
       tray.setToolTip('Dimo');
-      const contextMenu = Menu.buildFromTemplate([
-        {
-          label: '新建窗口',
-          click: () => {
-            this.options.windows.openAppWindow();
-          },
-        },
-        {
-          label: '打开设置',
-          click: () => {
-            this.options.windows.openSettingsWindow('main');
-          },
-        },
-        { type: 'separator' },
-        {
-          label: '显示 Dimo',
-          click: () => {
-            this.options.windows.showMainWindow();
-          },
-        },
-        {
-          label: '隐藏窗口',
-          click: () => {
-            this.options.windows.hideMainWindow();
-          },
-        },
-        { type: 'separator' },
-        {
-          label: '退出 Dimo',
-          click: () => {
-            void this.options.onExitRequested();
-          },
-        },
-      ]);
-
-      tray.setContextMenu(contextMenu);
+      tray.setContextMenu(this.buildTrayMenu());
       tray.on('click', () => {
         this.options.windows.showMainWindow();
       });
@@ -405,9 +396,47 @@ export class DesktopChromeManager {
     }
   }
 
+  private buildTrayMenu(): Menu {
+    return Menu.buildFromTemplate([
+      {
+        label: this.copy.newWindow,
+        click: () => {
+          this.options.windows.openAppWindow();
+        },
+      },
+      {
+        label: this.copy.openSettings,
+        click: () => {
+          this.options.windows.openSettingsWindow('main');
+        },
+      },
+      { type: 'separator' },
+      {
+        label: this.copy.showDimo,
+        click: () => {
+          this.options.windows.showMainWindow();
+        },
+      },
+      {
+        label: this.copy.hideWindow,
+        click: () => {
+          this.options.windows.hideMainWindow();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: this.copy.quitDimo,
+        click: () => {
+          void this.options.onExitRequested();
+        },
+      },
+    ]);
+  }
+
   private installMacOsMenu(): void {
     const template = buildMacOsMenuTemplate({
       appName: app.name || 'Dimo',
+      copy: this.copy,
       onNewWindow: () => this.options.windows.openAppWindow(),
       onOpenSettings: () =>
         this.options.windows.openSettingsWindow(
@@ -426,11 +455,11 @@ export class DesktopChromeManager {
     }
     const dockMenu = Menu.buildFromTemplate([
       {
-        label: '新建窗口',
+        label: this.copy.newWindow,
         click: () => this.options.windows.openAppWindow(),
       },
       {
-        label: '打开设置',
+        label: this.copy.openSettings,
         click: () =>
           this.options.windows.openSettingsWindow(
             this.options.windows.getFocusedWindowLabel()
@@ -451,16 +480,16 @@ export class DesktopChromeManager {
           arguments: LAUNCH_ARG_NEW_WINDOW,
           iconPath: process.execPath,
           iconIndex: 0,
-          title: '新建窗口',
-          description: '打开新的 Dimo 窗口',
+          title: this.copy.newWindow,
+          description: this.copy.newWindowDescription,
         },
         {
           program: process.execPath,
           arguments: LAUNCH_ARG_OPEN_SETTINGS,
           iconPath: process.execPath,
           iconIndex: 0,
-          title: '打开设置',
-          description: '打开 Dimo 设置窗口',
+          title: this.copy.openSettings,
+          description: this.copy.openSettingsDescription,
         },
       ]);
     } catch {
@@ -471,6 +500,7 @@ export class DesktopChromeManager {
 
 export interface MacOsMenuTemplateOptions {
   appName: string;
+  copy: DesktopChromeCopy;
   onNewWindow: () => void;
   onOpenSettings: () => void;
   onExitRequested: () => void;
@@ -479,6 +509,7 @@ export interface MacOsMenuTemplateOptions {
 export function buildMacOsMenuTemplate(
   options: MacOsMenuTemplateOptions
 ): MenuItemConstructorOptions[] {
+  const { copy } = options;
   return [
     {
       label: options.appName || 'Dimo',
@@ -486,12 +517,12 @@ export function buildMacOsMenuTemplate(
         { role: 'about' },
         { type: 'separator' },
         {
-          label: '新建窗口',
+          label: copy.newWindow,
           accelerator: 'CmdOrCtrl+N',
           click: options.onNewWindow,
         },
         {
-          label: '打开设置',
+          label: copy.openSettings,
           accelerator: 'CmdOrCtrl+,',
           click: options.onOpenSettings,
         },
@@ -503,21 +534,21 @@ export function buildMacOsMenuTemplate(
         { role: 'unhide' },
         { type: 'separator' },
         {
-          label: '退出 Dimo',
+          label: copy.quitDimo,
           accelerator: 'CmdOrCtrl+Q',
           click: options.onExitRequested,
         },
       ],
     },
     {
-      label: '文件',
+      label: copy.file,
       submenu: [
         {
-          label: '新建窗口',
+          label: copy.newWindow,
           click: options.onNewWindow,
         },
         {
-          label: '打开设置',
+          label: copy.openSettings,
           click: options.onOpenSettings,
         },
         { type: 'separator' },
@@ -525,7 +556,7 @@ export function buildMacOsMenuTemplate(
       ],
     },
     {
-      label: '编辑',
+      label: copy.edit,
       submenu: [
         { role: 'undo' },
         { role: 'redo' },
@@ -539,11 +570,11 @@ export function buildMacOsMenuTemplate(
       ],
     },
     {
-      label: '显示',
+      label: copy.view,
       submenu: [{ role: 'togglefullscreen' }],
     },
     {
-      label: '窗口',
+      label: copy.window,
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },

@@ -88,7 +88,7 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: Dimo requires microphone access for voice input and audio features.
     NSCameraUsageDescription: Dimo requires camera access for video calls and media features.
-    NSScreenCaptureUsageDescription: Dimo 需要屏幕录制权限以向配对的手机端实时投屏桌面与单窗口画面。
+    NSScreenCaptureUsageDescription: Dimo requires screen recording access to stream the desktop and individual windows to paired mobile devices.
     CFBundleDocumentTypes:
       - CFBundleTypeName: Dimo Previewable Document
         CFBundleTypeRole: Viewer

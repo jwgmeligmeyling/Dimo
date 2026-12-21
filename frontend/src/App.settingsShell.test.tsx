@@ -132,6 +132,9 @@ vi.mock('@/components/layout/ProjectWindowManager', () => ({
   },
 }));
 
+vi.mock('@/components/layout/NativeLanguageSync', () => ({
+  NativeLanguageSync: () => null,
+}));
 vi.mock('@/components/layout/TrayBadgeSync', () => ({
   TrayBadgeSync: () => {
     mounted.trayBadgeSync = true;
