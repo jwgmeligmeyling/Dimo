@@ -44,10 +44,16 @@ function getBuiltinTags(): Tag[] {
 
 let cachedTags: Tag[] | null = null;
 let cachedTagsAt = 0;
+// The cache holds localized built-in tags, so a language switch invalidates it.
+let cachedTagsLanguage = i18n.language;
 let pendingTagsRequest: Promise<Tag[]> | null = null;
 
 async function loadCachedTags(): Promise<Tag[]> {
   const now = Date.now();
+  if (cachedTagsLanguage !== i18n.language) {
+    cachedTagsLanguage = i18n.language;
+    cachedTags = null;
+  }
   if (cachedTags && now - cachedTagsAt < TAG_CACHE_TTL_MS) {
     return cachedTags;
   }

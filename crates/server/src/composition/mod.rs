@@ -883,10 +883,14 @@ impl HeadlessServer {
                 crate::desktop::release_startup_working_set(&search_pool).await;
             }));
             let proxy_handle = tokio::runtime::Handle::current();
+            let skill_domains = host.domains.clone();
             settings_watcher = crate::desktop::settings_watcher::start(
                 host.events.clone(),
                 Some(Arc::new(move || {
-                    utils::ui_locale::refresh_from_settings(&utils::assets::settings_path());
+                    if crate::desktop::settings_watcher::refresh_ui_language() {
+                        let domains = skill_domains.clone();
+                        proxy_handle.spawn(async move { domains.refresh_localized_skills().await });
+                    }
                     proxy_handle.spawn(async {
                         crate::init_system_proxy().await;
                     });

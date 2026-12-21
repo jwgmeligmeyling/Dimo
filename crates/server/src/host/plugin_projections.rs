@@ -231,6 +231,16 @@ impl ServerApplicationDomains {
         skill_result
     }
 
+    /// Agents read Skills from files, so a UI language switch rewrites them.
+    /// Native MCP entries of other apps are left alone; startup updates them.
+    pub(crate) async fn refresh_localized_skills(&self) {
+        static REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _serialized = REFRESH.lock().await;
+        // A language change must not reapply a stale delegation configuration.
+        let enabled = self.deployment.config().read().await.multi_agent_enabled;
+        sync_host_skills(enabled);
+    }
+
     pub(crate) async fn remove_plugin_projections(
         plugin: &InstalledPlugin,
     ) -> Result<(), ApplicationError> {
@@ -599,7 +609,11 @@ pub(crate) fn apply_host_multi_agent(
     if let Some(broker) = broker {
         broker.set_config(official_delegation_config(broker.config_snapshot(), gate));
     }
-    if let Err(error) = skills::sync_host_multi_agent_skill(config.multi_agent_enabled) {
+    sync_host_skills(config.multi_agent_enabled);
+}
+
+fn sync_host_skills(enabled: bool) {
+    if let Err(error) = skills::sync_host_multi_agent_skill(enabled) {
         tracing::warn!(%error, "multi-agent skill projection failed");
     }
     if let Err(error) = skills::sync_builtin_workflow_pulse_skills() {

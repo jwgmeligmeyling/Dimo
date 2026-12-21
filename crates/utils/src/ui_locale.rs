@@ -67,20 +67,20 @@ impl UiLocale {
 }
 
 /// Re-resolves the process locale from the stored `frontend.language`
-/// preference, falling back to the system locale.
-pub fn refresh(preference: Option<&str>) {
+/// preference, falling back to the system locale. Returns whether it changed.
+pub fn refresh(preference: Option<&str>) -> bool {
     let system: Vec<String> = [SYSTEM_LOCALE_ENV, "LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .filter_map(|key| std::env::var(key).ok())
         .collect();
     let locale = UiLocale::resolve(preference, system.iter().map(String::as_str));
-    CURRENT.store(locale as u8, Ordering::Relaxed);
+    CURRENT.swap(locale as u8, Ordering::Relaxed) != locale as u8
 }
 
 /// [`refresh`] from the settings document on disk. A missing or malformed file
 /// counts as "no preference".
-pub fn refresh_from_settings(path: &std::path::Path) {
-    refresh(read_preference(path).as_deref());
+pub fn refresh_from_settings(path: &std::path::Path) -> bool {
+    refresh(read_preference(path).as_deref())
 }
 
 fn read_preference(path: &std::path::Path) -> Option<String> {

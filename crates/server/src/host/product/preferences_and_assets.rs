@@ -96,7 +96,10 @@ impl ServerApplicationDomains {
         )
         .await
         .map_err(internal_error)?;
-        utils::ui_locale::refresh(stored.get("language").and_then(Value::as_str));
+        if crate::desktop::settings_watcher::refresh_ui_language() {
+            let domains = self.clone();
+            tokio::spawn(async move { domains.refresh_localized_skills().await });
+        }
         if touches_account_connectivity {
             crate::host::connectivity::account_daemon::notify_connectivity_changed();
         }
