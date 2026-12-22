@@ -14,12 +14,15 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   trace({ method, params });
   if (method === 'initialize') {
+    // Answer late: discovery passes, then the identity check stalls as well.
+    if (process.env.STALL) await new Promise((resolve) => setTimeout(resolve, 6000));
     send({ id, result: { instructions: 'SCP framing', capabilities: { tools: {} } } });
   } else if (method === 'tools/list') {
     send({ id, result: { tools } });
   } else if (method === 'tools/call') {
     if (params.arguments?.crash) process.exit(1);
     const refuse = process.env.REFUSE === 'once' ? first : process.env.REFUSE;
+    if (params.name === 'relay_whoami' && process.env.STALL) continue;
     if (params.name === 'relay_whoami' && !refuse) {
       if (identified && process.env.SHUTDOWN) {
         const mode = process.env.SHUTDOWN;
@@ -38,6 +41,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       const handle = process.env.CLAIMED || process.argv.at(-1);
       const text = 'address: local/' + handle + '\nharness: dimo';
       send({ id, result: { content: [{ type: 'text', text }] } });
+      if (process.env.CRASH) setTimeout(() => process.exit(1), 50);
       continue;
     }
     if (params.name === 'relay_list' || refuse) {

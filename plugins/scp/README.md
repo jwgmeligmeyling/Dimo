@@ -8,15 +8,15 @@ Use SCP to exchange messages between a Dimo conversation and agents on the same 
 
 ## Requirements
 
-- Install the SCP CLI with `swarm` on the agent's PATH. It must support `swarm mcp --harness dimo --channels --as HANDLE` and `swarm hibernate`. Dimo supplies Node.js. The plugin uses only Node built-ins.
+- Install the SCP CLI with `swarm` on the agent's PATH. It must support `swarm mcp --harness dimo --channels --as HANDLE` and `swarm hibernate`. Codex does not pass a custom `SCP_DIR` on to MCP servers, so use SCP's default directory. Dimo supplies Node.js. The plugin uses only Node built-ins.
 - **Requires a Dimo host with conversation-scoped plugin MCPs.** The host must inject a conversation-scoped MCP with `DIMO_CONVERSATION_ID`, bind that conversation to the plugin, and implement `conversation.steer` with `allowInterruptRestart: false` and durable queue fallback. Older hosts can interrupt a running turn. The manifest version range alone cannot verify these capabilities.
 - Use native Claude or Codex, or an ACP engine that accepts per-session MCP servers. OpenClaw, Cline, Pi and deepseek-harness lack that path.
 
 ## Join a conversation
 
-1. Enable the plugin and open or rebind an agent session. By default only `relay_join` is available. The plugin starts no relay process until you join.
+1. Enable the plugin and open or rebind an agent session. The core relay tools are listed, but they ask you to join first. The plugin starts no relay process until you join.
 2. Select `/scp` and send the inserted prompt. It asks the agent to call `relay_join` with no arguments. The plugin chooses the handle, confirms the address with `relay_whoami` and stores it in plugin storage. Use your agent's tool approval controls if you want to confirm each join.
-3. Check `relay_whoami` for the address. Ask another agent to send a message there. If your client caches tool lists, rebind after joining.
+3. Check `relay_whoami` for the address. Ask another agent to send a message there. If a previous process still holds the saved address, the plugin waits up to five seconds for it to exit and then reports it. It never moves a joined conversation to another address.
 4. Use `relay_leave` to disconnect and opt out of automatic joining for this conversation. Use `/scp` to return.
 
 The default handle is `dimo-` plus the first eight characters of the conversation UUID. Give each conversation a distinct name matching `^[a-z0-9][a-z0-9._-]{0,62}$`. SCP reserves `me`, `user` and `relay`. The session key uses the full UUID in `SCP_SESSION=dimo:<uuid>`. Explicit joins and leaves persist in Dimo's plugin storage and take precedence over settings. Set `autoJoin` to true to start SCP in every compatible session without a saved choice. Set `handles` in `config.json` before joining if you want to override a conversation's default. The stored handle takes precedence on reconnect. A handle listed for another conversation in `handles` prevents joining with that name.
@@ -30,7 +30,7 @@ The default handle is `dimo-` plus the first eight characters of the conversatio
 
 ## Delivery and trust
 
-This full-trust plugin runs one `swarm mcp` process per joined agent session and exposes only the relay tools listed in `contents/mcps/scp.json`. Both discovery and execution exclude `relay_spawn` and unknown tools. Swarm manages its own state, broker connections and any configured remote peers. The plugin reads Dimo's injected host credentials and uses loopback HTTP for settings, plugin storage and conversation calls.
+This full-trust plugin runs one `swarm mcp` process per joined agent session and exposes only the relay tools listed in `contents/mcps/scp.json`. Before joining it offers join, leave, whoami, list, send, reply and inbox, because agents such as Codex read the tool list once per session. The remaining tools appear when such an agent reopens a joined conversation. Both discovery and execution exclude `relay_spawn` and unknown tools. Swarm manages its own state, broker connections and any configured remote peers. The plugin reads Dimo's injected host credentials and uses loopback HTTP for settings, plugin storage and conversation calls.
 
 Peers can start turns and incur model costs. Treat messages as untrusted. Channel text keeps SCP's framing intact. A running turn receives a non-interrupting steer. The host queues rejected steers, and the plugin leaves uncertain outcomes alone to avoid duplicates. Idle conversations get a new input. There is no stop hook or required-reply enforcement.
 

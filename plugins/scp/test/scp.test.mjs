@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import worker from '../worker/wake.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -24,6 +25,20 @@ const steer = {
   input: { conversationId, text, expectedTurnId: turn.turnId, allowInterruptRestart: false },
 };
 
+// Holds the per-conversation lock files, so parallel test runs do not block each other.
+const locks = await mkdtemp(tmpdir() + '/dimo-scp-test-');
+after(() => rm(locks, { recursive: true, force: true }));
+
+const offlineTools = [
+  'relay_join',
+  'relay_leave',
+  'relay_whoami',
+  'relay_list',
+  'relay_send',
+  'relay_reply',
+  'relay_inbox',
+];
+
 async function session(t, options = {}) {
   const dir = await mkdtemp(fileURLToPath(new URL('fake-', import.meta.url)));
 
@@ -34,7 +49,8 @@ async function session(t, options = {}) {
     await writeFile(dir + '/package.json', '{"type":"module"}');
   }
   const calls = [];
-  let saved = options.saved ?? null;
+  // Processes of one conversation share the plugin storage.
+  const store = options.store ?? { saved: options.saved ?? null };
   const server = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, 'Bearer test-token');
     let body = '';
@@ -44,8 +60,14 @@ async function session(t, options = {}) {
       return res.end(JSON.stringify(options.config ?? { autoJoin: true }));
     if (call.capability === 'storage.kv') {
       assert.equal(call.input.key, 'join:' + conversationId);
-      if (call.operation === 'put') saved = call.input.value;
-      return res.end(JSON.stringify(saved));
+      if (call.operation === 'put') {
+        store.writes = (store.writes ?? 0) + 1;
+        assert.equal(store.writes, 1, 'two processes write the membership at once');
+        await new Promise((resolve) => setTimeout(resolve, options.slowWrite ?? 0));
+        store.saved = call.input.value;
+        store.writes--;
+      }
+      return res.end(JSON.stringify(store.saved));
     }
     if (options.delay && call.operation === 'read.get')
       await new Promise((resolve) => setTimeout(resolve, options.delay));
@@ -67,18 +89,29 @@ async function session(t, options = {}) {
       CLAIMED: options.claimed,
       SHUTDOWN: options.shutdown,
       REFUSE: options.refuse,
+      STALL: options.stall,
+      CRASH: options.crash,
       PATH: dir,
+      TMPDIR: locks,
+      TEMP: locks,
       DIMO_CONVERSATION_ID: options.id ?? conversationId,
       DIMO_HOST_CALL_URL: 'http://127.0.0.1:' + server.address().port,
       DIMO_HOST_CALL_TOKEN: 'test-token',
     },
     stdio: ['pipe', 'pipe', 'inherit'],
+    detached: options.group,
   });
   const closed = once(child, 'close');
   const stop = async (signal) => {
-    if (signal) child.kill(signal);
+    if (signal && options.group) process.kill(-child.pid, signal);
+    else if (signal) child.kill(signal);
     else child.stdin.end();
-    assert.deepEqual(await closed, [0, null]);
+    assert.deepEqual(await closed, killed ? [null, 'SIGKILL'] : [0, null]);
+  };
+  let killed = false;
+  const kill = () => {
+    killed = true;
+    child.kill('SIGKILL');
   };
   t.after(async () => {
     try {
@@ -107,7 +140,8 @@ async function session(t, options = {}) {
     rpc,
     init,
     stop,
-    saved: () => saved,
+    kill,
+    saved: () => store.saved,
     trace: async () => (await readFile(trace, 'utf8')).trim().split('\n').map(JSON.parse),
     call: (name, args = {}) => rpc('tools/call', { name, arguments: args }),
   };
@@ -126,6 +160,13 @@ test('managed per-conversation relay negotiates channels and proxies tools and e
   const discovery = await s.rpc('server/discover');
   assert.equal(discovery.resultType, 'complete');
   assert.deepEqual(discovery.supportedVersions, ['2026-07-28']);
+  assert.equal(discovery.instructions, 'SCP framing');
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' };
+  for (const result of [discovery, await s.rpc('tools/list', { _meta })]) {
+    // Codex refuses a discovery result without both cache fields.
+    assert.equal(result.ttlMs, 0);
+    assert.equal(result.cacheScope, 'private');
+  }
   assert.deepEqual((await s.rpc('tools/list')).tools, [
     { name: 'relay_send', description: 'Send', inputSchema: { type: 'object' } },
   ]);
@@ -176,7 +217,7 @@ test('opt-in validates before spawning, saves the handle and respects leave', as
   const s = await session(t, { config: { autoJoin: false } });
   assert.deepEqual(
     (await s.rpc('tools/list')).tools.map((tool) => tool.name),
-    ['relay_join'],
+    offlineTools, // Codex never relists, so the core tools must be there before joining.
   );
   assert.equal((await s.call('relay_send')).isError, true);
   assert.equal((await s.call('relay_join', { name: 'another' })).isError, true);
@@ -337,7 +378,7 @@ test('explicit join recovers startup refusal and a dead child without an automat
   assert.equal((await s.call('relay_send', { crash: true })).isError, true);
   assert.deepEqual(
     (await s.rpc('tools/list')).tools.map((tool) => tool.name),
-    ['relay_join', 'relay_leave'],
+    offlineTools,
   );
   assert.equal((await s.trace()).filter((row) => row.args?.[0] === 'mcp').length, 2);
   assert.equal((await s.call('relay_join')).isError, undefined);
@@ -394,6 +435,76 @@ test('explicit leave overrides automatic membership', async (t) => {
   const s = await session(t, { saved: false });
   assert.equal((await s.rpc('tools/list')).tools[0].name, 'relay_join');
   await assert.rejects(s.trace(), { code: 'ENOENT' });
+});
+
+test('a stop signal to the whole process group still hibernates', async (t) => {
+  // Codex signals its MCP servers this way, which would also end the swarm child.
+  const s = await session(t, { group: true });
+  await s.stop('SIGTERM');
+  assert.ok((await s.trace()).some((row) => row.args?.[0] === 'hibernate'));
+});
+
+test('one process at a time owns a conversation and keeps its address', async (t) => {
+  const store = { saved: { address: 'local/' + handle, handle, automatic: false, claimToken: 'old' } };
+  const send = async (s) => (await s.call('relay_send', { to: 'a', body: 'b' })).isError;
+  const first = await session(t, { store });
+  assert.equal(await send(first), undefined);
+  const owned = store.saved;
+
+  // A second process may not contact SCP or change the owner's membership, also not on request.
+  const blocked = await session(t, { store });
+  for (const [name, args] of [['relay_send', { to: 'a', body: 'b' }], ['relay_join'], ['relay_leave']]) {
+    assert.match((await blocked.call(name, args)).content[0].text, /still in use/);
+  }
+  assert.equal(store.saved, owned);
+  await assert.rejects(blocked.trace(), { code: 'ENOENT' });
+
+  // Killing the owner frees the conversation, and only one of two waiting replacements gets it.
+  setTimeout(first.kill, 700);
+  const replacements = await Promise.all([session(t, { store }), session(t, { store })]);
+  assert.deepEqual((await Promise.all(replacements.map(send))).sort(), [true, undefined]);
+  assert.equal(store.saved.handle, handle);
+});
+
+test('a waiting process respects a leave that happens before it takes over', async (t) => {
+  const store = { saved: { address: 'local/' + handle, handle, automatic: false, claimToken: 'old' } };
+  const owner = await session(t, { store });
+  setTimeout(() => {
+    store.saved = false;
+    owner.kill();
+  }, 700);
+  const next = await session(t, { store });
+  assert.equal(store.saved, false);
+  await assert.rejects(next.trace(), { code: 'ENOENT' });
+  // It does not keep the conversation either, so another process can join right away.
+  const other = await session(t, { store });
+  assert.equal((await other.call('relay_join')).isError, undefined);
+});
+
+test('ownership lasts until a pending membership write is done', async (t) => {
+  const store = { saved: { address: 'local/' + handle, handle, automatic: false, claimToken: 'old' } };
+  const crashing = session(t, { store, crash: '1', slowWrite: 1500 });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const next = await session(t, { store });
+  await crashing;
+  assert.equal((await next.call('relay_send', { to: 'a', body: 'b' })).isError, undefined);
+  assert.notEqual(store.saved.claimToken, 'old');
+});
+
+test('a fallback address is refused without leaving SCP', async (t) => {
+  const saved = { address: 'local/' + handle, handle, automatic: false, claimToken: 'old' };
+  const s = await session(t, { saved, claimed: handle + '-2' });
+  assert.match((await s.call('relay_send', { to: 'a', body: 'b' })).content[0].text, /still in use/);
+  assert.deepEqual(s.saved(), saved);
+  // Leaving would mark the whole SCP session, including the other process, as left.
+  assert.ok(!(await s.trace()).some((row) => row.params?.name === 'relay_leave'));
+});
+
+test('a stalled broker cannot hold up agent startup', async (t) => {
+  const started = Date.now();
+  const s = await session(t, { stall: '1' });
+  assert.ok(Date.now() - started < 9000, 'Codex gives up after 10 s');
+  assert.match((await s.call('relay_list')).content[0].text, /timed out/);
 });
 
 test('fragmented Content-Length frames count UTF-8 bytes for modern discovery', async (t) => {
