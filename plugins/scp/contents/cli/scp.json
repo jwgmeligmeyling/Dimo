@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "summary": "Resume a hibernated SCP conversation",
+  "commands": [
+    {
+      "name": "wake",
+      "summary": "Read an SCP wake event from --payload -",
+      "binding": { "type": "worker", "handler": "cli.wake" },
+      "flags": [],
+      "positionals": [],
+      "examples": ["dimo x scp wake --payload -"]
+    }
+  ]
+}

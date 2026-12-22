@@ -1,0 +1,23 @@
+{
+  "managedRuntime": {
+    "entrypoint": "worker/scp-mcp.mjs",
+    "protocolRevision": "2026-07-28",
+    "defaultBinding": "all-compatible-agents",
+    "stateless": false,
+    "hostScopes": [
+      "conversation.read",
+      "conversation.steer",
+      "conversation.append",
+      "storage.settings.get",
+      "storage.kv.get",
+      "storage.kv.put"
+    ]
+  },
+  "tools": [
+    "relay_join", "relay_leave", "relay_whoami", "relay_list", "relay_send",
+    "relay_status", "relay_reply", "relay_inbox", "relay_ask", "relay_ask_wait",
+    "relay_set_status", "relay_set_now", "relay_link_accept", "relay_set_title",
+    "relay_rules", "relay_group", "relay_publish", "relay_subscribe", "relay_topics",
+    "relay_objectives", "relay_peers", "relay_peek", "relay_set_peek"
+  ]
+}
