@@ -616,21 +616,18 @@ impl PluginControlPlane {
         plugin_id: &str,
         reason: &str,
     ) -> Result<(), PluginError> {
-        let _ = self.withdraw_dependents_only(plugin_id).await;
-        {
+        let dependents = self.withdraw_dependents_only(plugin_id).await;
+        let result = {
             let _plugin_guard = self.activations.lock_plugin(plugin_id).await;
-            let _ = self.withdraw_live_generation_locked(plugin_id).await;
-            self.registry.quarantine_plugin(plugin_id, reason).await?;
-        }
-        let _ = self
-            .registry
-            .record_audit(
+            self.withdraw_live_generation_locked(
                 plugin_id,
-                "quarantined",
-                &serde_json::json!({ "reason": reason }),
+                lifecycle::Withdrawal::Quarantine(reason),
             )
-            .await;
-        self.refresh_live_projections().await
+            .await
+        };
+        dependents
+            .and(result)
+            .and(self.refresh_live_projections().await)
     }
 
     pub async fn quarantine_reason(&self, plugin_id: &str) -> Result<Option<String>, PluginError> {

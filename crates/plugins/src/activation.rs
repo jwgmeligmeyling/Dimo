@@ -27,7 +27,13 @@ pub struct ActivationManager {
     active: RwLock<BTreeMap<String, Arc<WorkerHost>>>,
     draining: Arc<RwLock<BTreeMap<String, Vec<Arc<WorkerHost>>>>>,
     shared_node: Arc<SharedNodeWorkerHost>,
-    plugin_locks: std::sync::Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    plugin_locks: std::sync::Mutex<BTreeMap<String, PluginLocks>>,
+}
+
+#[derive(Clone, Default)]
+struct PluginLocks {
+    lifecycle: Arc<tokio::sync::Mutex<()>>,
+    delivery: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Clone)]
@@ -165,18 +171,22 @@ impl ActivationManager {
     /// activation and lifecycle write operations (enable, disable, update,
     /// uninstall, idle recycle).
     pub(crate) async fn lock_plugin(&self, plugin_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
-        let lock = {
-            let mut locks = self
-                .plugin_locks
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            Arc::clone(
-                locks
-                    .entry(plugin_id.to_owned())
-                    .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
-            )
-        };
-        lock.lock_owned().await
+        self.locks_for(plugin_id).lifecycle.lock_owned().await
+    }
+
+    /// Lifecycle writers take this second lock only for persisted transitions.
+    /// Delivery never acquires the lifecycle lock or waits for a Worker.
+    pub(crate) async fn lock_delivery(&self, plugin_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        self.locks_for(plugin_id).delivery.lock_owned().await
+    }
+
+    fn locks_for(&self, plugin_id: &str) -> PluginLocks {
+        self.plugin_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(plugin_id.to_owned())
+            .or_default()
+            .clone()
     }
 
     pub async fn prepare_candidate(

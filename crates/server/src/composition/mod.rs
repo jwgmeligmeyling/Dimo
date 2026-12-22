@@ -210,9 +210,11 @@ impl HeadlessServer {
             .await?;
         let (agent_event_sink, agent_events) = runtime_event_channel();
         let agent_runtime = Arc::new(AgentRuntime::new(agent_event_sink));
-        let plugin_control_plane = Arc::new(PluginControlPlane::new(Arc::new(
-            SqlitePluginRegistry::new(pool.clone()),
-        )));
+        let plugin_control_plane =
+            Arc::new(crate::host::plugin_session_mcp::with_session_bindings(
+                PluginControlPlane::new(Arc::new(SqlitePluginRegistry::new(pool.clone()))),
+                pool.clone(),
+            ));
         plugin_control_plane.watch_worker_crashes();
         let application_deployment: Arc<dyn Deployment> = deployment.clone();
         let row_projectors = Arc::new(Mutex::new(HashMap::new()));
@@ -607,6 +609,12 @@ impl HeadlessServer {
                 events.clone(),
                 product_mcp_commands.clone(),
                 config.data_dir.clone(),
+                Arc::new(crate::host::plugin_session_mcp::PluginSessionMcp::new(
+                    pool.clone(),
+                    plugin_control_plane.clone(),
+                    worker_runtime.clone(),
+                    host_call.clone(),
+                )),
             )
             .await;
         if config.server.listen_addr.port() != 0 {

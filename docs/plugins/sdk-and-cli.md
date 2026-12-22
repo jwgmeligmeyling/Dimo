@@ -99,7 +99,7 @@ Worker 通过 `env.host.call<T>(capability, operation, input?)`、`protocol: "2.
 
 - **数据与配置**：`storage.kv`（按插件 ID 隔离的 SQLite KV）、`storage.settings`（按 `config.schema` 校验读写根 `config.json`）、`secrets`（OS Keychain / 加密存储）、`blob`（大文件流式读写，单文件上限 4 GiB，单块 512 KiB）。
 - **文件、网络与进程**：`files`（受控目录读写与列举，越界返回 `files_root_denied`）、`network.fetch`、`exec`（`run` / `spawn` / `kill` / `status`）、`runtime.lock` / `runtime.execute`。
-- **产品领域能力**：`conversation.*`（创建、入队、纠偏、取消、审批/提问应答与事件流，作用域外返回 `conversation_scope_denied`）、`collaboration.*`、`browser.*`、`artifact.preview` / `artifact.readText` / `artifact.writeText`、`remote.profile.*` / `remote.connect` / `remote.disconnect`、`provider.presets.*`。
+- **产品领域能力**：`conversation.*`（创建、入队、纠偏、取消、审批/提问应答与事件流，作用域外返回 `conversation_scope_denied`；插件可用自己创建的 Conversation 和其会话作用域 MCP 所在的 Conversation，见 [开发者指南 4.3](developer-guide.md#43-编写插件-mcpcontentmcp)。`conversation.steer` 的可选 `allowInterruptRestart` 默认 `true`：Agent 不支持原生纠偏时中断并重启当前 Turn；传 `false` 时绝不中断，任何原因导致纠偏被拒（`status: "rejected"`）均把同一文本作为下一条持久输入入队并在结果中附 `queuedInput`，`status: "unknown"` 绝不入队或重发）、`collaboration.*`、`browser.*`、`artifact.preview` / `artifact.readText` / `artifact.writeText`、`remote.profile.*` / `remote.connect` / `remote.disconnect`、`provider.presets.*`。
 - **事件与诊断**：`events`（`subscribe` / `ack` / `publish`）、`app.notify.toast`、`log.*`、`plugin.self.doctor`。
 
 逐操作清单与实现状态以 [`contract-bindings.md`](contract-bindings.md) 为准。

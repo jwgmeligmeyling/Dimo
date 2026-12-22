@@ -152,6 +152,59 @@ impl PluginHostStore {
         Ok(())
     }
 
+    /// Bind a Conversation because the Host delivered the plugin's
+    /// conversation-scoped MCP server into its Agent session. Returns `true`
+    /// when a new binding was recorded (an existing `created` binding is kept).
+    pub async fn bind_conversation_for_mcp_session(
+        &self,
+        plugin_id: &str,
+        conversation_id: Uuid,
+    ) -> Result<bool, PluginHostStoreError> {
+        let result = sqlx::query(
+            "INSERT OR IGNORE INTO plugin_conversation_bindings (plugin_id, conversation_id, origin)
+             VALUES (?, ?, 'mcp_session')",
+        )
+        .bind(plugin_id)
+        .bind(conversation_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Undo one MCP-session binding (a delivery that must not stand).
+    /// A `created` binding for the same pair is never removed.
+    pub async fn unbind_conversation_for_mcp_session(
+        &self,
+        plugin_id: &str,
+        conversation_id: Uuid,
+    ) -> Result<(), PluginHostStoreError> {
+        sqlx::query(
+            "DELETE FROM plugin_conversation_bindings
+             WHERE plugin_id = ? AND conversation_id = ? AND origin = 'mcp_session'",
+        )
+        .bind(plugin_id)
+        .bind(conversation_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Drop every MCP-session binding of a plugin (disable/uninstall). Bindings
+    /// for Conversations the plugin created stay with the Conversation.
+    pub async fn revoke_mcp_session_conversation_bindings(
+        &self,
+        plugin_id: &str,
+    ) -> Result<u64, PluginHostStoreError> {
+        let result = sqlx::query(
+            "DELETE FROM plugin_conversation_bindings
+             WHERE plugin_id = ? AND origin = 'mcp_session'",
+        )
+        .bind(plugin_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn list_bound_conversation_ids(
         &self,
         plugin_id: &str,

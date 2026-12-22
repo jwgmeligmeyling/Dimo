@@ -367,7 +367,18 @@ impl NativeEngineDriver for CodexNativeDriver {
     async fn send_prompt(
         &self,
         handle: &EngineHandle,
+        mut request: EnginePromptRequest,
+    ) -> Result<EngineEventStream, EngineError> {
+        let servers = request.mcp_servers.take();
+        self.send_prompt_with_mcp(handle, request, Box::pin(std::future::ready(servers)))
+            .await
+    }
+
+    async fn send_prompt_with_mcp(
+        &self,
+        handle: &EngineHandle,
         request: EnginePromptRequest,
+        servers: futures::future::BoxFuture<'_, Option<Value>>,
     ) -> Result<EngineEventStream, EngineError> {
         let (ctx, server) = self.ensure_server_for_handle(handle).await?;
 
@@ -376,7 +387,17 @@ impl NativeEngineDriver for CodexNativeDriver {
             .clone()
             .or_else(|| handle.external_session_id());
         let effective_model = request.model.as_deref().or(ctx.spec.model.as_deref());
-        let effective_mcp = request.mcp_servers.as_ref().or(Some(&ctx.spec.mcp_servers));
+        // Decide on the same server that will initialize the thread, after
+        // reconnect. Resolving the list grants plugin access.
+        let mcp = if requested
+            .as_deref()
+            .is_some_and(|id| server.is_thread_loaded(id))
+        {
+            None
+        } else {
+            servers.await
+        };
+        let effective_mcp = mcp.as_ref().or(Some(&ctx.spec.mcp_servers));
         let effective_dirs = &request.additional_directories;
         if !effective_dirs.is_empty() {
             ctx.had_additional_directories

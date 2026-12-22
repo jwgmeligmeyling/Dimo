@@ -178,6 +178,7 @@ pub struct DimoDelegationInjector {
     pub bot_session_claims: Arc<BotSessionTokenRegistry>,
     global_remote_provider: GlobalRemoteMcpProvider,
     global_forwarded_stdio_provider: GlobalForwardedStdioProvider,
+    session_plugin_mcp: Option<Arc<crate::host::plugin_session_mcp::PluginSessionMcp>>,
 }
 
 impl std::fmt::Debug for DimoDelegationInjector {
@@ -462,7 +463,16 @@ impl DimoDelegationInjector {
             bot_session_claims: Arc::new(BotSessionTokenRegistry::new()),
             global_remote_provider: Arc::new(default_global_remote_servers),
             global_forwarded_stdio_provider: Arc::new(default_global_forwarded_stdio_servers),
+            session_plugin_mcp: None,
         }
+    }
+
+    pub fn with_session_plugin_mcp(
+        mut self,
+        plugin_mcp: Option<Arc<crate::host::plugin_session_mcp::PluginSessionMcp>>,
+    ) -> Self {
+        self.session_plugin_mcp = plugin_mcp;
+        self
     }
 
     pub fn with_bot_sessions(mut self, bot_sessions: BotSessionLookup) -> Self {
@@ -650,7 +660,8 @@ impl DimoDelegationInjector {
     /// Resolves forwarded stdio MCP servers for a specific session.
     ///
     /// - Bot Coordinator / Bot Worker sessions ALWAYS receive an empty list (ZERO global stdio leakage).
-    /// - Ordinary non-Bot sessions keep existing forwarded stdio MCP behavior.
+    /// - Ordinary non-Bot sessions keep existing forwarded stdio MCP behavior,
+    ///   plus conversation-scoped plugin MCP servers bound to this Conversation.
     pub async fn forwarded_stdio_servers_for_session(
         &self,
         conversation_id: Uuid,
@@ -665,7 +676,15 @@ impl DimoDelegationInjector {
         {
             return Vec::new();
         }
-        (self.global_forwarded_stdio_provider)(agent_id)
+        let mut servers = (self.global_forwarded_stdio_provider)(agent_id);
+        if let Some(plugin_mcp) = &self.session_plugin_mcp {
+            servers.extend(
+                plugin_mcp
+                    .servers_for_session(conversation_id, agent_id)
+                    .await,
+            );
+        }
+        servers
     }
 
     /// Synchronous variant of [`Self::forwarded_stdio_servers_for_session`].

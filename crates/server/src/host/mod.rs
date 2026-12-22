@@ -16,6 +16,7 @@ pub mod plugin_confirm;
 pub mod plugin_conversation;
 pub(crate) mod plugin_native;
 pub(crate) mod plugin_projections;
+pub mod plugin_session_mcp;
 pub(crate) mod plugin_updates;
 pub mod product;
 pub mod project_summary_stream;

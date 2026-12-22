@@ -586,7 +586,6 @@ impl AgentConnectionRunner {
             .get(&session_id)
             .cloned()
             .filter(|id| !is_placeholder_engine_session_id(id));
-        let mcp_servers = self.build_native_session_mcp_json(Some(session_id)).await;
 
         let transcript_blocks = blocks
             .into_iter()
@@ -605,7 +604,7 @@ impl AgentConnectionRunner {
         *self.last_activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
 
         let mut stream = match driver
-            .send_prompt(
+            .send_prompt_with_mcp(
                 handle,
                 EnginePromptRequest {
                     prompt_id: prompt_id.0,
@@ -615,9 +614,12 @@ impl AgentConnectionRunner {
                     model: requested_model.clone(),
                     effort: requested_effort,
                     permission_mode: requested_permission_mode,
-                    mcp_servers: Some(mcp_servers),
+                    mcp_servers: None,
                     additional_directories: self.current_additional_directories().await,
                 },
+                Box::pin(async {
+                    Some(self.build_native_session_mcp_json(Some(session_id)).await)
+                }),
             )
             .await
         {

@@ -106,6 +106,7 @@ async fn codex_native_driver_streams_deltas_resumes_steers_with_real_turn_id_and
                     reply(&mut w, &id, res).await;
                 }
                 "thread/fork" => reply(&mut w, &id, json!({ "threadId": "thr-forked" })).await,
+                "thread/unsubscribe" => reply(&mut w, &id, json!({"status":"unsubscribed"})).await,
                 "thread/rollback" => {
                     assert_eq!(req["params"]["beforeTurnId"], "turn-2");
                     reply(&mut w, &id, json!({ "rolledBack": true })).await;
@@ -154,6 +155,18 @@ async fn codex_native_driver_streams_deltas_resumes_steers_with_real_turn_id_and
     let receipt = driver.steer(&handle, steer).await.unwrap();
     assert!(matches!(receipt, EngineSteerReceipt::Accepted { .. }));
 
+    let _events = driver
+        .send_prompt_with_mcp(
+            &handle,
+            EnginePromptRequest {
+                prompt_id: Uuid::new_v4(),
+                blocks: blocks.clone(),
+                ..Default::default()
+            },
+            Box::pin(async { panic!("loaded thread must not grant session access") }),
+        )
+        .await
+        .unwrap();
     let resumed_handle =
         driver.bind_existing_server(spec, Arc::clone(&app), Some("thr-resumed-99".into()));
     let resume_events: Vec<EngineEvent> = driver
@@ -191,6 +204,7 @@ async fn codex_native_driver_streams_deltas_resumes_steers_with_real_turn_id_and
         .await
         .unwrap();
     assert_eq!(forked.forked_session_id, "thr-forked");
+    assert!(!app.is_thread_loaded("thr-forked"));
 
     driver
         .revert_to(
@@ -1426,3 +1440,69 @@ async fn codex_send_prompt_attaches_network_access_when_dimo_cli_bin_present() {
     assert_eq!(turns[1]["sandboxPolicy"], json!({ "type": "readOnly" }));
 }
 
+#[tokio::test]
+async fn codex_fork_unsubscribes_before_first_child_prompt_installs_its_own_servers() {
+    let (client, peer) = tokio::io::duplex(8192);
+    let (read, write) = tokio::io::split(client);
+    let spec = test_start_spec();
+    let app = CodexAppServer::connect_over_io(spec.workspace_id, read, write, None);
+    let (read, mut write) = tokio::io::split(peer);
+    let peer = async {
+        let mut lines = BufReader::new(read).lines();
+        for method in [
+            "thread/fork",
+            "thread/unsubscribe",
+            "thread/resume",
+            "turn/start",
+        ] {
+            let req: Value =
+                serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(req["method"], method);
+            let params = &req["params"];
+            let result = match method {
+                "thread/fork" => {
+                    assert_eq!(params["config"]["mcp_servers"], json!({}));
+                    json!({"threadId":"child"})
+                }
+                "thread/unsubscribe" => {
+                    assert_eq!(params["threadId"], "child");
+                    json!({"status":"unsubscribed"})
+                }
+                "thread/resume" => {
+                    assert_eq!(params["threadId"], "child");
+                    let servers = &params["config"]["mcp_servers"];
+                    assert_eq!(servers["plugin"]["env"]["DIMO_CONVERSATION_ID"], "child-id");
+                    assert_eq!(servers["product"]["command"], "dimo-mcp");
+                    json!({"threadId":"child"})
+                }
+                _ => json!({"turn":{"id":"turn-1"}}),
+            };
+            reply(&mut write, &Some(req["id"].clone()), result).await;
+        }
+    };
+    let prompt = async {
+        let child = app.fork_thread("parent", None, None).await.unwrap();
+        assert!(!app.is_thread_loaded(&child.forked_session_id));
+        let driver = CodexNativeDriver::new();
+        let handle = driver.bind_existing_server(spec, app.clone(), Some(child.forked_session_id));
+        let _events = driver
+            .send_prompt_with_mcp(
+                &handle,
+                EnginePromptRequest {
+                    blocks: vec![ContentBlock::Text {
+                        text: "hello".into(),
+                    }],
+                    ..Default::default()
+                },
+                Box::pin(async {
+                    Some(json!({
+                        "plugin":{"command":"node","env":{"DIMO_CONVERSATION_ID":"child-id"}},
+                        "product":{"command":"dimo-mcp"}
+                    }))
+                }),
+            )
+            .await
+            .unwrap();
+    };
+    tokio::join!(prompt, peer);
+}

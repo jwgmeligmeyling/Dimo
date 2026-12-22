@@ -737,13 +737,33 @@ impl CodexAppServer {
         let result = self
             .request(
                 "thread/fork",
-                json!({ "threadId": source_thread_id, "newThreadId": new_thread_id, "beforeTurnId": before_turn_id }),
+                // No child conversation ID exists at this boundary. A loaded
+                // thread ignores resume overrides, so keep session servers
+                // empty until a cold resume can supply the child's own list.
+                json!({
+                    "threadId": source_thread_id,
+                    "newThreadId": new_thread_id,
+                    "beforeTurnId": before_turn_id,
+                    "config": { "mcp_servers": {} },
+                }),
             )
             .await?;
         let forked_id = nested_or_str(&result, "thread", "id", "threadId")
             .or_else(|| new_thread_id.map(str::to_string))
             .ok_or_else(|| EngineError::Transport("thread/fork missing threadId".into()))?;
-        self.mark_thread_loaded(&forked_id);
+        // Fork subscribes this client immediately. Merely skipping the local
+        // cache would leave a live thread that ignores resume overrides.
+        let detached = self
+            .request("thread/unsubscribe", json!({"threadId": forked_id}))
+            .await?;
+        if !matches!(
+            detached["status"].as_str(),
+            Some("unsubscribed" | "notLoaded")
+        ) {
+            return Err(EngineError::Transport(
+                "Codex did not release the forked thread".into(),
+            ));
+        }
         let checkpoint_point = before_turn_id.map(str::to_string);
         self.publish_event(EngineEvent::SessionForked {
             source_session_id: source_thread_id.to_string(),

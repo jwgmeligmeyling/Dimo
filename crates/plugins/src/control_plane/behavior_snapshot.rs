@@ -895,3 +895,78 @@ async fn in_memory_capability_grants_persist_the_published_projection() {
         grants
     );
 }
+
+#[tokio::test]
+async fn mcp_cleanup_failure_keeps_disable_intent_and_blocks_reenable() {
+    for (adapter, registry) in registries().await {
+        let fail = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let plane = PluginControlPlane::new(registry).with_session_binding_revoker({
+            let fail = fail.clone();
+            move |_| {
+                let fail = fail.load(std::sync::atomic::Ordering::SeqCst);
+                async move {
+                    if fail {
+                        Err("cleanup failed".into())
+                    } else {
+                        Ok(0)
+                    }
+                }
+            }
+        });
+        let id = "dev.dimo.cleanup";
+        let _root = import_plugin(&plane, id, "1.0.0", adapter).await;
+        plane.set_enabled(id, true).await.unwrap();
+        fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut projections = plane.subscribe_catalog_changes();
+        assert!(plane.set_enabled(id, false).await.is_err());
+        assert!(
+            projections.try_recv().is_ok(),
+            "disable must refresh projections even when revocation fails"
+        );
+        assert_eq!(
+            plane.plugin(id).await.unwrap().unwrap().activation,
+            PluginActivation::Disabled
+        );
+        assert!(plane.set_enabled(id, true).await.is_err());
+        assert!(plane.active_generation(id).await.is_none());
+        fail.store(false, std::sync::atomic::Ordering::SeqCst);
+        plane.set_enabled(id, true).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn mcp_cleanup_failure_prevents_replacement_and_live_update() {
+    for (adapter, registry) in registries().await {
+        let plane = PluginControlPlane::new(registry)
+            .with_session_binding_revoker(|_| async { Err("cleanup failed".into()) });
+        let id = "dev.dimo.replace";
+        let _root = import_plugin(&plane, id, "1.0.0", adapter).await;
+        let next = tempfile::tempdir().unwrap();
+        let package = package(id, "2.0.0", next.path(), "new");
+        assert!(
+            plane
+                .import(package.clone(), ConflictDecision::Replace)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            plane.plugin(id).await.unwrap().unwrap().package.version,
+            "1.0.0"
+        );
+        assert!(
+            plane
+                .update_and_activate(
+                    std::path::Path::new("node"),
+                    package,
+                    &[],
+                    Arc::new(DenyCapabilityBroker)
+                )
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            plane.plugin(id).await.unwrap().unwrap().package.version,
+            "1.0.0"
+        );
+    }
+}

@@ -232,6 +232,7 @@ pub(crate) struct HeadlessDelegationRuntime {
 }
 
 impl HeadlessDelegationRuntime {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn start(
         runtime: Arc<AgentRuntime>,
         pool: SqlitePool,
@@ -240,6 +241,7 @@ impl HeadlessDelegationRuntime {
         events: Arc<crate::HostEventBus>,
         command_host: crate::ProductMcpCommandHost,
         data_dir: PathBuf,
+        session_plugin_mcp: Arc<crate::host::plugin_session_mcp::PluginSessionMcp>,
     ) -> (Self, Arc<InMemoryCompanionFeatures>, Arc<DelegationBroker>) {
         let map = Arc::new(Mutex::new(HashMap::new()));
         let broker = Arc::new(DelegationBroker::new(
@@ -280,7 +282,8 @@ impl HeadlessDelegationRuntime {
         )
         .with_bot_sessions(bot_sessions.clone())
         .with_bot_relay(global_bot_relay_config())
-        .with_bot_session_claims(global_bot_session_tokens());
+        .with_bot_session_claims(global_bot_session_tokens())
+        .with_session_plugin_mcp(Some(session_plugin_mcp));
         runtime.install_delegation_injector(Arc::new(injector));
         let runtime_features = Arc::new(
             delegation::HostCompanionFeatures::new(

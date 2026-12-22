@@ -5,9 +5,10 @@ use std::{
 
 use application::{
     ApplicationCore, ApplicationError, CancelConversationInputRequest, CancelConversationTurn,
-    ConversationOutputView, CreateConversation, ListConversationInputsRequest, Principal,
-    RespondConversationPermission, RespondConversationQuestion, SqliteConversationRepository,
-    SteerConversationTurnRequest, SubmitConversationInputRequest,
+    ConversationOutputView, ConversationSteeringStatus, CreateConversation,
+    ListConversationInputsRequest, Principal, RespondConversationPermission,
+    RespondConversationQuestion, SqliteConversationRepository, SteerConversationTurnRequest,
+    SubmitConversationInputRequest,
 };
 use async_trait::async_trait;
 use conversations::ConversationProjector;
@@ -315,6 +316,7 @@ impl PluginConversationHost for HostPluginConversationHost {
         let conversation_id = parse_uuid(&request.conversation_id, "conversationId")?;
         self.require_bound(plugin_id, conversation_id).await?;
         let expected_turn_id = parse_uuid(&request.expected_turn_id, "expectedTurnId")?;
+        let allow_interrupt_restart = request.allow_interrupt_restart.unwrap_or(true);
         let receipt = self
             .core()?
             .steer_conversation_turn(
@@ -323,22 +325,44 @@ impl PluginConversationHost for HostPluginConversationHost {
                 SteerConversationTurnRequest {
                     conversation_id,
                     expected_turn_id,
-                    text: request.text,
+                    text: request.text.clone(),
                     display_text: None,
-                    images: request.images,
+                    images: request.images.clone(),
                     file_refs: Vec::new(),
                     mode_override: None,
                     config_overrides: Vec::new(),
                     promoted_input_id: None,
                     expected_revision: None,
-                    allow_interrupt_restart: true,
+                    allow_interrupt_restart,
                 },
             )
             .await
             .map_err(map_application)?;
-        serde_json::to_value(receipt).map_err(|error| {
-            PluginConversationError::new(PluginConversationErrorCode::Failed, error.to_string())
-        })
+        let mut value = serde_json::to_value(&receipt).map_err(json_failed)?;
+        // A Rejected steering never reached the Agent. Without the
+        // interrupt-restart fallback, hand the text to the durable input queue
+        // (ADR-0044) so it runs after the current Turn instead of being lost.
+        // Unknown settlements may already have reached the Agent: never re-send.
+        if !allow_interrupt_restart && receipt.status == ConversationSteeringStatus::Rejected {
+            let queued = self
+                .enqueue(
+                    plugin_id,
+                    PluginConversationEnqueue {
+                        conversation_id: request.conversation_id,
+                        text: request.text,
+                        images: request.images,
+                        mode_override: None,
+                    },
+                )
+                .await?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert(
+                    "queuedInput".to_owned(),
+                    serde_json::to_value(queued).map_err(json_failed)?,
+                );
+            }
+        }
+        Ok(value)
     }
 
     async fn cancel(
@@ -550,7 +574,11 @@ impl PluginConversationHost for HostPluginConversationHost {
                 format!("conversation {conversation_id} was not found"),
             ));
         }
-        self.bind(plugin_id, conversation_id).await
+        self.store
+            .bind_conversation_for_mcp_session(plugin_id, conversation_id)
+            .await
+            .map(|_| ())
+            .map_err(store_failed)
     }
 
     async fn insert_draft(
@@ -647,6 +675,10 @@ fn parse_uuid(value: &str, field: &str) -> Result<Uuid, PluginConversationError>
             format!("{field} is not a UUID"),
         )
     })
+}
+
+fn json_failed(error: serde_json::Error) -> PluginConversationError {
+    PluginConversationError::new(PluginConversationErrorCode::Failed, error.to_string())
 }
 
 fn store_failed(error: impl std::fmt::Display) -> PluginConversationError {

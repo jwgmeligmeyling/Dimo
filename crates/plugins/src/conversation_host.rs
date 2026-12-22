@@ -201,6 +201,12 @@ pub struct PluginConversationSteer {
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// `None`/`true`: an Agent without native in-flight steering gets the Turn
+    /// interrupted and restarted with this text. `false`: the Turn is never
+    /// interrupted; text the Host cannot steer in is queued as the next
+    /// durable Conversation input instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_interrupt_restart: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

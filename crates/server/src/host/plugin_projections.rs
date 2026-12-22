@@ -15,6 +15,7 @@ use plugins::{InstalledPlugin, PluginPackage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::plugin_session_mcp::plugin_mcp_is_conversation_scoped;
 use crate::domains::{ServerApplicationDomains, internal_error, parse, serialize};
 
 #[derive(Deserialize)]
@@ -892,10 +893,9 @@ pub async fn refresh_enabled_plugin_mcp_projections(
                 );
             }
         } else if host_call.endpoint().is_some() {
-            let generation = control_plane
-                .active_generation(plugin.id())
-                .await
-                .unwrap_or(0);
+            let Some(generation) = control_plane.active_generation(plugin.id()).await else {
+                continue;
+            };
             if let Err(error) = host_call.issue(plugin.id(), generation) {
                 tracing::warn!(
                     plugin_id = plugin.id(),
@@ -987,6 +987,7 @@ async fn configure_plugin_mcp(
                 .unregister_stateless_server(&legacy_id);
             let _ = services::services::mcp::uninstall_server(legacy_id).await;
         }
+        let conversation_scoped = plugin_mcp_is_conversation_scoped(&spec);
         let materialized = materialize_plugin_mcp_spec(
             control_plane,
             worker_runtime,
@@ -1020,6 +1021,13 @@ async fn configure_plugin_mcp(
                 } else {
                     None
                 }
+            }
+            Ok(Some(_)) if conversation_scoped => {
+                // Delivered per Agent session with that session's Conversation
+                // id; never written to native config shared by every session.
+                services::services::mcp::uninstall_servers_best_effort(&[projected_id.as_str()]);
+                applied = all_agents || !desired.is_empty();
+                None
             }
             Ok(Some(spec)) => {
                 if !all_agents && apps.is_empty() {
@@ -1226,6 +1234,7 @@ pub(crate) async fn materialize_plugin_mcp_spec(
             "managed MCP `{server_id}` entrypoint escapes the installed package"
         )));
     }
+    let conversation_scoped = plugin_mcp_is_conversation_scoped(&spec);
     let node = worker_runtime.resolve().await.map_err(internal_error)?;
     let scopes = managed
         .get("hostScopes")
@@ -1260,6 +1269,10 @@ pub(crate) async fn materialize_plugin_mcp_spec(
     else {
         return Ok(None);
     };
+    if conversation_scoped {
+        // One process per Agent session: never fold onto the shared relay.
+        return Ok(Some(injected));
+    }
     Ok(Some(
         try_converge_stateless_plugin_mcp(
             projected_id,
@@ -1350,16 +1363,17 @@ async fn try_converge_stateless_plugin_mcp(
     }
 }
 
-async fn inject_plugin_host_call(
+pub(super) async fn inject_plugin_host_call(
     control_plane: &plugins::PluginControlPlane,
     host_call: &plugins::PluginHostCall,
     plugin: &InstalledPlugin,
     mut spec: Value,
 ) -> Result<Option<Value>, ApplicationError> {
-    let generation = control_plane
-        .active_generation(plugin.id())
-        .await
-        .unwrap_or(0);
+    // Withdrawal can race runtime resolution. Never issue a generation-zero
+    // credential for a server that can no longer be delivered.
+    let Some(generation) = control_plane.active_generation(plugin.id()).await else {
+        return Ok(None);
+    };
     let ctx = host_call
         .issue(plugin.id(), generation)
         .map_err(|error| ApplicationError::internal(error.to_string()))?;

@@ -73,20 +73,13 @@ fn host_call_state_file_path(state_dir: &Path, plugin_id: &str) -> PathBuf {
     state_dir.join(format!("{safe_id}.json"))
 }
 
-fn write_host_call_state_file(
+fn ensure_host_call_state_file(
     path: &Path,
     url: &str,
     token: &str,
     plugin_id: &str,
     generation: u64,
 ) {
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if let Err(error) = std::fs::create_dir_all(parent) {
-        tracing::warn!(%error, path = %parent.display(), "could not create plugin host-call state dir");
-        return;
-    }
     let payload = json!({
         "url": url,
         "token": token,
@@ -97,6 +90,16 @@ fn write_host_call_state_file(
     let Ok(bytes) = serde_json::to_vec_pretty(&payload) else {
         return;
     };
+    if std::fs::read(path).is_ok_and(|current| current == bytes) {
+        return;
+    }
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if let Err(error) = std::fs::create_dir_all(parent) {
+        tracing::warn!(%error, path = %parent.display(), "could not create plugin host-call state dir");
+        return;
+    }
     let tmp_path = path.with_extension(format!("json.tmp.{}", Uuid::new_v4()));
     if let Err(error) = std::fs::write(&tmp_path, &bytes) {
         tracing::warn!(%error, path = %tmp_path.display(), "could not write plugin host-call state file");
@@ -177,22 +180,39 @@ impl PluginHostCall {
                 "plugin host.call loopback is not listening",
             )
         })?;
-        let token = Uuid::new_v4().to_string();
+        let state_file = self
+            .state_dir
+            .as_ref()
+            .map(|dir| host_call_state_file_path(dir, plugin_id));
+        // The bearer and recovery file are plugin-generation scoped. Serialize
+        // publication with revocation, including concurrent session starts.
         let mut tokens = self.tokens.lock().expect("host.call tokens");
-        tokens.retain(|_, issued| issued.plugin_id != plugin_id || issued.generation == generation);
-        tokens.insert(
-            token.clone(),
-            IssuedToken {
-                plugin_id: plugin_id.to_owned(),
-                generation,
-            },
-        );
-        drop(tokens);
-        let state_file = self.state_dir.as_ref().map(|dir| {
-            let path = host_call_state_file_path(dir, plugin_id);
-            write_host_call_state_file(&path, &url, &token, plugin_id, generation);
-            path
-        });
+        let token = if let Some((token, issued)) = tokens
+            .iter()
+            .find(|(_, issued)| issued.plugin_id == plugin_id && issued.generation >= generation)
+        {
+            if issued.generation > generation {
+                return Err(WorkerHostError::broker(
+                    "host_call_stale_generation",
+                    "a newer generation already owns the host.call token",
+                ));
+            }
+            token.clone()
+        } else {
+            tokens.retain(|_, issued| issued.plugin_id != plugin_id);
+            let token = Uuid::new_v4().to_string();
+            tokens.insert(
+                token.clone(),
+                IssuedToken {
+                    plugin_id: plugin_id.to_owned(),
+                    generation,
+                },
+            );
+            token
+        };
+        if let Some(path) = &state_file {
+            ensure_host_call_state_file(path, &url, &token, plugin_id, generation);
+        }
         Ok(PluginHostCallContext {
             url,
             token,
@@ -202,14 +222,17 @@ impl PluginHostCall {
     }
 
     pub fn revoke_plugin(&self, plugin_id: &str) {
-        self.tokens
-            .lock()
-            .expect("host.call tokens")
-            .retain(|_, issued| issued.plugin_id != plugin_id);
+        let mut tokens = self.tokens.lock().expect("host.call tokens");
+        tokens.retain(|_, issued| issued.plugin_id != plugin_id);
         if let Some(dir) = &self.state_dir {
             let path = host_call_state_file_path(dir, plugin_id);
             let _ = std::fs::remove_file(path);
         }
+    }
+
+    pub fn token_matches(&self, token: &str, plugin_id: &str, generation: u64) -> bool {
+        self.lookup(token)
+            .is_some_and(|issued| issued.plugin_id == plugin_id && issued.generation == generation)
     }
 
     fn lookup(&self, token: &str) -> Option<IssuedToken> {
@@ -664,6 +687,8 @@ mod tests {
             .expect("listen");
 
         let first = gateway.issue("example.tools", 1).expect("first");
+        let repeated = gateway.issue("example.tools", 1).unwrap();
+        assert_eq!(first.token, repeated.token);
         let state_path = first.state_file.clone().expect("state file");
         assert!(state_path.is_file());
         let first_payload: Value =
@@ -674,6 +699,26 @@ mod tests {
         assert_eq!(first_payload["pluginId"], "example.tools");
         assert_eq!(first_payload["generation"], 1);
 
+        let original = std::fs::read(&state_path).unwrap();
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1234567890);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&state_path)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap();
+        gateway.issue("example.tools", 1).unwrap();
+        assert_eq!(
+            std::fs::metadata(&state_path).unwrap().modified().unwrap(),
+            stamp
+        );
+        std::fs::write(&state_path, b"{}").unwrap();
+        assert_eq!(gateway.issue("example.tools", 1).unwrap(), first);
+        assert_eq!(std::fs::read(&state_path).unwrap(), original);
+        std::fs::remove_file(&state_path).unwrap();
+        assert_eq!(gateway.issue("example.tools", 1).unwrap(), first);
+        assert_eq!(std::fs::read(&state_path).unwrap(), original);
+
         let second = gateway.issue("example.tools", 2).expect("second");
         assert_eq!(second.state_file.as_ref(), Some(&state_path));
         let second_payload: Value =
@@ -682,6 +727,11 @@ mod tests {
         assert_eq!(second_payload["url"], second.url);
         assert_eq!(second_payload["token"], second.token);
         assert_eq!(second_payload["generation"], 2);
+        assert!(gateway.issue("example.tools", 1).is_err());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&state_path).unwrap()).unwrap(),
+            second_payload
+        );
         let (status, body) = post_host_call(
             second_payload["url"].as_str().expect("url"),
             second_payload["token"].as_str().expect("token"),
@@ -693,5 +743,9 @@ mod tests {
 
         gateway.revoke_plugin("example.tools");
         assert!(!state_path.exists());
+        assert_ne!(
+            gateway.issue("example.tools", 2).unwrap().token,
+            second.token
+        );
     }
 }

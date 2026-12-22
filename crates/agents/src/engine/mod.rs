@@ -820,6 +820,17 @@ pub trait NativeEngineDriver: Send + Sync + 'static {
     /// Starts or binds a native engine process/connection for `spec`.
     async fn start(&self, spec: EngineStartSpec) -> Result<EngineHandle, EngineError>;
 
+    /// Build session servers only once the driver knows it can apply them.
+    async fn send_prompt_with_mcp(
+        &self,
+        handle: &EngineHandle,
+        mut request: EnginePromptRequest,
+        servers: futures::future::BoxFuture<'_, Option<Value>>,
+    ) -> Result<EngineEventStream, EngineError> {
+        request.mcp_servers = servers.await;
+        self.send_prompt(handle, request).await
+    }
+
     /// Dispatches a prompt and returns the normalized live event stream for this turn.
     async fn send_prompt(
         &self,

@@ -196,13 +196,16 @@
     },
     {
       "id": "conversation.steer",
+      "input": "required: conversationId, expectedTurnId, text; optional: images, allowInterruptRestart (default true)",
+      "output": "steering receipt; with allowInterruptRestart=false every rejected steering, regardless of reason, carries queuedInput (the text queued as the next durable input)",
       "deny": [
         "conversation_unavailable",
         "conversation_scope_denied",
         "conversation_not_found",
         "conversation_invalid",
         "conversation_failed"
-      ]
+      ],
+      "notes": "Handler: crates/server/src/host/plugin_conversation.rs:steer. allowInterruptRestart=false never interrupts the running Turn. An unknown steering status never queues the text."
     },
     {
       "id": "conversation.cancel",
