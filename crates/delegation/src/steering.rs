@@ -309,6 +309,24 @@ impl InMemoryCompanionFeatures {
             .retain(|scope, _| scope.parent_conversation_id != conversation_id);
     }
 
+    pub(crate) async fn wait_for_question(&self, conversation_ids: &[Uuid]) {
+        loop {
+            let notified = self.question_notify.notified();
+            if self
+                .questions
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .values()
+                .any(|state| {
+                    conversation_ids.contains(&state.question.scope.parent_conversation_id)
+                })
+            {
+                return;
+            }
+            notified.await;
+        }
+    }
+
     pub async fn next_question(&self, scope: &DelegationScope) -> PendingQuestion {
         loop {
             let notified = self.question_notify.notified();

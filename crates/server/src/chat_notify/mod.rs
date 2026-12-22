@@ -235,6 +235,12 @@ impl ConversationEventPublisher for ChatDeliveryPublisher {
             .publish_session_workspace_switched(payload)
             .await;
     }
+
+    fn subscribe_conversation_wakes(
+        &self,
+    ) -> Option<tokio::sync::broadcast::Receiver<uuid::Uuid>> {
+        self.inner.subscribe_conversation_wakes()
+    }
 }
 
 pub async fn notify_conversation_event(envelope: &ConversationEventEnvelope) {

@@ -31,6 +31,28 @@ async fn memory_pool() -> SqlitePool {
     pool
 }
 
+#[tokio::test]
+async fn chat_delivery_publisher_forwards_conversation_wake_subscription() {
+    use crate::host::{HostEventBus, HostRowOpPublisher};
+
+    let pool = db::models::plugin_host_store::PluginHostStore::in_memory_migrated_pool_for_tests()
+        .await
+        .expect("connect sqlite memory pool");
+    let inner = Arc::new(HostRowOpPublisher::new(
+        pool,
+        conversations::ConversationRowProjectors::default(),
+        Arc::new(HostEventBus::new()),
+    ));
+    let publisher = ChatDeliveryPublisher::new(inner.clone());
+    let mut wakes = publisher
+        .subscribe_conversation_wakes()
+        .expect("chat delivery forwards the host wake subscription");
+
+    let conversation_id = Uuid::new_v4();
+    inner.publish_reset(conversation_id, 1).await;
+    assert_eq!(wakes.try_recv().unwrap(), conversation_id);
+}
+
 #[test]
 fn outbound_reply_payload_formatting_across_all_five_platforms() {
     let payload = ImReplyPayload {

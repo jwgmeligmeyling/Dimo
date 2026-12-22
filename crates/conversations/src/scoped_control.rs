@@ -1,12 +1,16 @@
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 
 use agents::{AgentId, ConversationInputPayload};
 use db::models::{conversation::DbConversationSummary, conversation_turn::ConversationTurnRecord};
 use serde::Serialize;
 use thiserror::Error;
+use tokio::{
+    sync::broadcast::{
+        self,
+        error::{RecvError, TryRecvError},
+    },
+    time::Instant,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -155,23 +159,17 @@ impl ScopedConversationControl {
             .map_err(|_| ScopedConversationControlError::InvalidConversationId)?;
         self.authorize(parent_conversation_id, conversation_id)
             .await?;
-        let deadline = wait_ms
-            .filter(|value| *value > 0)
-            .map(|value| Instant::now() + Duration::from_millis(value.min(60_000)));
-
-        loop {
-            let snapshot = self.wait_snapshot(conversation_id, after_sequence).await?;
-            if snapshot.ready || wait_ms.is_none() {
-                return Ok(snapshot);
-            }
-            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                return Ok(ScopedConversationWait {
-                    timed_out: true,
-                    ..snapshot
-                });
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+        // Subscribe before the first snapshot so an append landing in between
+        // still wakes the next sleep.
+        let wakes = if wait_ms.is_some() {
+            self.context.event_publisher.subscribe_conversation_wakes()
+        } else {
+            None
+        };
+        wait_until_ready(conversation_id, wait_ms, wakes, WAKE_FALLBACK_POLL, || {
+            self.wait_snapshot(conversation_id, after_sequence)
+        })
+        .await
     }
 
     /// Steer a turn that collaboration policy has already authorized.
@@ -232,11 +230,9 @@ impl ScopedConversationControl {
         .fetch_one(pool)
         .await
         .map_err(|error| ScopedConversationControlError::Internal(error.to_string()))?;
-        let turn = ConversationTurnRecord::list_for_conversation(pool, conversation_id)
+        let turn = ConversationTurnRecord::latest_for_conversation(pool, conversation_id)
             .await
-            .map_err(|error| ScopedConversationControlError::Internal(error.to_string()))?
-            .into_iter()
-            .last();
+            .map_err(|error| ScopedConversationControlError::Internal(error.to_string()))?;
         let turn_terminal = turn.as_ref().is_some_and(|turn| {
             !matches!(
                 turn.status.as_str(),
@@ -265,6 +261,94 @@ impl ScopedConversationControl {
             .await
             .map_err(|error| ScopedConversationControlError::Internal(error.to_string()))?
             .ok_or(ScopedConversationControlError::OutOfScope)
+    }
+}
+
+/// Re-check interval while subscribed to publisher wakes. Only a safety net for
+/// writes that bypass the publisher or wakes dropped by a lagged receiver.
+const WAKE_FALLBACK_POLL: Duration = Duration::from_secs(1);
+/// Re-check interval when the publisher offers no wake signal.
+const UNSIGNALLED_POLL: Duration = Duration::from_millis(100);
+const MAX_WAIT_MS: u64 = 60_000;
+
+/// Snapshot until ready, sleeping between checks until `conversation_id` is woken,
+/// the fallback interval elapses, or the deadline passes. `wait_ms: None` returns
+/// the first snapshot; `Some(0)` waits without a deadline.
+async fn wait_until_ready<F, Fut>(
+    conversation_id: Uuid,
+    wait_ms: Option<u64>,
+    mut wakes: Option<broadcast::Receiver<Uuid>>,
+    fallback_poll: Duration,
+    mut snapshot: F,
+) -> Result<ScopedConversationWait, ScopedConversationControlError>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<ScopedConversationWait, ScopedConversationControlError>>,
+{
+    let deadline = wait_ms
+        .filter(|value| *value > 0)
+        .map(|value| Instant::now() + Duration::from_millis(value.min(MAX_WAIT_MS)));
+
+    loop {
+        drain_pending_wakes(&mut wakes);
+        let snapshot = snapshot().await?;
+        if snapshot.ready || wait_ms.is_none() {
+            return Ok(snapshot);
+        }
+        let now = Instant::now();
+        if deadline.is_some_and(|deadline| now >= deadline) {
+            return Ok(ScopedConversationWait {
+                timed_out: true,
+                ..snapshot
+            });
+        }
+        let interval = if wakes.is_some() {
+            fallback_poll
+        } else {
+            UNSIGNALLED_POLL
+        };
+        let nap = deadline.map_or(interval, |deadline| interval.min(deadline - now));
+        let Some(receiver) = wakes.as_mut() else {
+            tokio::time::sleep(nap).await;
+            continue;
+        };
+        let woken = tokio::time::timeout(nap, async {
+            loop {
+                match receiver.recv().await {
+                    Ok(id) if id == conversation_id => return true,
+                    Ok(_) => {}
+                    // Missed wakes may include ours: re-check now.
+                    Err(RecvError::Lagged(_)) => return true,
+                    Err(RecvError::Closed) => return false,
+                }
+            }
+        })
+        .await;
+        if matches!(woken, Ok(false)) {
+            // Publisher gone: fall back to plain polling.
+            wakes = None;
+        }
+    }
+}
+
+/// Discard wakes already queued so a burst costs one snapshot, not one per wake.
+/// Safe because the publisher sends a wake only after its commit: every wake
+/// taken here belongs to a commit the snapshot that follows will read, and a
+/// wake sent after this drain stays queued and ends the next sleep.
+fn drain_pending_wakes(wakes: &mut Option<broadcast::Receiver<Uuid>>) {
+    let Some(receiver) = wakes.as_mut() else {
+        return;
+    };
+    loop {
+        match receiver.try_recv() {
+            Ok(_) | Err(TryRecvError::Lagged(_)) => {}
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Closed) => {
+                // Publisher gone: fall back to plain polling.
+                *wakes = None;
+                return;
+            }
+        }
     }
 }
 
@@ -360,5 +444,309 @@ impl crate::collaboration::TurnSteerer for ServiceTurnSteerer {
                 .message
                 .unwrap_or_else(|| "steering was not accepted".to_string()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+
+    use tokio::task::JoinHandle;
+
+    use super::*;
+
+    fn snapshot_fn(
+        conversation_id: Uuid,
+        after_sequence: i64,
+        sequence: Arc<AtomicI64>,
+        calls: Arc<AtomicUsize>,
+    ) -> impl FnMut() -> std::future::Ready<
+        Result<ScopedConversationWait, ScopedConversationControlError>,
+    > {
+        move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            let last_sequence = sequence.load(Ordering::SeqCst);
+            std::future::ready(Ok(ScopedConversationWait {
+                conversation_id,
+                ready: last_sequence > after_sequence,
+                timed_out: false,
+                last_sequence,
+                turn_id: None,
+                turn_status: Some("running".to_string()),
+            }))
+        }
+    }
+
+    /// A `wait_until_ready` running on its own task against a fake snapshot that
+    /// turns ready once `sequence` exceeds 5. Tests run on a paused clock and
+    /// drive it with `send`, `advance`, and `settle`.
+    struct Waiter {
+        conversation_id: Uuid,
+        sequence: Arc<AtomicI64>,
+        calls: Arc<AtomicUsize>,
+        task: JoinHandle<Result<ScopedConversationWait, ScopedConversationControlError>>,
+    }
+
+    impl Waiter {
+        fn spawn(
+            wait_ms: Option<u64>,
+            wakes: Option<broadcast::Receiver<Uuid>>,
+            fallback_poll: Duration,
+        ) -> Self {
+            let conversation_id = Uuid::new_v4();
+            let sequence = Arc::new(AtomicI64::new(5));
+            let calls = Arc::new(AtomicUsize::new(0));
+            let task = tokio::spawn(wait_until_ready(
+                conversation_id,
+                wait_ms,
+                wakes,
+                fallback_poll,
+                snapshot_fn(conversation_id, 5, sequence.clone(), calls.clone()),
+            ));
+            Self {
+                conversation_id,
+                sequence,
+                calls,
+                task,
+            }
+        }
+
+        fn snapshots(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+
+        fn commit(&self, sequence: i64) {
+            self.sequence.store(sequence, Ordering::SeqCst);
+        }
+
+        async fn finish(self) -> ScopedConversationWait {
+            assert!(self.task.is_finished(), "wait is still pending");
+            self.task.await.unwrap().unwrap()
+        }
+    }
+
+    /// Let the waiter task run until it parks again without moving the clock.
+    async fn settle() {
+        for _ in 0..16 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_rechecks_immediately_when_wake_arrives_during_stale_snapshot() {
+        let conversation_id = Uuid::new_v4();
+        let (wake_tx, wake_rx) = broadcast::channel(16);
+        let sequence = Arc::new(AtomicI64::new(5));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut snapshot = snapshot_fn(conversation_id, 5, sequence.clone(), calls.clone());
+
+        let start = Instant::now();
+        let result = wait_until_ready(
+            conversation_id,
+            Some(30_000),
+            Some(wake_rx),
+            WAKE_FALLBACK_POLL,
+            || {
+                let captured = snapshot();
+                // Commit after the first read but before its stale result reaches the waiter.
+                if calls.load(Ordering::SeqCst) == 1 {
+                    sequence.store(6, Ordering::SeqCst);
+                    wake_tx.send(conversation_id).unwrap();
+                }
+                captured
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(start.elapsed(), Duration::ZERO);
+        assert!(result.ready);
+        assert_eq!(result.last_sequence, 6);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_wakes_on_own_conversation_signal_only() {
+        let (wake_tx, wake_rx) = broadcast::channel(16);
+        let waiter = Waiter::spawn(Some(30_000), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+
+        // A wake for another conversation must not trigger a re-check.
+        wake_tx.send(Uuid::new_v4()).unwrap();
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+        assert!(!waiter.task.is_finished());
+
+        waiter.commit(6);
+        wake_tx.send(waiter.conversation_id).unwrap();
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+        let result = waiter.finish().await;
+        assert!(result.ready);
+        assert!(!result.timed_out);
+        assert_eq!(result.last_sequence, 6);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_coalesces_burst_wakes_into_one_snapshot() {
+        let (wake_tx, wake_rx) = broadcast::channel(16);
+        let waiter = Waiter::spawn(Some(30_000), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+
+        // Burst of commits that do not make the wait ready yet.
+        for _ in 0..5 {
+            wake_tx.send(waiter.conversation_id).unwrap();
+            wake_tx.send(Uuid::new_v4()).unwrap();
+        }
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2, "burst must cost one snapshot");
+        assert!(!waiter.task.is_finished());
+
+        // A wake sent after the drain is not lost.
+        waiter.commit(6);
+        wake_tx.send(waiter.conversation_id).unwrap();
+        settle().await;
+        assert_eq!(waiter.snapshots(), 3);
+        let result = waiter.finish().await;
+        assert!(result.ready);
+        assert_eq!(result.last_sequence, 6);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_rechecks_once_when_receiver_lags() {
+        let (wake_tx, wake_rx) = broadcast::channel(2);
+        let waiter = Waiter::spawn(Some(30_000), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+
+        // Overflowing the buffer with other ids may have dropped ours.
+        for _ in 0..5 {
+            wake_tx.send(Uuid::new_v4()).unwrap();
+        }
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+        assert!(!waiter.task.is_finished());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_rechecks_on_fallback_poll_without_wakes() {
+        let (_wake_tx, wake_rx) = broadcast::channel::<Uuid>(16);
+        let waiter = Waiter::spawn(Some(30_000), Some(wake_rx), Duration::from_secs(1));
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+
+        tokio::time::advance(Duration::from_millis(999)).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+
+        waiter.commit(6);
+        tokio::time::advance(Duration::from_millis(1)).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+        assert!(waiter.finish().await.ready);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_falls_back_to_polling_when_publisher_closes_during_drain() {
+        let (wake_tx, wake_rx) = broadcast::channel(16);
+        let waiter = Waiter::spawn(Some(30_000), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+
+        // The drain after this wake sees Closed and must switch to polling
+        // instead of sleeping out the 30 s fallback.
+        wake_tx.send(waiter.conversation_id).unwrap();
+        drop(wake_tx);
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+
+        tokio::time::advance(UNSIGNALLED_POLL).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 3);
+        assert!(!waiter.task.is_finished());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_times_out_with_last_snapshot_when_nothing_happens() {
+        let (_wake_tx, wake_rx) = broadcast::channel::<Uuid>(16);
+        let waiter = Waiter::spawn(Some(150), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+
+        tokio::time::advance(Duration::from_millis(149)).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+        assert!(!waiter.task.is_finished());
+
+        tokio::time::advance(Duration::from_millis(1)).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+        let result = waiter.finish().await;
+        assert!(result.timed_out);
+        assert!(!result.ready);
+        assert_eq!(result.last_sequence, 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_ms_zero_waits_past_max_wait() {
+        let (wake_tx, wake_rx) = broadcast::channel(16);
+        let waiter = Waiter::spawn(Some(0), Some(wake_rx), Duration::from_secs(30));
+        settle().await;
+
+        // 90 s is past MAX_WAIT_MS; only explicit positive waits are capped.
+        for _ in 0..3 {
+            tokio::time::advance(Duration::from_secs(30)).await;
+            settle().await;
+        }
+        assert_eq!(waiter.snapshots(), 4);
+        assert!(!waiter.task.is_finished());
+
+        waiter.commit(6);
+        wake_tx.send(waiter.conversation_id).unwrap();
+        settle().await;
+        let result = waiter.finish().await;
+        assert!(result.ready);
+        assert!(!result.timed_out);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_without_wait_ms_returns_first_snapshot() {
+        let conversation_id = Uuid::new_v4();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let result = wait_until_ready(
+            conversation_id,
+            None,
+            None,
+            WAKE_FALLBACK_POLL,
+            snapshot_fn(
+                conversation_id,
+                5,
+                Arc::new(AtomicI64::new(5)),
+                calls.clone(),
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(!result.ready);
+        assert!(!result.timed_out);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wait_polls_quickly_when_publisher_has_no_signal() {
+        let waiter = Waiter::spawn(Some(5_000), None, Duration::from_secs(30));
+        settle().await;
+        assert_eq!(waiter.snapshots(), 1);
+
+        tokio::time::advance(UNSIGNALLED_POLL).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 2);
+
+        waiter.commit(7);
+        tokio::time::advance(UNSIGNALLED_POLL).await;
+        settle().await;
+        assert_eq!(waiter.snapshots(), 3);
+        let result = waiter.finish().await;
+        assert!(result.ready);
+        assert_eq!(result.last_sequence, 7);
     }
 }

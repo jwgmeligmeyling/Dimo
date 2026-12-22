@@ -335,6 +335,14 @@ pub trait ConversationEventPublisher: Send + Sync {
         _payload: crate::SessionWorkspaceSwitched,
     ) {
     }
+
+    /// Per-conversation wake signal: yields the conversation id after each durable
+    /// `publish`, `publish_batch` or `publish_reset`. Turn status changes are projected
+    /// from appended events, so they wake too. Delivery is best-effort (lagged
+    /// receivers drop ids); `None` means no in-process signal and callers must poll.
+    fn subscribe_conversation_wakes(&self) -> Option<tokio::sync::broadcast::Receiver<Uuid>> {
+        None
+    }
 }
 
 #[derive(Debug, Default)]
