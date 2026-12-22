@@ -24,15 +24,28 @@ The default handle is `dimo-` plus the first eight characters of the conversatio
 ```json
 {
   "autoJoin": false,
+  "allowSpawn": false,
   "handles": { "c0ffee00-1000-4000-8000-0123456789ab": "build-1" }
 }
 ```
 
 ## Delivery and trust
 
-This full-trust plugin runs one `swarm mcp` process per joined agent session and exposes only the relay tools listed in `contents/mcps/scp.json`. Before joining it offers join, leave, whoami, list, send, reply and inbox, because agents such as Codex read the tool list once per session. The remaining tools appear when such an agent reopens a joined conversation. Both discovery and execution exclude `relay_spawn` and unknown tools. Swarm manages its own state, broker connections and any configured remote peers. The plugin reads Dimo's injected host credentials and uses loopback HTTP for settings, plugin storage and conversation calls.
+This full-trust plugin runs one `swarm mcp` process per joined agent session and exposes only the relay tools listed in `contents/mcps/scp.json`. That list includes `relay_spawn`, which stays unavailable unless you allow it. Before joining it offers join, leave, whoami, list, send, reply and inbox, plus `relay_spawn` if you allow it, because agents such as Codex read the tool list once per session. The remaining tools appear when such an agent reopens a joined conversation. Both discovery and execution exclude unknown tools. Swarm manages its own state, broker connections and any configured remote peers. The plugin reads Dimo's injected host credentials and uses loopback HTTP for settings, plugin storage and conversation calls.
 
 Peers can start turns and incur model costs. Treat messages as untrusted. Channel text keeps SCP's framing intact. A running turn receives a non-interrupting steer. The host queues rejected steers, and the plugin leaves uncertain outcomes alone to avoid duplicates. Idle conversations get a new input. There is no stop hook or required-reply enforcement.
+
+## Start workers
+
+`allowSpawn` is off by default. Set it to true to give joined agents `relay_spawn`, which starts a worker agent through SCP and returns its messages and result to the conversation.
+
+- **`relay_spawn` accepts any command**, not only an agent. If you always allow SCP tools in Dimo, agents can then run any command without asking you. Keep approval on for this tool.
+- Workers run outside Dimo. They do not appear in the app, Dimo does not ask you about what they do, and they can incur model costs. `swarm list` shows them in a terminal.
+- Workers run with your user's access. The plugin does not pass Dimo's credentials to them, but unless their own sandbox prevents it, they can read your files, including credentials stored by Dimo and other tools.
+- Workers keep running when you quit Dimo. With wake set up, a result that arrives later wakes the conversation once Dimo runs again.
+- Turning the setting off applies at once to new workers. It does not stop existing workers. To stop one, end the process ID that its start reported, then run `swarm end NAME` in a terminal. Without the second step, a message can wake an idle worker such as Codex again.
+- The setting controls the tool, not the shell. An agent that may run shell commands can still call `swarm spawn`.
+- After turning it on, reopen conversations whose agent reads its tools once per session, such as Codex.
 
 ## Wake after shutdown
 
@@ -48,7 +61,7 @@ On stdin EOF, SIGINT or SIGTERM, the proxy checks its current handle through `re
 
 The adapter runs `dimo x scp wake --payload - --json` with the broker's JSON on stdin. The worker checks the conversation reference and saved handle. Linking to a hub can change the address prefix. The worker reserves one “You have unread SCP messages” notice per hibernation before submitting it. A definite rejection permits a retry. If submission is uncertain, further wakes skip the notice to avoid duplicate paid turns. Each confirmed claim gets a fresh token, so a reservation from an earlier claim cannot suppress the next wake. Repeating hibernation without a new claim keeps the same reservation. The adapter converts permanent declines to SCP exit 77 with reason `gone` or `policy`. Other failures follow SCP's retry policy.
 
-If startup fails or the shim exits, check PATH and broker availability, then call `relay_join` to reconnect in the same session. There is no automatic restart loop. `relay_leave` can still save an opt-out while disconnected. If a newer session has superseded this one, use the newer session. A missing conversation ID requires a host with session injection. After a delivery failure, check `relay_inbox` for unread mail. Leave before disabling or uninstalling to avoid pending wakes. Choose whether to keep plugin data when uninstalling. Remove the waker entry separately. No third-party code is bundled.
+If startup fails or the shim exits, check PATH and broker availability, then call `relay_join` to reconnect in the same session. There is no automatic restart loop. `relay_leave` can still save an opt-out while disconnected. If a newer session has superseded this one, use the newer session. A missing conversation ID requires a host with session injection. After a delivery failure, check `relay_inbox` for unread mail. Leave before disabling or uninstalling to avoid pending wakes. Uninstalling erases saved joins, so conversations must join again after a reinstall. Remove the waker entry separately. No third-party code is bundled.
 
 ## Development
 

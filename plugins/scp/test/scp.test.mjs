@@ -56,10 +56,13 @@ async function session(t, options = {}) {
     let body = '';
     for await (const chunk of req) body += chunk;
     const call = JSON.parse(body);
-    if (call.capability === 'storage' && call.operation === 'settings.get')
+    if (call.capability === 'storage' && call.operation === 'settings.get') {
+      if (options.config?.slow) await new Promise((resolve) => setTimeout(resolve, options.config.slow));
+      if (options.config?.broken) return res.writeHead(500).end('{}');
       return res.end(JSON.stringify(options.config ?? { autoJoin: true }));
+    }
     if (call.capability === 'storage.kv') {
-      assert.equal(call.input.key, 'join:' + conversationId);
+      assert.equal(call.input.key, 'join:' + (options.id ?? conversationId));
       if (call.operation === 'put') {
         store.writes = (store.writes ?? 0) + 1;
         assert.equal(store.writes, 1, 'two processes write the membership at once');
@@ -155,12 +158,12 @@ test('managed per-conversation relay negotiates channels and proxies tools and e
   assert.equal(spec.managedRuntime.stateless, false);
   assert.equal((await json('config.json')).autoJoin, false);
   const s = await session(t);
-  assert.equal(s.init.instructions, 'SCP framing');
+  assert.equal(s.init.instructions, 'SCP framing\nSCP end');
   assert.equal(s.init.protocolVersion, '2025-06-18');
   const discovery = await s.rpc('server/discover');
   assert.equal(discovery.resultType, 'complete');
   assert.deepEqual(discovery.supportedVersions, ['2026-07-28']);
-  assert.equal(discovery.instructions, 'SCP framing');
+  assert.equal(discovery.instructions, 'SCP framing\nSCP end');
   const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' };
   for (const result of [discovery, await s.rpc('tools/list', { _meta })]) {
     // Codex refuses a discovery result without both cache fields.
@@ -502,8 +505,14 @@ test('a fallback address is refused without leaving SCP', async (t) => {
 
 test('a stalled broker cannot hold up agent startup', async (t) => {
   const started = Date.now();
-  const s = await session(t, { stall: '1' });
+  const config = { autoJoin: true };
+  const s = await session(t, { stall: '1', config });
   assert.ok(Date.now() - started < 9000, 'Codex gives up after 10 s');
+  // Listing the tools follows at once, and may count toward the same limit.
+  config.slow = 5000;
+  await s.rpc('tools/list');
+  assert.ok(Date.now() - started < 10000);
+  config.slow = 0;
   assert.match((await s.call('relay_list')).content[0].text, /timed out/);
 });
 
@@ -550,6 +559,51 @@ test('configured handles obey the SCP grammar and persist the actual assigned ad
   assert.deepEqual(membership, { handle: 'actual-2', address: 'local/actual-2', automatic: true });
   await s.stop();
   assert.equal((await s.trace()).at(-1).args[4], 'actual-2');
+});
+
+test('agents can start workers only while the user allows it', async (t) => {
+  const manifest = await json('.dimo-plugin/plugin.json');
+  assert.equal(manifest.config.schema.properties.allowSpawn.default, false);
+  assert.equal((await json('config.json')).allowSpawn, false);
+  assert.ok(spec.tools.includes('relay_spawn'), 'Dimo shows the declared tools to the user');
+  const worker = { harness: 'codex', task: 'review' };
+  const names = async (s) => (await s.rpc('tools/list')).tools.map((tool) => tool.name);
+  const spawned = async (s) => (await s.trace()).filter((row) => row.params?.name === 'relay_spawn').length;
+
+  // Off: not listed, not advertised by SCP's instructions, and refused.
+  const config = { autoJoin: true };
+  const s = await session(t, { config });
+  for (const value of [undefined, false, 'true', 1]) {
+    config.allowSpawn = value;
+    assert.ok(!(await names(s)).includes('relay_spawn'));
+    assert.match((await s.call('relay_spawn', worker)).content[0].text, /turned off/);
+  }
+  assert.equal(await spawned(s), 0);
+
+  // The setting applies at once, in both directions. Without an answer from Dimo it is off.
+  config.allowSpawn = true;
+  assert.ok((await names(s)).includes('relay_spawn'));
+  assert.ok(!(await names(s)).includes('relay_future'));
+  assert.deepEqual(JSON.parse((await s.call('relay_spawn', worker)).content[0].text).arguments, worker);
+  config.broken = true;
+  assert.ok(!(await names(s)).includes('relay_spawn'));
+  assert.equal((await s.call('relay_spawn', worker)).isError, true);
+  config.broken = config.allowSpawn = false;
+  assert.equal((await s.call('relay_spawn', worker)).isError, true);
+  assert.equal(await spawned(s), 1);
+
+  // Codex lists tools once, before joining, so the tool must be there already.
+  const offline = await session(t, { config: { allowSpawn: true }, id: 'c0ffee01-1000-4000-8000-0123456789ab' });
+  assert.deepEqual(await names(offline), [...offlineTools, 'relay_spawn']);
+  // The same arguments as SCP 2.2, because Codex keeps this schema after joining.
+  const { properties } = (await offline.rpc('tools/list')).tools.at(-1).inputSchema;
+  assert.deepEqual(Object.keys(properties).sort(), [
+    'command', 'cwd', 'handback_bytes', 'harness', 'model', 'name', 'no_push', 'task', 'title',
+  ]);
+  assert.match((await offline.call('relay_spawn', worker)).content[0].text, /join this conversation first/);
+
+  const on = await session(t, { config: { autoJoin: true, allowSpawn: true }, id: 'c0ffee02-1000-4000-8000-0123456789ab' });
+  assert.match(on.init.instructions, /call relay_spawn/);
 });
 
 test('waker translates the dimo x response envelope into SCP exit codes', async (t) => {

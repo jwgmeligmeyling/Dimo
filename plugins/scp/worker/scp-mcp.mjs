@@ -12,7 +12,8 @@ const spec = JSON.parse(
   readFileSync(new URL('../contents/mcps/scp.json', import.meta.url), 'utf8'),
 );
 
-const allowed = new Set(spec.tools);
+// relay_spawn is declared so that Dimo can show it, but only the allowSpawn setting offers it.
+const allowed = new Set(spec.tools.filter((name) => name !== 'relay_spawn'));
 const conversationId = process.env.DIMO_CONVERSATION_ID;
 const key = 'join:' + conversationId;
 const modern = '2026-07-28';
@@ -39,7 +40,7 @@ function handleFor(name) {
   return handle;
 }
 
-async function host(capability, operation, input) {
+async function host(capability, operation, input, timeout = 10000) {
   const { DIMO_HOST_CALL_STATE_FILE: file, DIMO_PLUGIN_ID: pluginId } = process.env;
   let { DIMO_HOST_CALL_URL: url, DIMO_HOST_CALL_TOKEN: token } = process.env;
   if (file) {
@@ -56,7 +57,7 @@ async function host(capability, operation, input) {
     method: 'POST',
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
     body: JSON.stringify({ capability, operation, input }),
-    signal: AbortSignal.timeout(within(10000)),
+    signal: AbortSignal.timeout(within(timeout)),
     redirect: 'error',
   });
   const result = await response.json();
@@ -272,6 +273,30 @@ const offlineTools = [
     inputSchema: object({ ack: boolean }),
   },
 ];
+const spawnTool = {
+  name: 'relay_spawn',
+  description:
+    'Start a worker agent under you: harness and task, or command, its harness command as argv. It runs in the ' +
+    'background outside Dimo. Its messages and result reach you by themselves. Join first.',
+  inputSchema: object({
+    command: { type: 'array', items: string, minItems: 1 },
+    harness: { type: 'string', enum: ['claude', 'codex'] },
+    task: string,
+    model: string,
+    name: string,
+    title: { type: 'string', maxLength: 64 },
+    no_push: boolean,
+    handback_bytes: { type: 'integer', minimum: 1, maximum: 16384 },
+    cwd: { type: 'string', description: 'the absolute path of an existing directory' },
+  }),
+};
+
+// relay_spawn runs any command. Read the setting on each use, so that turning it off applies at
+// once. Only a plain true from Dimo turns it on.
+async function spawnAllowed(timeout = 3000) {
+  return (await host('storage', 'settings.get', {}, timeout)).allowSpawn === true;
+}
+
 function connected() {
   return link?.claimed && !link.error;
 }
@@ -376,7 +401,7 @@ async function plan(explicit) {
       'SCP handle ' + handle + ' is assigned to another conversation in config.json under handles.',
     );
   }
-  return { handle, automatic, expected: saved?.handle };
+  return { handle, automatic, expected: saved?.handle, allowSpawn: config.allowSpawn === true };
 }
 
 async function start(explicit = false) {
@@ -389,6 +414,11 @@ async function start(explicit = false) {
   const init = await connect(claim.handle);
   if (explicit) return claim.expected;
   await confirmClaim(claim.automatic, claim.expected);
+  // SCP's instructions tell agents to start workers, also from the shell. Leave that out when off.
+  if (!claim.allowSpawn && init.instructions) {
+    const lines = init.instructions.split('\n').filter((line) => !line.includes(spawnTool.name));
+    return { ...init, instructions: lines.join('\n') };
+  }
   return init;
 }
 
@@ -478,10 +508,12 @@ async function dispatch(method, params) {
   }
   if (superseded) throw superseded;
   if (method === 'tools/list') {
-    if (!connected()) return { tools: offlineTools };
+    // Codex may count this toward its startup limit, on top of an automatic join.
+    const spawning = await spawnAllowed(1000).catch(() => false);
+    if (!connected()) return { tools: spawning ? [...offlineTools, spawnTool] : offlineTools };
     const result = await link.request(method, params);
     const tools = result.tools
-      .filter((tool) => allowed.has(tool.name))
+      .filter((tool) => allowed.has(tool.name) || (spawning && tool.name === spawnTool.name))
       .map((tool) => (tool.name === 'relay_join' ? joinTool : tool));
     return { ...result, tools };
   }
@@ -489,7 +521,9 @@ async function dispatch(method, params) {
     throw Object.assign(new Error('Method not found'), {
       rpc: { code: -32601, message: 'Method not found' },
     });
-  if (!allowed.has(params.name)) throw new Error('Tool is not enabled by the Dimo SCP plugin');
+  if (params.name === spawnTool.name) {
+    if (!(await spawnAllowed())) throw new Error('Starting workers through SCP is turned off in Dimo.');
+  } else if (!allowed.has(params.name)) throw new Error('Tool is not enabled by the Dimo SCP plugin');
   if (changingMembership) throw new Error('SCP membership change in progress');
   if (params.name === 'relay_join' || params.name === 'relay_leave') {
     return await changeMembership(() => membership(params));

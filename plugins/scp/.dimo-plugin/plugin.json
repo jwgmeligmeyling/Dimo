@@ -24,6 +24,11 @@
           "title": "Join SCP automatically in new agent sessions",
           "default": false
         },
+        "allowSpawn": {
+          "type": "boolean",
+          "title": "Let agents start workers through SCP. Workers run outside Dimo and can run any command with your file access",
+          "default": false
+        },
         "handles": {
           "type": "object",
           "title": "Handle overrides by conversation UUID",

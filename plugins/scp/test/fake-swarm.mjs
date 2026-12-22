@@ -16,7 +16,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (method === 'initialize') {
     // Answer late: discovery passes, then the identity check stalls as well.
     if (process.env.STALL) await new Promise((resolve) => setTimeout(resolve, 6000));
-    send({ id, result: { instructions: 'SCP framing', capabilities: { tools: {} } } });
+    send({ id, result: { instructions: 'SCP framing\nTo hand work over, call relay_spawn.\nSCP end', capabilities: { tools: {} } } });
   } else if (method === 'tools/list') {
     send({ id, result: { tools } });
   } else if (method === 'tools/call') {

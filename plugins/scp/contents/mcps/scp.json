@@ -18,6 +18,7 @@
     "relay_status", "relay_reply", "relay_inbox", "relay_ask", "relay_ask_wait",
     "relay_set_status", "relay_set_now", "relay_link_accept", "relay_set_title",
     "relay_rules", "relay_group", "relay_publish", "relay_subscribe", "relay_topics",
-    "relay_objectives", "relay_peers", "relay_peek", "relay_set_peek"
+    "relay_objectives", "relay_peers", "relay_peek", "relay_set_peek",
+    "relay_spawn"
   ]
 }
