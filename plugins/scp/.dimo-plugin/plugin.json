@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schemas.dimo-ai.com/plugin/v4/plugin.schema.json",
+  "manifestVersion": 4,
+  "apiVersion": "2.0",
+  "id": "dimo.scp",
+  "publisher": "dimo",
+  "version": "0.1.0",
+  "name": "Swarm Communication Protocol",
+  "readme": "README.md",
+  "engines": {
+    "dimo": ">=0.5.2 <1.0.0",
+    "pluginSdk": "^2.0.0"
+  },
+  "content": {
+    "root": "contents",
+    "index": ".dimo-plugin/content.index.json"
+  },
+  "config": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "autoJoin": {
+          "type": "boolean",
+          "title": "Join SCP automatically in new agent sessions",
+          "default": false
+        },
+        "handles": {
+          "type": "object",
+          "title": "Handle overrides by conversation UUID",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "entrypoints": {
+    "worker": {
+      "path": "worker/wake.mjs",
+      "runtime": "node",
+      "protocol": "1.1"
+    }
+  },
+  "integrations": [
+    {
+      "id": "scp",
+      "kind": "content.mcp",
+      "resource": "contents/mcps/scp.json"
+    },
+    {
+      "id": "scp-join",
+      "kind": "app.composer.slash",
+      "command": "scp",
+      "title": "Join SCP in this conversation",
+      "prompt": "Join this conversation to SCP using the relay_join tool and report the resulting address."
+    },
+    {
+      "id": "scp-cli",
+      "kind": "cli.command",
+      "namespace": "scp",
+      "resource": "contents/cli/scp.json"
+    }
+  ]
+}
