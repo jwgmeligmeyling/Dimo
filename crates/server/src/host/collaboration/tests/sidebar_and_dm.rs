@@ -930,3 +930,132 @@ async fn contact_groups_crud_reorder_and_thread_filing() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn dm_mentions_share_one_message_and_wake_each_recipient_once_on_replay() {
+    check_dm_mentions(json!(["@Bob", "Bob", "@Alice"]), json!([])).await;
+}
+
+#[tokio::test]
+async fn dm_mentions_report_unknown_names_without_dropping_valid_recipients() {
+    check_dm_mentions(json!(["Unknown", "Bob", "@alice"]), json!(["Unknown"])).await;
+}
+
+async fn dm_member(host: &super::HostCollaborationHost, workspace: Uuid, nickname: &str) -> Value {
+    call(
+        host,
+        "space.createMember",
+        json!({
+            "workspaceId": workspace, "nickname": nickname, "source": "agent",
+            "agentId": "codex", "operationId": Uuid::new_v4(),
+        }),
+    )
+    .await
+}
+
+async fn check_dm_mentions(mut to: Value, unresolved: Value) {
+    let (pool, host, workspace) = sidebar_host().await;
+    let alice = dm_member(&host, workspace, "Alice").await;
+    let bob = dm_member(&host, workspace, "Bob").await;
+    to.as_array_mut()
+        .unwrap()
+        .push(alice["conversation_id"].clone());
+    let thread = alice["direct_thread_id"].as_str().unwrap();
+    let operation = Uuid::new_v4();
+    let input = json!({
+        "spaceId": thread, "operationId": operation, "content": "@Bob please review",
+        "to": to,
+    });
+    let posted = call(&host, "space.post", input.clone()).await;
+    let replay = call(&host, "space.submit", input.clone()).await;
+    assert_eq!(posted["messageId"], json!(operation));
+    assert_eq!(replay["seq"], posted["seq"]);
+    let store = CollaborationHostStore::from_pool(pool.clone());
+    assert_eq!(store.count_space_messages(thread).await.unwrap(), 1);
+    assert_eq!(posted["unresolvedMentions"], unresolved);
+    assert_eq!(replay["unresolvedMentions"], unresolved);
+    for member in [&alice, &bob] {
+        let id = Uuid::parse_str(member["conversation_id"].as_str().unwrap()).unwrap();
+        assert_eq!(store.count_conversation_inputs(id).await.unwrap(), 1);
+    }
+    assert_eq!(
+        store
+            .count_space_messages(bob["direct_thread_id"].as_str().unwrap())
+            .await
+            .unwrap(),
+        1
+    );
+    let primary = posted["deliveries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|delivery| delivery["conversation_id"] == alice["conversation_id"])
+        .unwrap();
+    assert!(posted["inputId"].is_string());
+    assert_eq!(posted["inputId"], primary["input_id"]);
+    let owner = Uuid::parse_str(alice["conversation_id"].as_str().unwrap()).unwrap();
+    let history = conversations::collaboration_sidebar::list_dm_messages(&pool, owner, None, None)
+        .await
+        .unwrap();
+    assert_eq!(json!(history[0].delivered), primary["state"]);
+    assert_eq!(posted["receipts"].as_array().unwrap().len(), 2);
+    for query in [
+        json!({"spaceId": thread}),
+        json!({"spaceId": thread, "sinceSeq": 0}),
+    ] {
+        let listed = call(&host, "space.listMessages", query).await;
+        let messages = listed["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["id"], posted["messageId"]);
+        assert_eq!(messages[0]["receipts"], posted["receipts"]);
+        assert_eq!(
+            messages[0]["envelope"]["crossChatSentTo"][0]["id"],
+            bob["direct_thread_id"]
+        );
+    }
+
+    let received = call(
+        &host,
+        "space.listMessages",
+        json!({"spaceId": bob["direct_thread_id"]}),
+    )
+    .await;
+    let notice = &received["messages"][0]["envelope"];
+    assert_eq!(notice["content"], "");
+    assert_eq!(notice["crossChatReceivedFrom"][0]["id"], thread);
+
+    let mut changed = input;
+    changed["to"] = json!([]);
+    let conflict = host
+        .call("host", "collaboration", "space.post", changed)
+        .await
+        .unwrap_err();
+    assert_eq!(conflict.code(), "conversation_control_failed");
+    assert_eq!(store.count_space_messages(thread).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn dm_retry_does_not_deliver_to_a_newly_created_member() {
+    let (pool, host, workspace) = sidebar_host().await;
+    let alice = dm_member(&host, workspace, "Alice").await;
+    let thread = alice["direct_thread_id"].as_str().unwrap();
+    let input = json!({
+        "spaceId": thread, "operationId": Uuid::new_v4(), "content": "hello", "to": ["Carol"],
+    });
+    let posted = call(&host, "space.post", input.clone()).await;
+    let carol = dm_member(&host, workspace, "Carol").await;
+    let replay = call(&host, "space.post", input).await;
+    assert_eq!(replay["seq"], posted["seq"]);
+    assert_eq!(replay["unresolvedMentions"], json!(["Carol"]));
+    let store = CollaborationHostStore::from_pool(pool);
+    assert_eq!(store.count_space_messages(thread).await.unwrap(), 1);
+    assert_eq!(
+        store
+            .count_space_messages(carol["direct_thread_id"].as_str().unwrap())
+            .await
+            .unwrap(),
+        0
+    );
+    let id = Uuid::parse_str(carol["conversation_id"].as_str().unwrap()).unwrap();
+    assert_eq!(store.count_conversation_inputs(id).await.unwrap(), 0);
+}

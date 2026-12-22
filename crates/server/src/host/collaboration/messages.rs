@@ -262,54 +262,21 @@ impl HostCollaborationHost {
     ) -> Result<Value, CollaborationHostError> {
         let operation_id = required_uuid(input, &["operationId", "operation_id"])?;
         let delivery = self.delivery.lock().expect("delivery").clone();
-        let (posted, _workspace_id, member) = collaboration::post_direct_message_with(
-            self.store.pool(),
-            collaboration::PostDirectMessage {
-                thread_id: thread_id.to_string(),
-                content: text(input, &["content"]),
-                summary: optional_text(input, &["summary"]),
-                in_reply_to: optional_text(input, &["inReplyTo", "in_reply_to"]),
-                operation_id,
-            },
-            &delivery,
-        )
-        .await
-        .map_err(host_error)?;
-
-        // TODO(dm-mention): replace with cross-thread forwarding once DM space messages are the sole source of truth.
-        let mention_targets: Vec<String> = string_list(input, &["to"])
-            .into_iter()
-            .map(|name| name.trim().trim_start_matches('@').trim().to_string())
-            .filter(|name| {
-                !name.is_empty()
-                    && !name.eq_ignore_ascii_case("user")
-                    && name != "你"
-                    && name != "用户"
-                    && name.as_str() != member.name
-            })
-            .collect();
-        if !mention_targets.is_empty()
-            && let Err(error) = collaboration::post_to_space_with(
+        let (posted, _workspace_id, member, unresolved) =
+            collaboration::post_direct_message_with_mentions(
                 self.store.pool(),
-                collaboration::PostToSpace {
-                    caller_id: None,
-                    space_id: thread_id.to_string(),
+                collaboration::PostDirectMessage {
+                    thread_id: thread_id.to_string(),
                     content: text(input, &["content"]),
-                    summary: None,
-                    to: mention_targets,
-                    in_reply_to: None,
-                    operation_id: Uuid::new_v5(&operation_id, b"dm-mention"),
+                    summary: optional_text(input, &["summary"]),
+                    in_reply_to: optional_text(input, &["inReplyTo", "in_reply_to"]),
+                    operation_id,
                 },
+                string_list(input, &["to"]),
                 &delivery,
             )
             .await
-        {
-            tracing::warn!(
-                %error,
-                thread_id = %thread_id,
-                "dm-mention secondary post_to_space_with failed after direct message posted"
-            );
-        }
+            .map_err(host_error)?;
 
         let real_receipts =
             collaboration::list_message_receipts(self.store.pool(), &posted.message_id)
@@ -322,20 +289,27 @@ impl HostCollaborationHost {
         self.emit_space_changed(thread_id, Some(&member.member_id))
             .await;
 
-        let first_delivery = posted.receipts.first();
-        let turn_id = real_receipts.first().and_then(|r| r.turn_id.clone());
+        let direct_delivery = posted
+            .receipts
+            .iter()
+            .find(|r| r.conversation_id.to_string() == member.conversation_id);
+        let turn_id = real_receipts
+            .iter()
+            .find(|r| r.conversation_id == member.conversation_id)
+            .and_then(|r| r.turn_id.clone());
         Ok(json!({
             "threadId": thread_id,
             "conversationId": member.conversation_id,
             "memberId": member.member_id,
-            "delivered": first_delivery.map(|r| r.delivered.as_str()).unwrap_or("queued"),
-            "inputId": first_delivery.and_then(|r| r.input_id),
+            "delivered": direct_delivery.map(|r| r.delivered.as_str()).unwrap_or("queued"),
+            "inputId": direct_delivery.and_then(|r| r.input_id),
             "turnId": turn_id,
             "messageId": posted.message_id,
             "message_id": posted.message_id,
             "seq": posted.seq,
             "receipts": real_receipts,
             "deliveries": posted.receipts,
+            "unresolvedMentions": unresolved,
         }))
     }
 

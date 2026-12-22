@@ -750,6 +750,25 @@ pub async fn post_direct_message_with(
     ),
     CollaborationError,
 > {
+    let (posted, workspace, member, _) =
+        post_direct_message_with_mentions(pool, input, Vec::new(), turn_delivery).await?;
+    Ok((posted, workspace, member))
+}
+
+pub async fn post_direct_message_with_mentions(
+    pool: &SqlitePool,
+    input: PostDirectMessage,
+    mentions: Vec<String>,
+    turn_delivery: &DeliveryContext,
+) -> Result<
+    (
+        SpacePostResult,
+        Uuid,
+        crate::collaboration_sidebar::SidebarMember,
+        Vec<String>,
+    ),
+    CollaborationError,
+> {
     let content = input.content.trim().to_string();
     let content = content.as_str();
     if content.is_empty() {
@@ -771,7 +790,7 @@ pub async fn post_direct_message_with(
     ensure_user_member(pool, &input.thread_id).await?;
     let actor = ENVELOPE_USER_ACTOR.to_string();
     let message_id = input.operation_id.to_string();
-    let synth_post = PostToSpace {
+    let mut synth_post = PostToSpace {
         caller_id: None,
         space_id: input.thread_id.clone(),
         content: content.to_string(),
@@ -780,6 +799,20 @@ pub async fn post_direct_message_with(
         in_reply_to: input.in_reply_to.clone(),
         operation_id: input.operation_id,
     };
+    for raw in mentions {
+        let name = raw.trim().trim_start_matches('@').trim();
+        if name.is_empty()
+            || routing::is_user_target_name(name)
+            || name.eq_ignore_ascii_case(&member.name)
+            || name == member.member_id
+            || name == member.conversation_id
+            || synth_post.to.iter().any(|target| target == name)
+        {
+            continue;
+        }
+        synth_post.to.push(name.to_string());
+    }
+    // Fingerprint the request before resolving names against the mutable workspace roster.
     let request = post_fingerprint(&synth_post, content, &actor);
     if let Some(head) = load_message_head(pool, &message_id).await? {
         if head.space_id != input.thread_id {
@@ -799,16 +832,69 @@ pub async fn post_direct_message_with(
         {
             return Err(operation_conflict());
         }
-        store_operation(
+        // A replay can repair missing receipts, but only for the original destinations.
+        let envelope: Value = serde_json::from_str(&head.envelope_json).unwrap_or_default();
+        let unresolved = envelope
+            .get("unresolvedMentions")
+            .and_then(|names| serde_json::from_value(names.clone()).ok())
+            .unwrap_or_default();
+        let dests = envelope["crossChatSentTo"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|peer| peer["id"].as_str().map(str::to_owned))
+            .collect::<Vec<_>>();
+        let result = post::replay_existing_space_post(
             pool,
+            &input.thread_id,
             &message_id,
-            Some(&input.thread_id),
             &request,
-            &json!({ "message_id": message_id }),
+            &head.envelope_json,
+            &actor,
+            None,
+            None,
+            None,
+            "user",
+            &dests,
+            turn_delivery,
         )
         .await?;
-        let result = deliver_pending(pool, &input.thread_id, &message_id, turn_delivery).await?;
-        return Ok((result, workspace_id, member));
+        return Ok((result, workspace_id, member, unresolved));
+    }
+    if synth_post.to.len() > 1 {
+        let mut unresolved = Vec::new();
+        // Pin the owner to this exact session, even in an extra DM for the same member.
+        let mut targets = vec![ResolvedTarget::local(Some(conversation_id), &member.name)];
+        let mut seen = HashSet::from([conversation_id]);
+        for name in &synth_post.to[1..] {
+            match resolve_targets(
+                pool,
+                &input.thread_id,
+                None,
+                std::slice::from_ref(name),
+                content,
+            )
+            .await
+            {
+                Ok(resolved) => targets.extend(
+                    resolved
+                        .into_iter()
+                        .filter(|target| target.conversation_id.is_none_or(|id| seen.insert(id))),
+                ),
+                Err(error) => {
+                    tracing::warn!(%error, thread_id = %input.thread_id, %name, "unresolved DM mention");
+                    unresolved.push(name.clone());
+                }
+            }
+        }
+        let mut extra = Map::new();
+        if !unresolved.is_empty() {
+            extra.insert("unresolvedMentions".into(), json!(unresolved));
+        }
+        let result =
+            post::post_with_targets(pool, synth_post, turn_delivery, false, extra, Some(targets))
+                .await?;
+        return Ok((result, workspace_id, member, unresolved));
     }
     if load_stored_operation(pool, &message_id).await?.is_some() {
         return Err(operation_conflict());
@@ -875,5 +961,5 @@ pub async fn post_direct_message_with(
             result.seq = seq;
             result
         })?;
-    Ok((result, workspace_id, member))
+    Ok((result, workspace_id, member, Vec::new()))
 }

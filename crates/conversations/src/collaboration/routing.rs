@@ -25,7 +25,7 @@ pub(crate) struct ResolvedTarget {
 }
 
 impl ResolvedTarget {
-    fn local(conversation_id: Option<Uuid>, nickname: impl Into<String>) -> Self {
+    pub(crate) fn local(conversation_id: Option<Uuid>, nickname: impl Into<String>) -> Self {
         Self {
             conversation_id,
             nickname: nickname.into(),

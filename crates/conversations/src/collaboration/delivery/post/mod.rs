@@ -64,10 +64,29 @@ pub(crate) async fn post_to_space_inner(
 
 pub(crate) async fn post_to_space_inner_with_extra(
     pool: &SqlitePool,
+    input: PostToSpace,
+    turn_delivery: &DeliveryContext,
+    mirror_direct_to_events: bool,
+    extra_envelope: Map<String, Value>,
+) -> Result<SpacePostResult, CollaborationError> {
+    post_with_targets(
+        pool,
+        input,
+        turn_delivery,
+        mirror_direct_to_events,
+        extra_envelope,
+        None,
+    )
+    .await
+}
+
+pub(super) async fn post_with_targets(
+    pool: &SqlitePool,
     mut input: PostToSpace,
     turn_delivery: &DeliveryContext,
     mirror_direct_to_events: bool,
     extra_envelope: Map<String, Value>,
+    resolved: Option<Vec<ResolvedTarget>>,
 ) -> Result<SpacePostResult, CollaborationError> {
     if parse_unassigned_space_id(input.space_id.trim()).is_some() {
         return Err(CollaborationError::new(
@@ -105,7 +124,10 @@ pub(crate) async fn post_to_space_inner_with_extra(
     let base_operation_id = input.operation_id;
     let mut message_id = input.operation_id.to_string();
     let request = post_fingerprint(&input, content, &actor);
-    let mut targets = resolve_targets(pool, &input.space_id, sender, &input.to, content).await?;
+    let mut targets = match resolved {
+        Some(targets) => targets,
+        None => resolve_targets(pool, &input.space_id, sender, &input.to, content).await?,
+    };
     if targets
         .iter()
         .any(|target| target.conversation_id.is_none())
@@ -656,7 +678,7 @@ pub(crate) async fn post_to_space_inner_with_extra(
                 && receipt.input_id.is_none()
                 && receipt.error_code.is_none()
         });
-    if hop_exceeded || concurrency_held {
+    if hop_exceeded || (concurrency_held && !input.space_id.starts_with(identity::DIRECT_PREFIX)) {
         insert_collaboration_limit_notice(pool, &input.space_id).await?;
     }
     let is_card_post = content.starts_with("<card kind=\"");
@@ -674,7 +696,7 @@ pub(crate) async fn post_to_space_inner_with_extra(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn replay_existing_space_post(
+pub(super) async fn replay_existing_space_post(
     pool: &SqlitePool,
     space_id: &str,
     message_id: &str,
@@ -1049,7 +1071,6 @@ async fn plan_round_splice(
 
     Ok(RoundSplicePlan { updates, inserts })
 }
-
 
 mod events_and_cancel;
 pub use events_and_cancel::*;

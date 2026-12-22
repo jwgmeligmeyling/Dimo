@@ -3,6 +3,7 @@ use super::*;
 pub(super) async fn dm_space_messages_since(
     pool: &SqlitePool,
     thread_id: &str,
+    conversation_id: Uuid,
     after_seq: i64,
 ) -> Result<Vec<DmMessage>, CollaborationError> {
     let rows = sqlx::query_as::<_, SpaceDmRow>(
@@ -23,10 +24,11 @@ pub(super) async fn dm_space_messages_since(
                   END AS resolved_turn_id
            FROM collaboration_space_messages m
            LEFT JOIN collaboration_space_deliveries d
-             ON d.space_message_id = m.id
+             ON d.space_message_id = m.id AND d.conversation_id = ?
            WHERE m.space_id = ? AND m.seq > ?
            ORDER BY m.seq ASC"#,
     )
+    .bind(conversation_id.to_string())
     .bind(thread_id)
     .bind(after_seq)
     .fetch_all(pool)
@@ -47,14 +49,16 @@ pub(super) async fn dm_space_messages_since(
 pub(super) async fn dm_space_messages_tail(
     pool: &SqlitePool,
     thread_id: &str,
+    conversation_id: Uuid,
     limit: usize,
 ) -> Result<Vec<DmMessage>, CollaborationError> {
-    dm_space_messages_window_before(pool, thread_id, None, limit).await
+    dm_space_messages_window_before(pool, thread_id, conversation_id, None, limit).await
 }
 
 pub(super) async fn dm_space_messages_window_before(
     pool: &SqlitePool,
     thread_id: &str,
+    conversation_id: Uuid,
     initial_before_seq: Option<i64>,
     limit: usize,
 ) -> Result<Vec<DmMessage>, CollaborationError> {
@@ -86,11 +90,12 @@ pub(super) async fn dm_space_messages_window_before(
                               END AS resolved_turn_id
                        FROM collaboration_space_messages m
                        LEFT JOIN collaboration_space_deliveries d
-                         ON d.space_message_id = m.id
+                         ON d.space_message_id = m.id AND d.conversation_id = ?
                        WHERE m.space_id = ? AND m.seq < ?
                        ORDER BY m.seq DESC
                        LIMIT ?"#,
                 )
+                .bind(conversation_id.to_string())
                 .bind(thread_id)
                 .bind(upper)
                 .bind(batch_size)
@@ -117,11 +122,12 @@ pub(super) async fn dm_space_messages_window_before(
                               END AS resolved_turn_id
                        FROM collaboration_space_messages m
                        LEFT JOIN collaboration_space_deliveries d
-                         ON d.space_message_id = m.id
+                         ON d.space_message_id = m.id AND d.conversation_id = ?
                        WHERE m.space_id = ?
                        ORDER BY m.seq DESC
                        LIMIT ?"#,
                 )
+                .bind(conversation_id.to_string())
                 .bind(thread_id)
                 .bind(batch_size)
                 .fetch_all(pool)
@@ -541,6 +547,7 @@ pub async fn list_dm_messages_window(
                     let post = dm_space_messages_window_before(
                         pool,
                         &thread_id,
+                        conversation_id,
                         Some(before),
                         target_plus_one,
                     )
@@ -633,7 +640,7 @@ pub async fn list_dm_messages_window(
                 Some(cutover_seq),
             )
             .await?;
-            let post = dm_space_messages_since(pool, &thread_id, since).await?;
+            let post = dm_space_messages_since(pool, &thread_id, conversation_id, since).await?;
             if pre.is_empty() && post.is_empty() && cutover_seq == 0 {
                 pre = list_pre_cutover_dm_messages(pool, conversation_id, Some(since), limit, None)
                     .await?;
@@ -641,7 +648,8 @@ pub async fn list_dm_messages_window(
             (pre, post)
         }
         None => {
-            let post = dm_space_messages_tail(pool, &thread_id, fetch_limit).await?;
+            let post =
+                dm_space_messages_tail(pool, &thread_id, conversation_id, fetch_limit).await?;
             let mut pre = if post.len() >= fetch_limit {
                 Vec::new()
             } else {
@@ -721,7 +729,7 @@ pub(super) async fn dm_last_message(
         .await?
         .is_some()
     {
-        let post = dm_space_messages_tail(pool, &thread_id, 1).await?;
+        let post = dm_space_messages_tail(pool, &thread_id, conversation_id, 1).await?;
         if let Some(last) = last_previewable_dm(post) {
             return Ok(Some(sidebar_last_from_dm(last)));
         }
@@ -819,4 +827,3 @@ pub(super) async fn dm_last_message(
             .map(sidebar_last_from_dm),
     )
 }
-
