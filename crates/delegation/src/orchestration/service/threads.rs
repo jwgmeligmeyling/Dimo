@@ -1,4 +1,20 @@
+use tokio::sync::broadcast::{Receiver, error::RecvError};
+
 use super::*;
+
+async fn wait_for_thread_wake(wakes: Option<Receiver<Uuid>>, ids: &[Uuid]) {
+    if let Some(mut receiver) = wakes {
+        loop {
+            match receiver.recv().await {
+                Ok(id) if !ids.contains(&id) => continue,
+                Ok(_) | Err(RecvError::Lagged(_)) => return,
+                Err(RecvError::Closed) => break,
+            }
+        }
+    }
+    // Closed or unsupported channels leave the other signals and timer active.
+    std::future::pending().await
+}
 
 impl OrchestrationService {
     pub(super) async fn thread_launch(
@@ -376,9 +392,10 @@ impl OrchestrationService {
         let control = ScopedConversationControl::new(self.context.clone());
 
         loop {
-            // Subscribe before reading so a concurrent commit cannot be missed.
-            let notified = self.pending_permissions.thread_notify.notified();
-            let question_notified = self.companion_memory.question_notified();
+            // Fresh receivers skip the queued burst. Earlier commits are visible
+            // to this snapshot, and later wakes queue while we read every id.
+            let commits = self.context.event_publisher.subscribe_conversation_wakes();
+            let agent_events = self.pending_permissions.thread_wakes.subscribe();
 
             let mut snapshots = Vec::with_capacity(ids.len());
             let mut any_ready = false;
@@ -412,10 +429,13 @@ impl OrchestrationService {
             self.waiting.notify_one();
             let fallback = tokio::time::sleep_until(deadline.min(now + self.wait_poll_interval));
             tokio::select! {
-                _ = notified => {}
-                _ = question_notified => {}
+                _ = wait_for_thread_wake(commits, &ids) => {}
+                _ = wait_for_thread_wake(Some(agent_events), &ids) => {}
+                _ = self.companion_memory.wait_for_question(&ids) => {}
                 _ = fallback => {}
             }
+            #[cfg(test)]
+            self.rechecking.notify_one();
         }
     }
 
@@ -1207,3 +1227,25 @@ pub(crate) fn resolve_caller_mode_limit_from_state(
     limit
 }
 
+
+#[tokio::test(start_paused = true)]
+async fn thread_wake_rechecks_on_lag_and_leaves_closed_channels_to_the_timer() {
+    let ids = [Uuid::new_v4()];
+    let (sender, lagged) = tokio::sync::broadcast::channel(1);
+    sender.send(ids[0]).unwrap();
+    sender.send(Uuid::new_v4()).unwrap();
+    let closed = sender.subscribe();
+    drop(sender);
+
+    let interval = Duration::from_secs(1);
+    tokio::time::timeout(interval, wait_for_thread_wake(Some(lagged), &ids))
+        .await
+        .expect("lag may hide a watched wake");
+    for wakes in [Some(closed), None] {
+        assert!(
+            tokio::time::timeout(interval, wait_for_thread_wake(wakes, &ids))
+                .await
+                .is_err()
+        );
+    }
+}

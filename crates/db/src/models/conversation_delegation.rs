@@ -83,14 +83,25 @@ impl ConversationDelegationRecord {
         pool: &SqlitePool,
         input: CreateConversationDelegation<'_>,
     ) -> Result<Self, sqlx::Error> {
+        Self::create_with_delivery(pool, input, false).await
+    }
+
+    /// Reserve direct delivery on insert so a later finish or retry cannot
+    /// enqueue the same result for asynchronous delivery.
+    pub async fn create_with_delivery(
+        pool: &SqlitePool,
+        input: CreateConversationDelegation<'_>,
+        directly_delivered: bool,
+    ) -> Result<Self, sqlx::Error> {
         sqlx::query_as::<_, Self>(&format!(
             r#"INSERT INTO conversation_delegations (
                    run_id, parent_conversation_id, child_conversation_id, parent_tool_call_id,
                    target_project_id, target_workspace_id, target_environment_id, agent_id,
                    provider_instance_id, model, role, task_preview, isolation, mode,
                    completion_wake, max_runtime_mode, max_interaction_mode, status,
-                   preparation_stage, worktree_path, branch, deadline_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   preparation_stage, worktree_path, branch, deadline_at, delivered_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                         CASE WHEN ? THEN datetime('now', 'subsec') END)
                RETURNING {COLUMNS}"#
         ))
         .bind(input.run_id)
@@ -115,6 +126,7 @@ impl ConversationDelegationRecord {
         .bind(input.worktree_path)
         .bind(input.branch)
         .bind(input.deadline_at)
+        .bind(directly_delivered)
         .fetch_one(pool)
         .await
     }

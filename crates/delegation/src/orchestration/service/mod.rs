@@ -69,6 +69,10 @@ pub struct OrchestrationService {
     pub(super) wait_notify: Arc<Notify>,
     #[cfg(test)]
     pub(super) waiting: Notify,
+    #[cfg(test)]
+    pub(super) rechecking: Notify,
+    #[cfg(test)]
+    pub(super) remote_shadow_inserted: Option<Arc<tokio::sync::Barrier>>,
     wait_poll_interval: Duration,
 }
 
@@ -95,6 +99,10 @@ impl OrchestrationService {
             wait_notify: launcher.preparations.wait_notify.clone(),
             #[cfg(test)]
             waiting: Notify::new(),
+            #[cfg(test)]
+            rechecking: Notify::new(),
+            #[cfg(test)]
+            remote_shadow_inserted: None,
             wait_poll_interval: Duration::from_secs(1),
             launcher,
         }
@@ -673,7 +681,7 @@ impl OrchestrationService {
         // Persist a local shadow row so quotas, UI DelegationCards, `task_status`,
         // `task_cancel`, and automatic coalesced completion wakeups work seamlessly
         // across Hosts.
-        ConversationDelegationRecord::create(
+        ConversationDelegationRecord::create_with_delivery(
             pool,
             CreateConversationDelegation {
                 run_id: &run_id,
@@ -702,9 +710,16 @@ impl OrchestrationService {
                 branch: remote_branch.as_deref(),
                 deadline_at: Some(deadline_at),
             },
+            terminal,
         )
         .await
         .map_err(|e| OrchestrationError::Internal(e.to_string()))?;
+
+        #[cfg(test)]
+        if let Some(barrier) = &self.remote_shadow_inserted {
+            barrier.wait().await;
+            barrier.wait().await;
+        }
 
         // Emit DelegationStarted on the local parent connection for UI cards.
         if let Ok(conn_uuid) = Uuid::parse_str(&ctx.caller_connection_id) {
@@ -731,8 +746,8 @@ impl OrchestrationService {
             obj.insert("environment_id".to_string(), json!(env_id));
         }
 
-        if terminal {
-            if let Some(finished) = sync_remote_status_into_shadow(
+        if terminal
+            && let Some(finished) = sync_remote_status_into_shadow(
                 pool,
                 &run_id,
                 &remote_response,
@@ -740,15 +755,19 @@ impl OrchestrationService {
                 &self.wait_notify,
             )
             .await
-            {
-                let _ = ConversationDelegationRecord::mark_delivered(
-                    pool,
-                    std::slice::from_ref(&finished.run_id),
-                )
-                .await;
-                emit_parent_completion_event(&self.runtime, &finished).await;
-            }
+        {
+            emit_parent_completion_event(&self.runtime, &finished).await;
+            // A settled_only sibling may have finished while this shadow
+            // counted as active. Its result is now eligible for delivery.
+            maybe_schedule_parent_wakeup(
+                self.context.clone(),
+                self.coalescing_parents.clone(),
+                &finished,
+            )
+            .await;
         } else {
+            // A failed finish needs a retry. The watcher exits for a missing
+            // or already finished row, and only the winning finish emits.
             if remote_status == "waiting_for_input" {
                 self.wait_notify.notify_waiters();
             }
@@ -948,6 +967,8 @@ impl OrchestrationService {
                 _ = notified => {}
                 _ = fallback => {}
             }
+            #[cfg(test)]
+            self.rechecking.notify_one();
         }
     }
 

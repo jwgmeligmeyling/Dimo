@@ -26,7 +26,7 @@ use conversations::{
 use db::models::{conversation_delegation::ConversationDelegationRecord, session::Session};
 use serde_json::{Value, json};
 use tokio::{
-    sync::{Mutex, Notify, broadcast::error::RecvError},
+    sync::{Mutex, Notify, broadcast, broadcast::error::RecvError},
     task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
@@ -45,10 +45,19 @@ use crate::{
 /// In-memory index of active permission requests awaiting response on child
 /// conversations, fed directly from `AgentEvent::PermissionRequested` and
 /// cleared on `PermissionResponded` / turn end.
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct PendingPermissionStore {
-    pub(super) thread_notify: Arc<Notify>,
+    pub(super) thread_wakes: broadcast::Sender<Uuid>,
     by_conversation: Arc<Mutex<HashMap<Uuid, Vec<AgentPermissionRequest>>>>,
+}
+
+impl Default for PendingPermissionStore {
+    fn default() -> Self {
+        Self {
+            thread_wakes: broadcast::Sender::new(128),
+            by_conversation: Default::default(),
+        }
+    }
 }
 
 impl PendingPermissionStore {
@@ -57,7 +66,7 @@ impl PendingPermissionStore {
         let list = guard.entry(conversation_id).or_default();
         list.retain(|existing| existing.id != request.id);
         list.push(request);
-        self.thread_notify.notify_waiters();
+        let _ = self.thread_wakes.send(conversation_id);
     }
 
     pub async fn remove(&self, conversation_id: Uuid, permission_id: &str) {
@@ -325,7 +334,7 @@ fn spawn_event_reactor(
                         .map(|acc| acc.finish())
                         .unwrap_or_default();
                     let (summary, _) = truncate_utf8_bytes(&raw_text, max_bytes);
-                    pending_permissions.thread_notify.notify_waiters();
+                    let _ = pending_permissions.thread_wakes.send(child_id);
 
                     let Ok(Some(record)) =
                         ConversationDelegationRecord::find_by_child_conversation(pool, child_id)
@@ -395,7 +404,7 @@ fn spawn_event_reactor(
                 AgentEvent::Error { error } => {
                     pending_permissions.clear_conversation(child_id).await;
                     replies.remove(&child_id);
-                    pending_permissions.thread_notify.notify_waiters();
+                    let _ = pending_permissions.thread_wakes.send(child_id);
                     let Ok(Some(record)) =
                         ConversationDelegationRecord::find_by_child_conversation(pool, child_id)
                             .await
