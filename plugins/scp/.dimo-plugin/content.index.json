@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    { "path": "contents/mcps/scp.json", "kind": "mcp", "title": "SCP relay" },
+    { "path": "contents/cli/scp.json", "kind": "cli", "title": "Wake an SCP conversation" }
+  ]
+}
