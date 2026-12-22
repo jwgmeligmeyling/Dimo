@@ -241,7 +241,7 @@ impl ConversationAgentEventRecorder {
                     }
                 }
                 if let Err(error) =
-                    crate::collaboration::redeliver_deferred(&pool_for_collab, &delivery_ctx).await
+                    crate::collaboration::retry_after_turn(&pool_for_collab, &delivery_ctx).await
                 {
                     tracing::warn!(
                         %conversation_id,

@@ -12,6 +12,14 @@ use uuid::Uuid;
 use super::*;
 use crate::ConversationEventAppender;
 
+struct RetryOnDrop<'a>(&'a SqlitePool);
+
+impl Drop for RetryOnDrop<'_> {
+    fn drop(&mut self) {
+        routing::notify_delivery_sweep(self.0);
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PostToSpace {
     pub caller_id: Option<Uuid>,
@@ -356,9 +364,12 @@ pub(crate) async fn post_to_space_inner_with_extra(
         extra,
     });
     let mut tx = ::db::begin_immediate_tx(pool).await.map_err(db)?;
+    let mut freed_slot = false;
     let inserted = async {
         if sender.is_none() && is_real_group_space && is_round {
-            supersede_open_rounds_tx(&mut tx, &input.space_id, &published).await?;
+            freed_slot = !supersede_open_rounds_tx(&mut tx, &input.space_id, &published)
+                .await?
+                .is_empty();
         }
         if let (Some(rid), Some(deadline)) = (&round_id, &round_deadline) {
             sqlx::query(
@@ -527,6 +538,7 @@ pub(crate) async fn post_to_space_inner_with_extra(
             .bind(&input.space_id)
             .fetch_all(&mut *tx)
             .await?;
+            freed_slot |= !closed_deliveries.is_empty();
             for closed_msg_id in &closed_deliveries {
                 sqlx::query(
                     r#"UPDATE collaboration_space_deliveries
@@ -595,6 +607,8 @@ pub(crate) async fn post_to_space_inner_with_extra(
             return Err(db(error));
         }
     };
+    // Give this post first use of the slot, but still signal on error or cancellation.
+    let retry = freed_slot.then(|| RetryOnDrop(pool));
     if round_id.is_some() {
         notify_round_sweep();
     }
@@ -634,6 +648,7 @@ pub(crate) async fn post_to_space_inner_with_extra(
             result.seq = seq;
             result
         })?;
+    drop(retry);
     let concurrency_held = !is_round
         && !splice_into_open
         && result.receipts.iter().any(|receipt| {

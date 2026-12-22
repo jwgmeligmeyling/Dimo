@@ -516,7 +516,7 @@ pub async fn cancel_space_turn_with(
         if !caller_may_cancel_turn(caller_id, turn_conversation_id, actor) {
             continue;
         }
-        sqlx::query(
+        let updated = sqlx::query(
             r#"UPDATE collaboration_turns
                SET outcome = 'cancelled', state = 'finished', updated_at = ?
                WHERE id = ? AND state <> 'finished'"#,
@@ -526,6 +526,9 @@ pub async fn cancel_space_turn_with(
         .execute(pool)
         .await
         .map_err(db)?;
+        if updated.rows_affected() == 0 {
+            continue;
+        }
         sqlx::query(
             r#"UPDATE collaboration_space_deliveries
                SET receipt_state = 'cancelled', receipt_updated_at = ?
@@ -564,6 +567,7 @@ pub async fn cancel_space_turn_with(
     for rid in rounds_to_advance {
         let _ = advance_round(pool, &rid, ctx).await;
     }
+    routing::notify_delivery_sweep(pool);
     Ok(cancelled)
 }
 
@@ -722,9 +726,10 @@ pub async fn interrupt_space_member_turn(
         })?;
 
     let now = now_stamp();
+    let mut changed = false;
     let mut turn_ids = Vec::with_capacity(open_turns.len());
     for (turn_id, round_id) in &open_turns {
-        sqlx::query(
+        changed |= sqlx::query(
             r#"UPDATE collaboration_turns
                SET outcome = 'cancelled', state = 'finished', updated_at = ?
                WHERE id = ? AND state <> 'finished'"#,
@@ -733,8 +738,10 @@ pub async fn interrupt_space_member_turn(
         .bind(turn_id)
         .execute(pool)
         .await
-        .map_err(db)?;
-        sqlx::query(
+        .map_err(db)?
+        .rows_affected()
+            > 0;
+        changed |= sqlx::query(
             r#"UPDATE collaboration_space_deliveries
                SET receipt_state = 'cancelled', receipt_updated_at = ?
                WHERE turn_id = ? AND receipt_state IN ('queued', 'processing')"#,
@@ -743,7 +750,9 @@ pub async fn interrupt_space_member_turn(
         .bind(turn_id)
         .execute(pool)
         .await
-        .map_err(db)?;
+        .map_err(db)?
+        .rows_affected()
+            > 0;
         turn_ids.push(turn_id.clone());
         if let Some(round_id) = round_id {
             let _ = advance_round(pool, round_id, delivery).await;
@@ -767,6 +776,9 @@ pub async fn interrupt_space_member_turn(
     )
     .await;
 
+    if changed {
+        routing::notify_delivery_sweep(pool);
+    }
     Ok(SpaceTurnInterrupt {
         space_id: space_id.to_string(),
         member_id: target.member_id,
@@ -778,3 +790,46 @@ pub async fn interrupt_space_member_turn(
     })
 }
 
+#[tokio::test]
+async fn interrupt_does_not_signal_when_turn_already_finished_during_interrupt() {
+    use crate::collaboration::test_support::*;
+
+    struct FinishDuringInterrupt(SqlitePool);
+
+    #[async_trait::async_trait]
+    impl TurnInterruptor for FinishDuringInterrupt {
+        async fn interrupt_turn(&self, _: Uuid, _: Option<String>) -> Result<(), String> {
+            sqlx::raw_sql(
+                "UPDATE collaboration_turns SET state = 'finished', outcome = 'cancelled';
+                 UPDATE collaboration_space_deliveries SET receipt_state = 'cancelled';",
+            )
+            .execute(&self.0)
+            .await
+            .unwrap();
+            Ok(())
+        }
+    }
+
+    let pool = setup_pool().await;
+    let workspace = Uuid::new_v4();
+    let a = Uuid::new_v4();
+    let b = Uuid::new_v4();
+    create_session(&pool, a, workspace, Some("A")).await;
+    create_session(&pool, b, workspace, Some("B")).await;
+    let space = space_of(&pool, a).await;
+    add_space_member(&pool, a, &space, b, "B", Uuid::new_v4())
+        .await
+        .unwrap();
+    post_as(&pool, Some(a), &space, "@B work", &[]).await;
+    let delivery = DeliveryContext {
+        interruptor: Some(std::sync::Arc::new(FinishDuringInterrupt(pool.clone()))),
+        ..Default::default()
+    };
+    let retry = routing::register_delivery_sweep(&pool);
+    interrupt_space_member_turn(&pool, &space, a, "B", None, &delivery)
+        .await
+        .unwrap();
+    assert!(
+        !routing::retry_before_deadline(&pool, &delivery, &retry, std::future::ready(())).await
+    );
+}

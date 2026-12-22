@@ -780,6 +780,7 @@ pub async fn release_member_write(
     pool: &SqlitePool,
     conversation_id: Uuid,
 ) -> Result<(), CollaborationError> {
+    // Turn completion calls retry_after_turn after draining the local queue.
     sqlx::query("DELETE FROM member_write_leases WHERE conversation_id = ?")
         .bind(conversation_id.to_string())
         .execute(pool)

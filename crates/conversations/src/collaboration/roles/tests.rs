@@ -1499,6 +1499,15 @@ async fn two_sessions_of_one_member_write_one_repo_concurrently_without_conflict
 
 #[tokio::test]
 async fn write_serialized_member_sessions_take_turns() {
+    check_serialized_retry(false).await;
+}
+
+#[tokio::test]
+async fn cancelling_queued_input_unblocks_serialized_sibling() {
+    check_serialized_retry(true).await;
+}
+
+async fn check_serialized_retry(queued: bool) {
     let pool = setup_pool().await;
     let workspace = Uuid::new_v4();
     let a = Uuid::new_v4();
@@ -1538,7 +1547,13 @@ async fn write_serialized_member_sessions_take_turns() {
 
     // b's first-space session takes the lease and is busy.
     assert!(try_acquire_member_write(&pool, b).await.unwrap());
-    let turn = mark_running(&pool, b).await;
+    if queued {
+        send_session_input(&pool, send_for(a, b, CompanionWritePolicy::SameWorkspace))
+            .await
+            .unwrap();
+    } else {
+        mark_running(&pool, b).await;
+    }
     // A delivery to the same member's other session waits.
     let member_a = identity::member_id_for_conversation(a);
     let a_in_second = resolve_session(&pool, &member_a, &second).await.unwrap();
@@ -1554,19 +1569,24 @@ async fn write_serialized_member_sessions_take_turns() {
     );
     assert!(inputs_of(&pool, forked).await.is_empty());
 
-    // b finishes; the sweeper retry delivers the deferred message.
-    sqlx::query("UPDATE sessions SET active_turn_id = NULL WHERE id = ?")
-        .bind(b)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let _ = turn;
-    assert_eq!(
-        redeliver_deferred(&pool, &DeliveryContext::default())
+    let retry = routing::register_delivery_sweep(&pool);
+    if queued {
+        let inputs = crate::ConversationInputControl::new(pool.clone());
+        assert_eq!(inputs.cancel_queued(b).await.unwrap(), 1);
+    } else {
+        sqlx::query("UPDATE sessions SET active_turn_id = NULL WHERE id = ?")
+            .bind(b)
+            .execute(&pool)
             .await
-            .unwrap(),
-        1
-    );
+            .unwrap();
+        release_member_write(&pool, b).await.unwrap();
+        let delivery = DeliveryContext::default();
+        assert!(
+            !routing::retry_before_deadline(&pool, &delivery, &retry, std::future::ready(())).await
+        );
+        routing::retry_after_turn(&pool, &delivery).await.unwrap();
+    }
+    retry_signaled(&pool, &retry).await;
     assert_eq!(inputs_of(&pool, forked).await.len(), 1);
     assert_eq!(
         redeliver_deferred(&pool, &DeliveryContext::default())
@@ -2664,4 +2684,34 @@ async fn supervisor_lifecycle_and_permission_gating() {
         .unwrap();
     assert!(cleared.is_none());
     assert!(!is_member_supervisor(&pool, &worker_mid).await.unwrap());
+}
+
+#[tokio::test]
+async fn replaying_cancellation_does_not_schedule_a_second_sweep() {
+    let pool = setup_pool().await;
+    let a = Uuid::new_v4();
+    create_session(&pool, a, Uuid::new_v4(), Some("A")).await;
+    let space = space_of(&pool, a).await;
+    post_as(&pool, None, &space, "@A work", &[]).await;
+    let inputs = crate::ConversationInputControl::new(pool.clone());
+    let queued = inputs.list(a).await.unwrap();
+    let cancel = crate::CancelConversationInput {
+        conversation_id: a,
+        input_id: queued[0].id,
+        operation_id: Uuid::new_v4(),
+        expected_revision: queued[0].revision,
+    };
+    let retry = routing::register_delivery_sweep(&pool);
+    inputs.cancel(cancel).await.unwrap();
+    retry_signaled(&pool, &retry).await;
+    inputs.cancel(cancel).await.unwrap();
+    assert!(
+        !routing::retry_before_deadline(
+            &pool,
+            &DeliveryContext::default(),
+            &retry,
+            std::future::ready(())
+        )
+        .await
+    );
 }

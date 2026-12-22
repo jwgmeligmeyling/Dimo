@@ -9,6 +9,8 @@ use uuid::Uuid;
 use super::{routing::ResolvedTarget, *};
 use crate::{ConversationInputControl, SubmitConversationInput};
 
+#[path = "deferred.rs"]
+mod deferred;
 #[path = "dispatch.rs"]
 mod dispatch;
 #[path = "post/mod.rs"]
@@ -16,6 +18,7 @@ mod post;
 #[path = "rounds/mod.rs"]
 mod rounds;
 
+pub use deferred::redeliver_deferred;
 pub use dispatch::*;
 pub use post::*;
 pub(crate) use post::{

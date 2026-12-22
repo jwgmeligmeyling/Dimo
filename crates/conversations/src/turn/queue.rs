@@ -252,7 +252,10 @@ impl ConversationSessionService {
         };
         drop(_turn_guard);
         match self.complete_committed_turn(committed).await {
-            Ok((turn, _)) => Ok(Some(turn)),
+            Ok((turn, _)) => {
+                crate::collaboration::notify_delivery_sweep(pool);
+                Ok(Some(turn))
+            }
             Err(error) => {
                 let current = inputs.find(conversation_id, input_id).await?;
                 if current.status == ConversationInputStatus::Claimed {

@@ -16,6 +16,19 @@ use uuid::Uuid;
 
 use super::*;
 
+// A ready deadline makes a missing permit fail immediately, without a timer or safety sweep.
+pub(super) async fn retry_signaled(pool: &SqlitePool, retry: &tokio::sync::Notify) {
+    assert!(
+        routing::retry_before_deadline(
+            pool,
+            &DeliveryContext::default(),
+            retry,
+            std::future::ready(())
+        )
+        .await
+    );
+}
+
 pub(crate) async fn setup_pool() -> SqlitePool {
     let options = SqliteConnectOptions::from_str("sqlite::memory:")
         .expect("sqlite options")

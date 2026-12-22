@@ -350,6 +350,12 @@ impl ConversationSessionService {
                 {
                     if super::super::turn_is_auth_blocked(pool, active_turn_id).await? {
                         ConversationRecord::update_active_turn(pool, conversation_id, None).await?;
+                        spawn_turn_end_collaboration_cleanup(
+                            self.ctx.clone(),
+                            conversation_id,
+                            false,
+                            None,
+                        );
                     } else {
                         self.void_pending_turn_interactions(conversation_id, active_turn_id)
                             .await?;

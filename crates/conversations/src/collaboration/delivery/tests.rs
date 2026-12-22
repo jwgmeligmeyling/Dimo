@@ -2239,6 +2239,12 @@ async fn third_in_flight_delivery_queues_without_waking() {
         messages.iter().any(|message| message.origin == "system"),
         "concurrency cap must insert the system notice"
     );
+
+    let retry = routing::register_delivery_sweep(&pool);
+    post_as(&pool, Some(a), &space, "done", &[]).await;
+    assert_eq!(input_count(&pool, c).await, 0);
+    retry_signaled(&pool, &retry).await;
+    assert_eq!(input_count(&pool, c).await, 1);
 }
 
 #[tokio::test]

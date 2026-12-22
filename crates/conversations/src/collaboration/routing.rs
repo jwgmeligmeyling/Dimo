@@ -1,10 +1,15 @@
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, LazyLock, Mutex, Weak},
+};
 
 use chrono::{Duration, Utc};
 use db::models::collaboration_identity as identity;
+use futures::FutureExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
+use tokio::sync::Notify;
 use uuid::Uuid;
 
 use super::*;
@@ -980,16 +985,30 @@ pub(crate) async fn touch_session_activity(
     pool: &SqlitePool,
     conversation_id: Uuid,
 ) -> Result<(), CollaborationError> {
+    let id = conversation_id.to_string();
+    let mut tx = ::db::begin_immediate_tx(pool).await.map_err(db)?;
+    let waking: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM collaboration_thread_members
+                       WHERE conversation_id = ? AND asleep_since IS NOT NULL)",
+    )
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
     sqlx::query(
         r#"UPDATE collaboration_thread_members
            SET last_active_at = ?, asleep_since = NULL
            WHERE conversation_id = ?"#,
     )
     .bind(now_stamp())
-    .bind(conversation_id.to_string())
-    .execute(pool)
+    .bind(&id)
+    .execute(&mut *tx)
     .await
     .map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    if waking {
+        notify_delivery_sweep(pool);
+    }
     Ok(())
 }
 
@@ -1114,10 +1133,68 @@ pub async fn sweep_expired_turns_with(
     Ok(finished.rows_affected())
 }
 
-/// Background sweeper, once every 10s: puts idle sessions to sleep
-/// ([`sleep_idle_sessions`]), expires overdue collaboration turns
-/// ([`sweep_expired_turns`]), retries deferred deliveries
-/// ([`redeliver_deferred`]), and prunes expired space events
+// A write lease may block a sibling in another space. Coalesce releases per
+// write pool and let the existing retry query decide which rows are eligible.
+// Only the running sweeper holds a strong reference.
+static DELIVERY_SWEEPS: LazyLock<Mutex<HashMap<usize, Weak<Notify>>>> =
+    LazyLock::new(Mutex::default);
+
+// SQLx pool clones share this Arc. The worker keeps the pool alive, and
+// Dimo never replaces its connect options via set_connect_options.
+fn delivery_pool_key(pool: &SqlitePool) -> usize {
+    Arc::as_ptr(&pool.connect_options()) as usize
+}
+
+pub(super) fn register_delivery_sweep(pool: &SqlitePool) -> Arc<Notify> {
+    let notify = Arc::new(Notify::new());
+    let mut sweeps = DELIVERY_SWEEPS.lock().unwrap_or_else(|e| e.into_inner());
+    sweeps.retain(|_, entry| entry.strong_count() > 0);
+    sweeps.insert(delivery_pool_key(pool), Arc::downgrade(&notify));
+    notify
+}
+
+pub(crate) fn notify_delivery_sweep(pool: &SqlitePool) -> bool {
+    let sweeps = DELIVERY_SWEEPS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(notify) = sweeps.get(&delivery_pool_key(pool)).and_then(Weak::upgrade) {
+        notify.notify_one();
+        return true;
+    }
+    false
+}
+
+pub(crate) async fn retry_after_turn(
+    pool: &SqlitePool,
+    delivery: &DeliveryContext,
+) -> Result<(), CollaborationError> {
+    // Embedded callers may run without the host's background sweeper.
+    if !notify_delivery_sweep(pool) {
+        redeliver_deferred(pool, delivery).await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn retry_before_deadline(
+    pool: &SqlitePool,
+    delivery: &DeliveryContext,
+    retry: &Notify,
+    deadline: impl Future<Output = ()>,
+) -> bool {
+    // Limit only the wait, so maintenance cannot interrupt an active dispatch.
+    tokio::select! {
+        biased;
+        _ = retry.notified() => {}
+        _ = deadline => return false,
+    }
+    if let Err(error) = redeliver_deferred(pool, delivery).await {
+        tracing::warn!(%error, "deferred delivery retry failed");
+    }
+    true
+}
+
+/// Retry deferred deliveries on release. Every 10s, put idle sessions to sleep
+/// ([`sleep_idle_sessions`]), expire overdue collaboration turns
+/// ([`sweep_expired_turns`]), retry deferred deliveries
+/// ([`redeliver_deferred`]), and prune expired space events
 /// ([`sweep_expired_space_events`]).
 pub fn spawn_idle_session_sweeper(
     pool: SqlitePool,
@@ -1125,6 +1202,7 @@ pub fn spawn_idle_session_sweeper(
 ) -> [tokio::task::JoinHandle<()>; 2] {
     let grace_pool = pool.clone();
     let grace_delivery = delivery.clone();
+    let retry = register_delivery_sweep(&pool);
     let idle_handle = tokio::spawn(async move {
         loop {
             let minutes = idle_sleep_minutes();
@@ -1134,13 +1212,29 @@ pub fn spawn_idle_session_sweeper(
             if let Err(error) = sweep_expired_turns_with(&pool, &delivery).await {
                 tracing::warn!(%error, "expired collaboration turn sweep failed");
             }
+            // Maintenance can free slots itself. This pass covers all signals
+            // so far. A release during the pass retains its permit.
+            let _ = retry.notified().now_or_never();
             if let Err(error) = redeliver_deferred(&pool, &delivery).await {
                 tracing::warn!(%error, "deferred delivery sweep failed");
             }
             if let Err(error) = sweep_expired_space_events(&pool).await {
                 tracing::warn!(%error, "expired space events sweep failed");
             }
-            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+            // A steady stream of ready permits may never poll the timer.
+            while tokio::time::Instant::now() < deadline {
+                if !retry_before_deadline(
+                    &pool,
+                    &delivery,
+                    &retry,
+                    tokio::time::sleep_until(deadline),
+                )
+                .await
+                {
+                    break;
+                }
+            }
         }
     });
     let grace_handle = tokio::spawn(async move {

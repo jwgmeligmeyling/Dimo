@@ -946,7 +946,7 @@ pub(crate) fn spawn_turn_end_collaboration_cleanup(
             );
         }
         let _ = crate::collaboration::release_member_write(&pool, conversation_id).await;
-        if let Err(error) = crate::collaboration::redeliver_deferred(&pool, &delivery_ctx).await {
+        if let Err(error) = crate::collaboration::retry_after_turn(&pool, &delivery_ctx).await {
             tracing::warn!(
                 %conversation_id,
                 %error,

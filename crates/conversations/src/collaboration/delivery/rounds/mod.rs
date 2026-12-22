@@ -777,6 +777,7 @@ pub async fn advance_round(
         .execute(pool)
         .await
         .map_err(db)?;
+        routing::notify_delivery_sweep(pool);
         let _ = append_space_event_pool(
             pool,
             &space_id,

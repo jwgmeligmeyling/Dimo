@@ -290,15 +290,18 @@ async fn over_cap_wakes_show_limit_reached_and_deliver_after_the_turn_ends() {
         "limit_reached"
     );
 
-    // Turn ends -> the next sweep delivers it; it never stalls.
+    // Exercise only the interval between periodic sweeps. The notification
+    // must survive even when the turn ends before the worker starts waiting.
+    let retry = register_delivery_sweep(&pool);
+    let delivery = DeliveryContext::default();
     sqlx::query("UPDATE sessions SET active_turn_id = NULL WHERE id = ?")
         .bind(a)
         .execute(&pool)
         .await
         .unwrap();
-    redeliver_deferred(&pool, &DeliveryContext::default())
-        .await
-        .unwrap();
+    retry_after_turn(&pool, &delivery).await.unwrap();
+    assert!(inputs_of(&pool, held).await.is_empty());
+    retry_signaled(&pool, &retry).await;
     assert_eq!(inputs_of(&pool, held).await.len(), 1);
     let after = receipt_of(
         list_message_receipts(&pool, &posted.message_id)
@@ -735,4 +738,47 @@ fn person_refs_include_user_and_person_aliases() {
     assert_eq!(actor_display_name("小A"), "小A");
     assert_eq!(actor_display_name("@小A"), "小A");
     assert_eq!(recipient_display_name("User"), "@Person");
+}
+
+#[tokio::test]
+async fn signals_during_redelivery_coalesce_into_one_extra_pass() {
+    struct SignalOnce {
+        pool: SqlitePool,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl IdleTurnDispatcher for SignalOnce {
+        async fn start_if_idle(&self, _: Uuid) -> Result<Option<Uuid>, String> {
+            if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                notify_delivery_sweep(&self.pool);
+                notify_delivery_sweep(&self.pool);
+            }
+            Ok(None)
+        }
+    }
+
+    let pool = setup_pool().await;
+    let a = Uuid::new_v4();
+    create_session(&pool, a, Uuid::new_v4(), Some("A")).await;
+    let space = space_of(&pool, a).await;
+    post_as(&pool, None, &space, "@A work", &[]).await;
+    let dispatcher = Arc::new(SignalOnce {
+        pool: pool.clone(),
+        calls: Default::default(),
+    });
+    let delivery = DeliveryContext {
+        dispatcher: Some(dispatcher.clone()),
+        ..Default::default()
+    };
+    let retry = register_delivery_sweep(&pool);
+    notify_delivery_sweep(&pool);
+    for expected in 1..=2 {
+        assert!(retry_before_deadline(&pool, &delivery, &retry, std::future::ready(())).await);
+        assert_eq!(
+            dispatcher.calls.load(std::sync::atomic::Ordering::SeqCst),
+            expected
+        );
+    }
+    assert!(!retry_before_deadline(&pool, &delivery, &retry, std::future::ready(())).await);
 }
